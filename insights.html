@@ -49,6 +49,11 @@
     <p class="section-sub">Each bar is the number of people who ever got that far.</p>
     <div id="insights-funnel" class="insights-bars"></div>
 
+    <h2 class="insights-heading">People and roles</h2>
+    <p class="section-sub">This records each person's role. Nothing is switched off yet.</p>
+    <div class="insights-table-wrap"><table class="insights-table" id="insights-roles"></table></div>
+    <p class="upload-status" id="roles-status"></p>
+
     <h2 class="insights-heading">Person by person</h2>
     <p class="section-sub">“Came back, logged nothing” is the column that matters — those are visits to remember, not to maintain a list.</p>
     <div class="insights-table-wrap"><table class="insights-table" id="insights-people"></table></div>
@@ -69,12 +74,13 @@
 <script src="js/supabase-config.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/icons.js?v=2"></script>
+<script src="js/roles.js?v=1"></script>
 <script src="js/partials.js?v=5"></script>
 <script src="js/track.js?v=1"></script>
-<script src="js/profile.js?v=3"></script>
+<script src="js/profile.js?v=4"></script>
 <script src="js/storage.js?v=3"></script>
 <script src="js/labels.js?v=2"></script>
 <script src="js/search.js?v=1"></script>
-<script src="js/insights.js?v=1"></script>
+<script src="js/insights.js?v=2"></script>
 </body>
 </html>

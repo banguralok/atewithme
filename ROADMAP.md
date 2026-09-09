@@ -22,6 +22,7 @@ Every one of these is run by hand in the Supabase SQL editor; nothing runs them 
 | `006_admin_insights.sql` | `admins` table + six aggregate-only reporting functions | ✅ 2026-09-09 |
 | `007_count_trip_shares.sql` | Replaces `admin_funnel()` so trip shares count as shares | ✅ 2026-09-09 |
 | `008_wishlist.sql` | The "Want to Try" table | ✅ 2026-09-09 |
+| `009_roles.sql` | `user_roles` table, `bb_my_access()`, admin role controls | ❌ **not yet run** |
 
 A note for whoever runs the next one: **the SQL editor reports "0 rows" for almost everything in this list, and that is success, not failure.** An `insert` returns no rows; so does `create table`, `create function` and `create policy`. A real failure shows up as a red error message, not a row count. To confirm a table actually exists, list them:
 
@@ -97,6 +98,11 @@ Ordered cheapest-to-build first, deliberately. The gender/ethnicity profile fiel
 
 **Two of the four mockup gaps are now closed.** `bitebook_site_014.html` drew a header search box and a "Want to Try" wishlist that did not exist; both now do. Still drawn but not built: the **Family Dish Duel** and the **Memory Graph**. Anyone shown that page will still go looking for those two.
 
+### v2.6 — Roles — built 2026-09-09, **committed but not yet pushed**
+`user_roles`, `bb_my_access()`, `admin_list_roles()`, `admin_set_role()` (migration `009_roles.sql`), `js/roles.js`, a role strip on Profile and a role table on Insights.
+
+**Enforcement is off, deliberately.** `js/roles.js` holds one flag, currently false, and every `can()` returns true. The flag is a variable with a setter rather than a constant, because an inactive code path is where bugs hide — `BiteBookRoles.setEnforce(true)` in the console shows the restricted experience, and the tests exercise both states rather than only the one that ships.
+
 ## On hold
 
 - **Gamification** (points, levels, incentives) — paused explicitly by the user, 2026-09-03. Revisit once there's a concrete answer to "what's the actual incentive" (see Proposed, below). **Narrowed 2026-09-09:** logging streaks with food-named milestones shipped in v2.4, at the user's explicit direction and with the trade-off stated at the time ("not great of a feature to boast about, but it would make things a little more fun"). The hold now covers points, levels and competitive scoring — not a private, self-directed streak. Recorded here rather than left implicit, because the same question decides the Dish Duel below.
@@ -112,10 +118,9 @@ Ordered cheapest-to-build first, deliberately. The gender/ethnicity profile fiel
 - ❓ **Physical printed yearbook** — auto-compile a year's entries into a print-ready book. The layout/compilation half would be a normal feature.
 - 💡 **Deeper "irreplaceable" mechanics** — the "Year in Review" half of this shipped in v2.5. What remains is the harder half the phrase was really pointing at: an archive that is worth more the longer it runs. That is not one feature, and it will not be built in a batch.
 - 💡 **"Want to Try" — the nudge half.** The list shipped in v2.5. What did not: nudging you when a trip to that area is being planned, which needs Trips to know about *future* dates. Today a trip is a container for meals already eaten, so this is a change to Trips before it is a change to the wishlist.
-- 💡 **Roles (admin / general / power user)** — access-control change, needs the exact admin-visibility boundary and promotion threshold agreed before it's planned. Starting proposal on the table: `profiles.role`, admin sees aggregates only (never another person's private text), power-user promotion at ~30 complete entries or 21 distinct days logged.
 - 💡 **Icon/graphic overhaul — remainder.** The targeted pass shipped in v2.4 (header, main buttons, empty states). Still open, and now an actual choice rather than a scope question: whether the ~40 emoji still used inside meal cards, story sections, wizard steps and chip labels should also become drawn icons. The argument for leaving them is in v2.4's note.
 - 💡 **Memory Graph** (previously "admin knowledge graph") of a food journey — special days vs. everyday, travel patterns, grouped and linked. The mockup settles the question that was blocking this: it draws a real interactive node graph ("drag any node, click to explore"), scoped to a single trip ("Lake Harmony · Sep 4–7") and shown to the **user**, not to an admin. That is a different and considerably more useful feature than the admin-analytics view originally proposed, and it makes Trips the natural place for it to live. Still needs a data model — what counts as a node (entry, person, place, dish?) and what an edge means — before it can be planned.
-- 💡 **Power-user heat map** of eating/drinking patterns — depends on Roles landing first.
+- 💡 **Power-user heat map** of eating/drinking patterns — **unblocked**: Roles landed in v2.6, so this can be planned whenever it is wanted.
 - 💡 **Notifications — the half that still needs infrastructure.** The in-app occasion banner shipped in v2.4. What remains genuinely needs things the app does not have: Web Push plus a server-side scheduler for a notification that arrives when Bite Book is *closed*, and location-triggered reminders, which a PWA cannot do at all. Overlaps the native-app item below — push is the honest reason to go native.
 - 💡 **Richer "memories"** (Google-Photos-style resurfacing, photo-forward, company/occasion-aware) — an evolution of On This Day rather than a new feature from scratch.
 - 💡 **Landing page / retention redesign** — "why would they come back". No longer an abstract intention: `bitebook_site_014.html` (2026-09-08) is a complete, self-contained redesign of `index.html`, roughly three times the current page. Beyond a visual refresh it drew four things the app did not have. **Two now exist** (header search and Want to Try, v2.5). **Two still do not**: the Dish Duel and the Memory Graph. The open question has narrowed usefully — ship the page with those two cut, or build them first. It is no longer a four-feature blocker.

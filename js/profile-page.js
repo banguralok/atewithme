@@ -1,3 +1,28 @@
+// Shows which role this account has. While BiteBookRoles.ENFORCE is false
+// this is purely informational — nothing is switched off — so the copy says
+// what the role IS rather than what a General account is missing.
+function renderRoleStrip() {
+  const el = document.getElementById('role-strip');
+  if (!el || typeof BiteBookRoles === 'undefined') return;
+
+  const level = BiteBookRoles.level();
+  const role = BiteBookRoles.get();
+  const icon = role === 'admin' ? 'chart' : (role === 'power' ? 'star' : 'person');
+
+  const note = BiteBookRoles.isEnforcing()
+    ? (BiteBookRoles.isElevated() ? '' : 'Sharing and family are not available on this account.')
+    : 'Everything is switched on for everyone during the beta.';
+
+  el.style.display = 'flex';
+  el.innerHTML = `
+    <span class="role-strip-icon">${BiteBookIcons.svg(icon)}</span>
+    <span class="role-strip-text">
+      <strong>${level.label} role</strong>
+      <span>${level.blurb}${note ? ' · ' + note : ''}</span>
+    </span>
+  `;
+}
+
 document.addEventListener('bitebook:ready', () => {
   const nameInput = document.getElementById('profile-name');
   const avatarChips = document.querySelectorAll('#avatar-chips .chip');
@@ -150,6 +175,13 @@ document.addEventListener('bitebook:ready', () => {
   }
 
   addFamilyBtn.addEventListener('click', () => {
+    const why = (typeof BiteBookRoles !== 'undefined')
+      ? BiteBookRoles.blockedReason('family-members') : null;
+    if (why) {
+      const status = document.getElementById('role-strip');
+      if (status) status.querySelector('.role-strip-text span').textContent = why;
+      return;
+    }
     resetFamilyForm();
     familyForm.style.display = 'block';
     addFamilyBtn.style.display = 'none';
@@ -213,6 +245,7 @@ document.addEventListener('bitebook:ready', () => {
     if (profile.homeAddress) homeAddressInput.value = profile.homeAddress;
     if (profile.homeCoords) homeCoords = profile.homeCoords;
     if (profile.familyMembers) familyMembers = profile.familyMembers;
+    renderRoleStrip();
     renderFamilyList();
   }
 
