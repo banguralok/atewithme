@@ -23,6 +23,7 @@ Every one of these is run by hand in the Supabase SQL editor; nothing runs them 
 | `007_count_trip_shares.sql` | Replaces `admin_funnel()` so trip shares count as shares | ✅ 2026-09-09 |
 | `008_wishlist.sql` | The "Want to Try" table | ✅ 2026-09-09 |
 | `009_roles.sql` | `user_roles` table, `bb_my_access()`, admin role controls | ✅ 2026-09-09 |
+| `010_menu_and_patterns.sql` | Menu provenance columns; `drinks`, `city`, `country` | ❌ **not yet run** |
 
 A note for whoever runs the next one: **the SQL editor reports "0 rows" for almost everything in this list, and that is success, not failure.** An `insert` returns no rows; so does `create table`, `create function` and `create policy`. A real failure shows up as a red error message, not a row count. To confirm a table actually exists, list them:
 
@@ -103,6 +104,19 @@ Ordered cheapest-to-build first, deliberately. The gender/ethnicity profile fiel
 
 **Enforcement is off, deliberately.** `js/roles.js` holds one flag, currently false, and every `can()` returns true. The flag is a variable with a setter rather than a constant, because an inactive code path is where bugs hide — `BiteBookRoles.setEnforce(true)` in the console shows the restricted experience, and the tests exercise both states rather than only the one that ships.
 
+### v2.7 — Menu lookup and Your Patterns — built 2026-09-10, **committed but not yet pushed**
+`js/menu-lookup.js`, grounded search in `js/ai.js`, `patterns.html` + `js/patterns.js`, migration `010_menu_and_patterns.sql`.
+
+**Menu lookup.** The requirement was to read the restaurant's *actual* menu and match it to the photo or the description, then let the person pick exactly one. The risk that shaped the build: there is no menu database, so this can only be an AI reading the web, and an ungrounded model asked what is on a menu will invent dishes with total confidence. In a memory app an invented dish name is worse than the paraphrase it replaces — it becomes a permanent family record that nobody can tell is false. Three things answer that: Google Search grounding, so every candidate traces to a real page; those pages listed under the options; and `food_source='menu'` on the entry, so the archive itself knows which names came off the web. Nothing is auto-filled — the options are radio inputs, and typing over a chosen name clears the provenance because the words are the person's again.
+
+**Your Patterns.** All three of the offered options, merged as asked, plus the drinks field the "ate/drank" framing needed and which nothing recorded before. Seven charts behind three tabs, one filter row scoping all of them.
+
+**The suggestion asked for, and what it changed:** every mark links through to the meals behind it. That is the difference between a report *about* the archive and a way *into* it, and it is the one thing here that serves `VISION.md`'s test — that someone opens Bite Book to remember rather than to maintain a list. The charts are the index; the meals are the point.
+
+Colour was computed, not chosen: one orange ramp for magnitude (validated for monotone lightness, step gaps, and a light end that clears the cream page at 2.11:1), five fixed hues for cuisine identity (worst adjacent pair 14.0 ΔE under protanopia, 16.5 under normal vision), a grey "Other" past five rather than a sixth hue. Ranked bars are deliberately all one colour — length already carries the comparison.
+
+**Honest limits.** `city` and `country` are only captured for meals logged from here on; older entries fall back to a guess parsed from their saved address, and anything unresolvable is left out rather than invented. `drinks` starts empty for every existing entry, so that chart says so instead of showing zero.
+
 ## On hold
 
 - **Gamification** (points, levels, incentives) — paused explicitly by the user, 2026-09-03. Revisit once there's a concrete answer to "what's the actual incentive" (see Proposed, below). **Narrowed 2026-09-09:** logging streaks with food-named milestones shipped in v2.4, at the user's explicit direction and with the trade-off stated at the time ("not great of a feature to boast about, but it would make things a little more fun"). The hold now covers points, levels and competitive scoring — not a private, self-directed streak. Recorded here rather than left implicit, because the same question decides the Dish Duel below.
@@ -120,7 +134,7 @@ Ordered cheapest-to-build first, deliberately. The gender/ethnicity profile fiel
 - 💡 **"Want to Try" — the nudge half.** The list shipped in v2.5. What did not: nudging you when a trip to that area is being planned, which needs Trips to know about *future* dates. Today a trip is a container for meals already eaten, so this is a change to Trips before it is a change to the wishlist.
 - 💡 **Icon/graphic overhaul — remainder.** The targeted pass shipped in v2.4 (header, main buttons, empty states). Still open, and now an actual choice rather than a scope question: whether the ~40 emoji still used inside meal cards, story sections, wizard steps and chip labels should also become drawn icons. The argument for leaving them is in v2.4's note.
 - 💡 **Memory Graph** (previously "admin knowledge graph") of a food journey — special days vs. everyday, travel patterns, grouped and linked. The mockup settles the question that was blocking this: it draws a real interactive node graph ("drag any node, click to explore"), scoped to a single trip ("Lake Harmony · Sep 4–7") and shown to the **user**, not to an admin. That is a different and considerably more useful feature than the admin-analytics view originally proposed, and it makes Trips the natural place for it to live. Still needs a data model — what counts as a node (entry, person, place, dish?) and what an edge means — before it can be planned.
-- 💡 **Power-user heat map** of eating/drinking patterns — **unblocked**: Roles landed in v2.6, so this can be planned whenever it is wanted.
+- ~~**Power-user heat map**~~ — **shipped in v2.7** as Your Patterns, visible to everyone.
 - 💡 **Notifications — the half that still needs infrastructure.** The in-app occasion banner shipped in v2.4. What remains genuinely needs things the app does not have: Web Push plus a server-side scheduler for a notification that arrives when Bite Book is *closed*, and location-triggered reminders, which a PWA cannot do at all. Overlaps the native-app item below — push is the honest reason to go native.
 - 💡 **Richer "memories"** (Google-Photos-style resurfacing, photo-forward, company/occasion-aware) — an evolution of On This Day rather than a new feature from scratch.
 - 💡 **Landing page / retention redesign** — "why would they come back". No longer an abstract intention: `bitebook_site_014.html` (2026-09-08) is a complete, self-contained redesign of `index.html`, roughly three times the current page. Beyond a visual refresh it drew four things the app did not have. **Two now exist** (header search and Want to Try, v2.5). **Two still do not**: the Dish Duel and the Memory Graph. The open question has narrowed usefully — ship the page with those two cut, or build them first. It is no longer a four-feature blocker.
@@ -132,16 +146,15 @@ Ordered cheapest-to-build first, deliberately. The gender/ethnicity profile fiel
 *Everything in this group is currently a picture. None of it exists in the codebase; `grep` across the repo returns nothing for any of it.*
 
 - ❓ **Family Dish Duel** — two dishes head to head, the family votes, and the result is weighted by who cooked it and who was there ("Family picked Butter Chicken · 9 of 14 votes"). Needs a decision before it can be planned, and not only a technical one: **this is a voting-and-scoring mechanic, and Gamification is explicitly on hold.** Either the hold is narrower than it reads, or this item is inside it. Worth resolving deliberately rather than letting a mockup quietly overturn a decision that was made on purpose.
-- 💡 **Restaurant menu lookup** — pull a restaurant's real menu from the web so an entry uses the restaurant's own dish name, description and, where published, recipe, instead of a paraphrase. Called out as a near-term item on the deck.
 - 💡 **Reservation agent** — say where and when; it books the table, puts it on your calendar, and half-writes the entry in advance. The largest single item anywhere on this roadmap: it needs a booking integration, calendar write access, and an agent loop, none of which the app has any foundation for today.
 - 💡 **Tiered recommendations** — "where should we eat?" answered from your own circle first, then from other Bite Book users, then from the open web with an explicit caveat that the answer came from the web. This is the specific shape of the "location-based restaurant recommendations" item above, and the two should be merged when either is planned.
 - 💡 **Native mobile app with push notifications** — "a real app on your phone, so it can tap you on the shoulder." Overlaps the Notifications item above: the honest reason to go native is push, which a PWA cannot do reliably on iOS.
-- 💡 **Your food life, drawn out** — everyday meals plotted against special occasions across years, in one view. A more ambitious sibling of the power-user heat map, and it becomes possible only once a family has a genuine multi-year history.
+- 💡 **Your food life, drawn out** — everyday meals plotted against special occasions across years, in one view. The single-year version shipped in v2.7; what remains is the multi-year comparison, which needs a multi-year history before it says anything.
 
 ## Where the story runs ahead of the product
 
 Kept deliberately, because both artefacts are about to be shown to real people who will then open the app.
 
-- The deck's "What's coming next" slide lists **voice capture** and **share straight to Instagram** as upcoming. Both shipped in v2.3 on 2026-09-07 — the voice button is live in Smart Entry, and the share action already hands the card to the OS share sheet, which is how it reaches Instagram. The deck undersells what is actually finished.
+- **Menu lookup, called out as near-term on the deck, shipped in v2.7.** The deck's "What's coming next" slide lists **voice capture** and **share straight to Instagram** as upcoming. Both shipped in v2.3 on 2026-09-07 — the voice button is live in Smart Entry, and the share action already hands the card to the OS share sheet, which is how it reaches Instagram. The deck undersells what is actually finished.
 - The mockup drew four features that did not exist. **Header search and Want to Try shipped in v2.5**, so the gap is now two: the **Dish Duel** and the **Memory Graph**. Anyone who reads that page and then signs up will still go looking for both. The page's own line — "this is just the beginning, new pages are coming soon" — softens it but does not cover a screenshot of a vote tally that has never been cast.
 - Neither artefact is deployed. `index.html` in this repo is still the older, shorter landing page.
