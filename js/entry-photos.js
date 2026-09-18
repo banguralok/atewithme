@@ -264,12 +264,13 @@ document.addEventListener('bitebook:ready', async () => {
   }
 
   continueBtn.addEventListener('click', async () => {
-    await saveNow({ status: 'complete' });
+    continueBtn.disabled = true;
+    const ok = await saveNow({ status: 'complete' });
+    if (!ok) { warnSaveFailed(continueBtn); return; }
     if (typeof BiteBookTrack !== 'undefined') {
       BiteBookTrack.event('entry_created', { via: 'wizard' });
     }
     savedToast.classList.add('visible');
-    continueBtn.disabled = true;
     setTimeout(() => {
       window.location.href = 'entries.html';
     }, 700);
