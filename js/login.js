@@ -164,6 +164,21 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
+    // Supabase doesn't return an error for a duplicate email — to avoid
+    // leaking which emails are registered, signUp() instead "succeeds" with
+    // a user object that has no identities and no session. Without this
+    // check that silently fell through to the success branch below, which
+    // is how someone re-signing up with an existing email ended up being
+    // told "Account created" and dropped into a stray, empty profile.
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      setMode('password');
+      loginBtn.disabled = false;
+      passwordInput.value = '';
+      passwordInput.focus();
+      showStatus('An account already exists for that email — sign in instead.', true);
+      return;
+    }
+
     if (data.session) {
       // No email confirmation required on this project — go straight in.
       const next = await resolveRedirect('entries.html');

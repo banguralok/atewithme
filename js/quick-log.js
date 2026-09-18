@@ -117,7 +117,13 @@ document.addEventListener('bitebook:ready', async () => {
 
     logItBtn.disabled = true;
     logItBtn.textContent = '⚡ Logging...';
-    await BiteBookStorage.saveEntry(entry);
+    const ok = await BiteBookStorage.saveEntry(entry);
+    if (!ok) {
+      logItBtn.disabled = false;
+      logItBtn.textContent = '⚡ Log It';
+      window.alert("⚠️ Couldn't save — check your connection and try again.");
+      return;
+    }
     if (typeof BiteBookTrack !== 'undefined') {
       BiteBookTrack.event('entry_created', { via: 'quick_log' });
     }

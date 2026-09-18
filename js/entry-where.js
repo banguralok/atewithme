@@ -64,12 +64,13 @@ document.addEventListener('bitebook:ready', async () => {
   }
 
   async function saveNow() {
-    if (!placeNameInput.value.trim()) return;
+    if (!placeNameInput.value.trim()) return true;
     const entry = buildEntry();
     if (!createdAt) createdAt = entry.createdAt;
     cachedEntry = entry;
     const ok = await BiteBookStorage.saveEntry(entry);
     flashAutosaveBadge(autosaveHint, ok);
+    return ok;
   }
 
   const scheduleSave = debounce(saveNow, 500);
@@ -407,16 +408,20 @@ document.addEventListener('bitebook:ready', async () => {
   }
 
   continueBtn.addEventListener('click', async () => {
-    await saveNow();
-    savedToast.classList.add('visible');
     continueBtn.disabled = true;
+    const ok = await saveNow();
+    if (!ok) { warnSaveFailed(continueBtn); return; }
+    savedToast.classList.add('visible');
     setTimeout(() => {
       window.location.href = `entry-who.html?id=${encodeURIComponent(entryId)}`;
     }, 400);
   });
 
-  document.getElementById('finish-later-btn').addEventListener('click', async () => {
-    await saveNow();
+  document.getElementById('finish-later-btn').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    const ok = await saveNow();
+    if (!ok) { warnSaveFailed(btn); return; }
     window.location.href = 'entries.html';
   });
 

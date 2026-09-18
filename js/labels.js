@@ -253,6 +253,17 @@ function normalizeLinkInput(value) {
   return `https://${trimmed}`;
 }
 
+// Every wizard step's Continue/Finish-later button funnels through here on a
+// failed save: a save that silently fails must never be presented as a save
+// that succeeded, or the wizard just keeps advancing and the loss only turns
+// up later, when a resumed draft is missing whatever didn't actually save
+// (this is what was behind entries looking "saved" but staying draft, and
+// resuming a draft partway through instead of at the last completed step).
+function warnSaveFailed(button) {
+  if (button) button.disabled = false;
+  window.alert("⚠️ Couldn't save — check your connection and try again.");
+}
+
 function flashAutosaveBadge(el, success) {
   if (!el) return;
   clearTimeout(el._flashTimer);
