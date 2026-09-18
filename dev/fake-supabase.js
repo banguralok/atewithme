@@ -224,15 +224,22 @@
     admin_set_role: () => 'power',
   };
 
-  const session = { user: { id: ME, email: 'alok@example.com' }, access_token: 'demo' };
+  let session = { user: { id: ME, email: 'alok@example.com' }, access_token: 'demo' };
 
   window.supabase = {
     createClient() {
       return {
         auth: {
           getSession: () => Promise.resolve({ data: { session }, error: null }),
-          getUser: () => Promise.resolve({ data: { user: session.user }, error: null }),
-          signOut: () => Promise.resolve({ error: null }),
+          getUser: () => Promise.resolve({ data: { user: session && session.user }, error: null }),
+          // A no-op here (the old behavior) left getSession() still returning
+          // the fake session after "signing out" — harmless for most manual
+          // testing, but it turns idle-timeout's forced sign-out into an
+          // infinite redirect loop (entries -> idle logout -> login sees a
+          // still-valid session -> bounces straight back -> repeats), which
+          // real Supabase's signOut (which actually clears the session)
+          // never does.
+          signOut: () => { session = null; return Promise.resolve({ error: null }); },
           onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
           updateUser: () => Promise.resolve({ data: {}, error: null }),
         },

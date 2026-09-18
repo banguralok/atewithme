@@ -5,6 +5,7 @@ const RESTAURANT_PLACE_KINDS = [
 
 const OSM_CUISINE_TO_BITEBOOK = {
   indian: 'indian-restaurant',
+  street_food: 'street-food',
   italian: 'italian',
   pizza: 'italian',
   chinese: 'chinese',

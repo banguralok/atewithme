@@ -213,6 +213,16 @@ document.addEventListener('bitebook:ready', () => {
       selectedRelationship = chip.dataset.value;
       relationshipChips.forEach((c) => setChipSelected(c, c.dataset.value === selectedRelationship));
       relationshipOtherWrap.style.display = selectedRelationship === 'other' ? 'block' : 'none';
+
+      // A spouse's anniversary is definitionally the same date already saved
+      // on your own profile above — no reason to make you retype it. Only
+      // fills a blank field, so it never overwrites something already typed.
+      if (selectedRelationship === 'spouse' && !familyAnniversaryInput.value) {
+        const myProfile = BiteBookProfile.get();
+        if (myProfile && myProfile.anniversary) {
+          familyAnniversaryInput.value = myProfile.anniversary;
+        }
+      }
     });
   });
 
