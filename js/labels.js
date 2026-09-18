@@ -295,6 +295,7 @@ const MEAL_TYPE_LABELS = {
 const CUISINE_LABELS = {
   'indian-home': '🏠 Indian, Homemade',
   'indian-restaurant': '🍛 Indian, Restaurant',
+  'street-food': '🍢 Street Food',
   'italian': '🍝 Italian',
   'chinese': '🥡 Chinese',
   'thai': '🌶️ Thai',

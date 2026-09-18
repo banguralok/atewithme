@@ -4,7 +4,7 @@ const BiteBookAI = (() => {
     properties: {
       food: { type: 'STRING', nullable: true },
       mealType: { type: 'STRING', nullable: true, enum: ['breakfast', 'lunch', 'high-tea', 'dinner', 'supper', 'snack', 'light-munching'] },
-      cuisine: { type: 'STRING', nullable: true, enum: ['indian-home', 'indian-restaurant', 'italian', 'chinese', 'thai', 'mexican', 'japanese', 'mediterranean', 'american', 'continental', 'other'] },
+      cuisine: { type: 'STRING', nullable: true, enum: ['indian-home', 'indian-restaurant', 'street-food', 'italian', 'chinese', 'thai', 'mexican', 'japanese', 'mediterranean', 'american', 'continental', 'other'] },
       cuisineOther: { type: 'STRING', nullable: true },
       ateOn: { type: 'STRING', nullable: true, description: 'YYYY-MM-DD' },
       timeOfDay: { type: 'STRING', nullable: true, enum: ['early-morning', 'morning', 'midday', 'afternoon', 'evening', 'night', 'late-night'] },
