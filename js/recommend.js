@@ -130,9 +130,10 @@ document.addEventListener('bitebook:ready', async () => {
       emptyRec('rec-circle', wanted
         ? `Nobody in your circle has logged anywhere in ${city} yet.`
         : 'Nothing from your circle yet — this fills up as people share meals and add to your list.');
-      return;
+      return false;
     }
     host.innerHTML = `<div class="rec-list">${cards.slice(0, 8).join('')}</div>`;
+    return true;
   }
 
   // ---------- tier 2: other households, in aggregate ----------
@@ -145,14 +146,14 @@ document.addEventListener('bitebook:ready', async () => {
       rows = await BiteBookStorage.recommendedPlaces(city);
     } catch (err) {
       emptyRec('rec-aggregate', "Couldn't reach the shared ratings. If this is the first time, run supabase/migrations/011_recommendations.sql.");
-      return;
+      return false;
     }
 
     if (!rows.length) {
       emptyRec('rec-aggregate', city
         ? `No place in ${city} has been logged by three different households yet. Below three it would say more about one family than about the restaurant, so nothing is shown.`
         : 'No place has been logged by three different households yet.');
-      return;
+      return false;
     }
 
     host.innerHTML = `<div class="rec-list">${rows.map((r) => recCard({
@@ -161,6 +162,7 @@ document.addEventListener('bitebook:ready', async () => {
         `${r.avgRating} average`].filter(Boolean).join(' · '),
       why: `Logged by ${r.households} different Bite Book households, ${r.meals} meals between them.`,
     })).join('')}</div>`;
+    return true;
   }
 
   // ---------- tier 3: the open web ----------
@@ -199,10 +201,23 @@ document.addEventListener('bitebook:ready', async () => {
     const want = wantInput.value.trim();
     status.textContent = '';
     status.classList.remove('error');
-    renderCircle(city);
-    await renderAggregate(city);
-    // The web tier stays behind a button on purpose: it is the only tier that
-    // costs an AI call, and the two free ones usually answer the question.
+    const circleHasResults = renderCircle(city);
+    const aggregateHasResults = await renderAggregate(city);
+
+    // The web tier stays behind a button most of the time — it is the only
+    // tier that costs an AI call, and the two free ones usually answer the
+    // question. But "usually" isn't "always": a new city, or a craving
+    // nobody in this account's circle has logged, means both free tiers
+    // come back honestly empty — and staying quiet on the one tier that
+    // COULD answer, right when it's the only one that can, is exactly what
+    // made this look like the app had no answer at all, instead of just two
+    // tiers correctly saying "not from us." Worth the AI call specifically
+    // in this branch, because the alternative already proved it has nothing.
+    if (!circleHasResults && !aggregateHasResults) {
+      await renderWeb(city, want);
+      return;
+    }
+
     webHost.innerHTML = `<button type="button" class="toggle-link" id="rec-web-btn"><span data-icon="search"></span> Search the web too</button>`;
     BiteBookIcons.hydrate(webHost);
     document.getElementById('rec-web-btn').addEventListener('click', () => renderWeb(city, want));
@@ -211,10 +226,6 @@ document.addEventListener('bitebook:ready', async () => {
   goBtn.addEventListener('click', run);
   cityInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
   wantInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') run(); });
-
-  document.getElementById('rec-web-btn').addEventListener('click', () => {
-    renderWeb(cityInput.value.trim(), wantInput.value.trim());
-  });
 
   run();
 });
