@@ -24,14 +24,17 @@ Every one of these is run by hand in the Supabase SQL editor; nothing runs them 
 | `008_wishlist.sql` | The "Want to Try" table | ✅ 2026-09-09 |
 | `009_roles.sql` | `user_roles` table, `bb_my_access()`, admin role controls | ✅ 2026-09-09 |
 | `010_menu_and_patterns.sql` | Menu provenance columns; `drinks`, `city`, `country` | ✅ 2026-09-10 |
-| `011_recommendations.sql` | `place_reputation` view (3-household floor), `bb_recommend_places()`, `wishlist.city` | ❌ **not yet run** |
+| `011_recommendations.sql` | `place_reputation` view (3-household floor), `bb_recommend_places()`, `wishlist.city` | ✅ (confirmed run, exact date unknown) |
 | `012_invite_to_view.sql` | Extends `invites` (entry_id, phone, channel, claim tracking) + `claim_pending_invites()` | ✅ 2026-09-12 |
 | `013_engagement_nudges.sql` | Insert policy on `notifications` for self-directed re-engagement nudges | ✅ 2026-09-16 |
-| `014_place_notes_and_trip_dates.sql` | `place_notes` table; `trips.starts_on`/`ends_on`/`city` | ❌ **not yet run — see note below** |
+| `014_place_notes_and_trip_dates.sql` | `place_notes` table; `trips.starts_on`/`ends_on`/`city` | ✅ (confirmed run, exact date unknown) |
+| `015_companion_detail.sql` | `entries.companion_detail` column | ✅ 2026-09-30 |
+| `016_duplicate_functions_hardening.sql` | Closes the cross-id-validation gap in `report_possible_duplicate()` / `resolve_duplicate_by_removing_mine()` | ✅ 2026-09-30 |
+| `017_search_path_hardening.sql` | Pins `search_path` on 5 security-definer functions that predated that convention | ✅ 2026-09-30 |
 
-**014 is not optional, and not just "a new feature won't work yet."** `js/storage.js`'s `createTrip()` now always sends `starts_on`/`ends_on`/`city` on every trip creation, even when they're `null` — Postgres rejects an insert naming a column that doesn't exist yet, regardless of the value, so **creating any trip at all (the existing, already-working "Start a New Trip" button) will start failing the moment this code deploys, until 014 is run.** Run it before real users hit that button, not after.
+**015–017 run via the Supabase MCP connection (`apply_migration`), not the dashboard SQL editor** — the first time a migration in this project has been applied that way instead of hand-pasted. Each was verified directly against the live database afterward (queried the real column/function definitions, not just trusted the tool's success flag) rather than assumed from the call succeeding.
 
-**Also noticed while touching this table: `011_recommendations.sql` is still marked not run**, and predates this session — "Where should we eat" (`recommend.html`, shipped in v2.8) has been live in the deployed app calling `bb_recommend_places()`, which doesn't exist in the real database yet. Not something this session broke, but worth running alongside 014 rather than leaving a second known-broken feature live.
+**017 exists because running Supabase's own security advisor (`get_advisors`) right after 016 surfaced something 016 itself didn't fix**: 5 security-definer functions — including the two 016 had just hardened — were missing a pinned `search_path`, a real defense-in-depth gap (every other security-definer function already in this codebase sets this correctly; these five predated that pattern). Fixed immediately since it was cheap, well-precedented, and directly adjacent to the function already being touched. The advisor's remaining findings were reviewed and are not new action items: the `entry_signatures` security-definer view is the already-documented, deliberately narrow design from `003_duplicate_detection.sql`; every "security-definer function is callable by anon/authenticated" finding describes the intended shape of this app's RPC-only architecture, and each of the 17 flagged functions already checks `auth.uid()`/`bb_is_admin()` internally before returning anything; leaked-password-protection is the same dashboard-only toggle already tracked under v2.10, still unflipped.
 
 A note for whoever runs the next one: **the SQL editor reports "0 rows" for almost everything in this list, and that is success, not failure.** An `insert` returns no rows; so does `create table`, `create function` and `create policy`. A real failure shows up as a red error message, not a row count. To confirm a table actually exists, list them:
 
@@ -256,7 +259,7 @@ Verified against the seeded demo harness: the new chip renders, selects, and its
 
 **What this pass did NOT reach**, given the rate-limit/credit constraint: the 9 wizard entry pages (spot-checked navigation sequencing and final-save-checking only — both clean), entry-view/sharing/invites/contacts (spot-checked the owner/permission gating only — clean), lists/search/dedupe, insights/patterns/stats/rankings/year-review, the rest of nudges/wishlist/trips, the rest of auth/profile/roles (idle-timeout's specific race concern and login.js's duplicate-signup detection were both spot-checked and are correct), and platform utilities (partials/notifications/occasions/streak/geo/track/etc.). Worth a real pass before calling the app fully audited.
 
-Migrations 014, 015, and 016 all still need to be run by hand in the Supabase SQL editor — 016 especially shouldn't wait, since it closes an access-control gap in code that's already live.
+**Update 2026-09-30: 014–017 are all run** — see the migrations table above, including a 4th one (017) that came out of running Supabase's own security advisor right after 016 went live. The access-control gap 016 closed is no longer live.
 
 ## On hold
 
