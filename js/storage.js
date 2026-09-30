@@ -27,6 +27,7 @@ const BiteBookStorage = (() => {
     ['companionTypes', 'companion_types'],
     ['companionFamilyIds', 'companion_family_ids'],
     ['companionNames', 'companion_names'],
+    ['companionDetail', 'companion_detail'],
     ['madeBy', 'made_by'],
     ['madeByName', 'made_by_name'],
     ['reason', 'reason'],
@@ -670,7 +671,12 @@ const BiteBookStorage = (() => {
       .from('wishlist')
       .update({ status: 'done', entry_id: entry.id, updated_at: now })
       .eq('id', wish.id);
-    if (error) return null;
+    // The entry itself is already saved at this point — returning null here
+    // would hide a real draft entry from the caller (and risk a duplicate
+    // orphan draft if they retry, thinking nothing happened). The wishlist
+    // link is secondary bookkeeping; a failure there shouldn't discard the
+    // entry that was actually created.
+    if (error) console.error('logWish: entry saved but linking it back to the wish failed', error);
     return entry.id;
   }
 
