@@ -33,7 +33,14 @@ document.addEventListener('bitebook:ready', () => {
   // Ideas for you: a feature that occasionally acts on a misread is worse
   // than one that sometimes asks you to be more explicit.
   function extractLogCommandText(text) {
-    const match = /^(?:log|add)\s+(?:that\s+|an?\s+entry\s*(?:that\s+|:\s*)?)?(.+)/i.exec(text.trim());
+    // The disambiguating middle group used to be optional, which meant ANY
+    // message starting with "log " or "add " counted as a command — "add up
+    // how many times I ate pasta" and "log in issues aside, what's my
+    // favorite dish" were both silently logged as garbage entries instead of
+    // answered. Requiring "that "/"entry..." right after log/add keeps every
+    // real phrasing this was built for while dropping every false positive
+    // found in testing.
+    const match = /^(?:log|add)\s+(?:that\s+|(?:an?\s+)?entry\s*(?:that\s+|:\s*)?)(.+)/i.exec(text.trim());
     return match ? match[1].trim() : null;
   }
 

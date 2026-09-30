@@ -252,7 +252,10 @@ document.addEventListener('bitebook:ready', () => {
             updatedAt: new Date().toISOString(),
           };
           confirmCard.innerHTML = buildConfirmCardHtml(pendingEntry);
-          await BiteBookStorage.saveEntry(pendingEntry);
+          const saved = await BiteBookStorage.saveEntry(pendingEntry);
+          if (!saved) {
+            showStatus("⚠️ Couldn't save that menu pick — it'll be saved again when you tap Save below, but try again now if you're about to leave this page.", true);
+          }
         },
       });
     }
@@ -279,7 +282,11 @@ document.addEventListener('bitebook:ready', () => {
       });
 
       const entry = buildEntryFromResult(result, text, profile, photo);
-      await BiteBookStorage.saveEntry(entry);
+      const saved = await BiteBookStorage.saveEntry(entry);
+      if (!saved) {
+        showStatus("⚠️ That didn't save — check your connection and try again.", true);
+        return;
+      }
       showStatus('', false);
       showConfirmation(entry);
     } catch (err) {
@@ -295,7 +302,13 @@ document.addEventListener('bitebook:ready', () => {
     confirmBtn.disabled = true;
     confirmBtn.textContent = 'Saving...';
     const finished = { ...pendingEntry, status: 'complete', updatedAt: new Date().toISOString() };
-    await BiteBookStorage.saveEntry(finished);
+    const saved = await BiteBookStorage.saveEntry(finished);
+    if (!saved) {
+      showStatus("⚠️ That didn't save — check your connection and try again.", true);
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = '✅ Looks Good — Save';
+      return;
+    }
     if (typeof BiteBookTrack !== 'undefined') {
       BiteBookTrack.event('entry_created', { via: 'smart_entry' });
     }
