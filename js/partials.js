@@ -65,7 +65,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     isSignedIn = true;
     if (typeof BiteBookIdleTimeout !== 'undefined') BiteBookIdleTimeout.start();
     if (typeof BiteBookProfile !== 'undefined') {
-      await BiteBookProfile.load();
+      const profile = await BiteBookProfile.load();
+      // Every gated page funnels through here, which makes this the one
+      // place a paused account needs to be caught — except the page that
+      // handles the paused state itself, or this would redirect-loop.
+      const onPausedPage = /account-paused\.html$/.test(window.location.pathname);
+      if (profile && profile.accountPaused && !onPausedPage) {
+        window.location.href = 'account-paused.html';
+        return;
+      }
     }
   } else if (typeof supabaseClient !== 'undefined') {
     // Public page: look, but never redirect.

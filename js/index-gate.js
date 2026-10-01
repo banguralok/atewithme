@@ -25,6 +25,13 @@ const ARRIVED_FROM_AUTH = (() => {
 })();
 
 document.addEventListener('DOMContentLoaded', async () => {
+  if (/[?&]deleted=1/.test(window.location.search)) {
+    const banner = document.createElement('p');
+    banner.textContent = "✅ Your account and everything in it has been permanently deleted. Take care.";
+    banner.style.cssText = 'text-align:center; background:var(--cream-2); color:var(--brown); font-weight:700; padding:14px 20px; margin:0;';
+    document.body.insertBefore(banner, document.body.firstChild);
+  }
+
   const { data } = await supabaseClient.auth.getSession();
   if (!data.session) return;
 

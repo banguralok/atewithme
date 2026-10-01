@@ -7,7 +7,16 @@
 // names it hands back.
 const BiteBookContacts = (() => {
   function isSupported() {
-    return 'contacts' in navigator && 'ContactsManager' in window;
+    if (!('contacts' in navigator && 'ContactsManager' in window)) return false;
+    // Profile setting, default on — js/profile.js's `contactsAccessEnabled`.
+    // Both callers (js/invite.js, js/entry-who.js) already gate their button
+    // on isSupported(), so turning this off here is the one place needed to
+    // hide the feature everywhere it appears.
+    if (typeof BiteBookProfile !== 'undefined') {
+      const profile = BiteBookProfile.get();
+      if (profile && profile.contactsAccessEnabled === false) return false;
+    }
+    return true;
   }
 
   // Never throws — a cancelled picker or an unsupported browser both just
