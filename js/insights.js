@@ -198,4 +198,43 @@ document.addEventListener('bitebook:ready', async () => {
     ['Page', 'Views', 'People'],
     pages.map((p) => [dash(p.page), p.views, p.people])
   );
+
+  // ---------- pending account deletions ----------
+  // Manual for now, on purpose — see supabase/functions/run-scheduled-deletions
+  // for why this isn't on a timer yet. Admin-only at the database level too
+  // (the function re-checks this itself), so this button is a convenience,
+  // not the actual access control.
+  const runDeletionsBtn = document.getElementById('run-deletions-btn');
+  const deletionsStatus = document.getElementById('deletions-status');
+  const deletionsResults = document.getElementById('deletions-results');
+
+  runDeletionsBtn.addEventListener('click', async () => {
+    runDeletionsBtn.disabled = true;
+    deletionsStatus.classList.remove('error');
+    deletionsStatus.textContent = 'Processing...';
+    deletionsResults.style.display = 'none';
+
+    const { data, error } = await supabaseClient.functions.invoke('run-scheduled-deletions');
+    runDeletionsBtn.disabled = false;
+
+    if (error || !data || !data.ok) {
+      deletionsStatus.textContent = `⚠️ Couldn't run the sweep: ${(data && data.error) || (error && error.message) || 'unknown error'}`;
+      deletionsStatus.classList.add('error');
+      return;
+    }
+
+    if (!data.processed) {
+      deletionsStatus.textContent = 'Nothing was due — no account has passed its 30-day window yet.';
+      return;
+    }
+
+    deletionsStatus.textContent = `✅ Processed ${data.processed} account(s).`;
+    deletionsResults.style.display = 'table';
+    deletionsResults.innerHTML = table(
+      ['Account', 'Entries transferred', 'Entries erased', 'Deleted?'],
+      data.results.map((r) => [
+        r.userId, r.entriesTransferred, r.entriesErased, r.deleted ? '✅' : `⚠️ ${dash(r.error)}`,
+      ])
+    );
+  });
 });

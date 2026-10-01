@@ -72,6 +72,7 @@ const BiteBookProfile = (() => {
       sharingPaused: !!data.sharing_paused,
       contactsAccessEnabled: data.contacts_access_enabled !== false,
       aiPhotoAnalysisEnabled: data.ai_photo_analysis_enabled !== false,
+      deletionRequestedAt: data.deletion_requested_at,
     };
     return cached;
   }
@@ -90,6 +91,7 @@ const BiteBookProfile = (() => {
     sharing_paused: 'sharingPaused',
     contacts_access_enabled: 'contactsAccessEnabled',
     ai_photo_analysis_enabled: 'aiPhotoAnalysisEnabled',
+    deletion_requested_at: 'deletionRequestedAt',
   };
 
   // Instant-save settings (pause toggles, the two permission switches) use
@@ -113,29 +115,31 @@ const BiteBookProfile = (() => {
     return !error;
   }
 
-  // Deletes the signed-in user's own account — see
-  // supabase/functions/delete-account for what this actually does
-  // (cascades through the database, best-effort cleans up Storage, then
-  // deletes the auth user). Irreversible; the caller is responsible for
-  // confirming with the person before calling this.
-  async function deleteAccount() {
-    const { data, error } = await supabaseClient.functions.invoke('delete-account');
-    if (error) {
-      let detail = error.message || 'unknown error';
-      if (error.context && typeof error.context.text === 'function') {
-        try {
-          const bodyText = await error.context.text();
-          if (bodyText) detail = bodyText;
-        } catch (e) {
-          // ignore — fall back to error.message
-        }
-      }
-      return { ok: false, error: detail };
-    }
-    if (!data || !data.ok) {
-      return { ok: false, error: (data && data.error) || 'Something went wrong.' };
-    }
-    return { ok: true };
+  // Deletion is two-phase, deliberately — see supabase/migrations/018 and
+  // supabase/functions/run-scheduled-deletions for the full reasoning.
+  // Requesting it does NOT erase anything: it pauses the account (same
+  // flags Pause uses — hidden from everyone, nothing touched) and starts a
+  // 30-day grace window. Only run-scheduled-deletions, well after that
+  // window closes, actually erases data — and even then, an entry anyone
+  // else was ever shared survives by transferring to them rather than
+  // being deleted, so a shared memory never disappears out from under the
+  // person it was shared with.
+  async function requestAccountDeletion() {
+    const ok1 = await updateField('account_paused', true);
+    const ok2 = await updateField('paused_at', new Date().toISOString());
+    const ok3 = await updateField('deletion_requested_at', new Date().toISOString());
+    return ok1 && ok2 && ok3;
+  }
+
+  // Cancels either a plain pause or a pending deletion — same action
+  // either way: "never mind, I'm back." Safe to call even if
+  // deletion_requested_at was never set (updateField on an already-null
+  // column is a no-op write).
+  async function cancelPauseOrDeletion() {
+    const ok1 = await updateField('account_paused', false);
+    const ok2 = await updateField('paused_at', null);
+    const ok3 = await updateField('deletion_requested_at', null);
+    return ok1 && ok2 && ok3;
   }
 
   async function save(profile) {
@@ -168,5 +172,5 @@ const BiteBookProfile = (() => {
     return !error;
   }
 
-  return { load, get, save, updateField, deleteAccount };
+  return { load, get, save, updateField, requestAccountDeletion, cancelPauseOrDeletion };
 })();
