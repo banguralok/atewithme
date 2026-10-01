@@ -64,6 +64,12 @@
     <h2 class="insights-heading">Which pages earn their place</h2>
     <div class="insights-table-wrap"><table class="insights-table" id="insights-pages"></table></div>
 
+    <h2 class="insights-heading">Pending account deletions</h2>
+    <p class="section-sub">Deleting an account only ever pauses it instantly — the real, permanent erasure (and the transfer of anything shared to whoever it was shared with) happens here, run by hand, only for accounts whose 30-day window has actually closed.</p>
+    <button type="button" class="btn-ghost" id="run-deletions-btn" style="padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">🗑️ Process Due Deletions</button>
+    <p class="upload-status" id="deletions-status"></p>
+    <div class="insights-table-wrap"><table class="insights-table" id="deletions-results" style="display: none;"></table></div>
+
     <p class="upload-status" id="insights-error"></p>
   </div>
 </main>

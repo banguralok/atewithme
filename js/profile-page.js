@@ -178,14 +178,13 @@ document.addEventListener('bitebook:ready', () => {
     if (deleteConfirmInput.value.trim() !== 'DELETE') return;
     confirmDeleteBtn.disabled = true;
     deleteStatus.classList.remove('error');
-    deleteStatus.textContent = 'Deleting your account...';
+    deleteStatus.textContent = 'Requesting deletion...';
 
-    const result = await BiteBookProfile.deleteAccount();
-    if (result.ok) {
-      await supabaseClient.auth.signOut();
-      window.location.href = 'index.html?deleted=1';
+    const ok = await BiteBookProfile.requestAccountDeletion();
+    if (ok) {
+      window.location.href = 'account-paused.html';
     } else {
-      deleteStatus.textContent = `⚠️ Couldn't delete your account: ${result.error}`;
+      deleteStatus.textContent = "⚠️ Couldn't request deletion — check your connection and try again.";
       deleteStatus.classList.add('error');
       confirmDeleteBtn.disabled = false;
     }

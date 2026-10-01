@@ -7,6 +7,21 @@
 -- people from seeing or starting new shares, not just something that shows
 -- up on a settings page.
 --
+-- Also lays the groundwork for account DELETION, which deliberately shares
+-- almost all of its plumbing with pausing rather than being a separate
+-- mechanism — see `deletion_requested_at` and the storage policy at the
+-- bottom of this file. Deletion itself is a two-phase thing, not
+-- instantaneous: clicking Delete sets `account_paused` (so it behaves
+-- exactly like a pause the moment it's clicked — hidden from the directory,
+-- shared content hidden) plus `deletion_requested_at`. A 30-day grace
+-- window follows, during which signing back in cancels it — same Resume
+-- button Pause already has. Only once that window closes does anything
+-- actually get erased, which is handled entirely outside SQL by
+-- `supabase/functions/run-scheduled-deletions` (an admin-triggered sweep,
+-- not something this migration runs on its own). This file only adds the
+-- column that tracks the request and the one storage-policy change real
+-- erasure needs to not break photos for someone an entry got transferred to.
+--
 -- Run this ONCE in the Supabase dashboard: Project > SQL Editor >
 -- New Query, paste this whole file, and click Run.
 -- ============================================================
@@ -16,7 +31,8 @@ alter table public.profiles
   add column paused_at timestamptz,
   add column sharing_paused boolean not null default false,
   add column contacts_access_enabled boolean not null default true,
-  add column ai_photo_analysis_enabled boolean not null default true;
+  add column ai_photo_analysis_enabled boolean not null default true,
+  add column deletion_requested_at timestamptz;
 
 -- ---------- profile_directory drops a paused account, not just its name/avatar ----------
 -- Being in the directory is what makes someone show up in the "share
@@ -91,5 +107,45 @@ create policy "entries: readable if shared with you"
     and not exists (
       select 1 from public.profiles
       where id = entries.owner_id and account_paused
+    )
+  );
+
+-- ---------- let a transferred entry's new owner actually manage its photos ----------
+-- When real account erasure runs (run-scheduled-deletions), an entry that
+-- was shared with someone gets its `owner_id` reassigned to that person
+-- instead of being deleted — see that function for why. But photo Storage
+-- paths are {originalUploaderId}/{entryId}/{file} and never get physically
+-- moved, so the original "owner can manage their own files" policy (which
+-- only checks the folder's first segment against auth.uid()) would leave
+-- the new owner unable to manage photos on an entry they now fully own.
+-- OR'd in as an ADDITIONAL way in, not a replacement — the folder-prefix
+-- check alone still has to keep working unchanged for an ordinary new
+-- upload, which happens before the entries row for it is even saved (see
+-- js/storage.js's saveEntry(): preparePhotosForSave() runs before the
+-- upsert), so a check that required an existing, matching entries row
+-- would break every normal "add a photo to a brand-new entry" save.
+drop policy if exists "photos: owner can manage their own files" on storage.objects;
+create policy "photos: owner can manage their own files"
+  on storage.objects for all
+  using (
+    bucket_id = 'photos'
+    and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or exists (
+        select 1 from public.entries
+        where entries.id = ((storage.foldername(name))[2])::uuid
+        and entries.owner_id = auth.uid()
+      )
+    )
+  )
+  with check (
+    bucket_id = 'photos'
+    and (
+      (storage.foldername(name))[1] = auth.uid()::text
+      or exists (
+        select 1 from public.entries
+        where entries.id = ((storage.foldername(name))[2])::uuid
+        and entries.owner_id = auth.uid()
+      )
     )
   );

@@ -195,18 +195,18 @@
 
       <div style="margin-top: 24px;">
         <span class="field-sublabel" style="margin-top: 0;">
-          Deleting your account permanently removes every entry, photo, and share tied to it. This cannot be undone.
+          Deleting starts a 30-day countdown, not an instant erasure — signing back in before then cancels it completely. After that: entries nobody else ever saw are permanently erased, and entries you'd shared become the other person's own going forward, so what you shared with them never disappears.
         </span>
         <button type="button" class="btn-ghost" id="show-delete-btn" style="margin-top: 10px; padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">🗑️ Delete My Account</button>
 
         <div id="delete-confirm-wrap" style="display: none; margin-top: 16px;">
           <p class="field-sublabel" style="margin-top: 0;">
-            Type <strong>DELETE</strong> below to confirm. There is no way back from this.
+            Type <strong>DELETE</strong> below to confirm. Your account will be deactivated immediately and permanently erased in 30 days unless you sign back in before then.
           </p>
           <input type="text" id="delete-confirm-input" class="text-input" placeholder="Type DELETE" autocomplete="off" style="max-width: 220px;">
           <div class="wizard-actions-right" style="margin-top: 14px; justify-content: flex-start; display: flex; gap: 10px;">
             <button type="button" class="btn-ghost" id="cancel-delete-btn" style="padding: 12px 24px; border-radius: 999px; font-weight: 700; cursor: pointer;">Cancel</button>
-            <button type="button" class="btn btn-large" id="confirm-delete-btn" style="background: #c0392b; color: #fff;" disabled>Permanently Delete My Account</button>
+            <button type="button" class="btn btn-large" id="confirm-delete-btn" style="background: #c0392b; color: #fff;" disabled>🗑️ Request Deletion</button>
           </div>
           <p class="upload-status" id="delete-status"></p>
         </div>
