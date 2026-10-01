@@ -122,11 +122,21 @@ const BiteBookAI = (() => {
     return textPart;
   }
 
+  // Profile setting, default on — js/profile.js's `aiPhotoAnalysisEnabled`.
+  // Only gates sending a PHOTO to Gemini; the text description still gets
+  // analyzed either way, since that's a different, lower-sensitivity data
+  // flow and not what this switch is for.
+  function photoAnalysisAllowed() {
+    if (typeof BiteBookProfile === 'undefined') return true;
+    const profile = BiteBookProfile.get();
+    return !profile || profile.aiPhotoAnalysisEnabled !== false;
+  }
+
   async function extractEntryFromText(text, context) {
     const prompt = buildPrompt(text, context);
     const parts = [{ text: prompt }];
 
-    const photoDataUrl = context.photo && context.photo.dataUrl;
+    const photoDataUrl = photoAnalysisAllowed() && context.photo && context.photo.dataUrl;
     if (photoDataUrl) {
       const match = /^data:([^;]+);base64,(.+)$/.exec(photoDataUrl);
       if (match) {
@@ -428,7 +438,7 @@ const BiteBookAI = (() => {
 
   async function findMenuMatches(place, description, photoDataUrl) {
     const parts = [{ text: buildMenuPrompt(place, description) }];
-    if (photoDataUrl) {
+    if (photoAnalysisAllowed() && photoDataUrl) {
       const match = /^data:([^;]+);base64,(.+)$/.exec(photoDataUrl);
       if (match) parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
     }

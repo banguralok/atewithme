@@ -67,12 +67,75 @@ const BiteBookProfile = (() => {
       familyMembers: data.family_members || [],
       updatedAt: data.updated_at,
       email: sessionData.session.user.email,
+      accountPaused: !!data.account_paused,
+      pausedAt: data.paused_at,
+      sharingPaused: !!data.sharing_paused,
+      contactsAccessEnabled: data.contacts_access_enabled !== false,
+      aiPhotoAnalysisEnabled: data.ai_photo_analysis_enabled !== false,
     };
     return cached;
   }
 
   function get() {
     return cached;
+  }
+
+  // snake_case DB column -> camelCase cache key, for the fields updateField()
+  // below is actually used for. get() would otherwise keep returning
+  // stale data (e.g. BiteBookContacts.isSupported() still seeing the old
+  // value) until the next full page load re-ran load().
+  const FIELD_TO_CACHE_KEY = {
+    account_paused: 'accountPaused',
+    paused_at: 'pausedAt',
+    sharing_paused: 'sharingPaused',
+    contacts_access_enabled: 'contactsAccessEnabled',
+    ai_photo_analysis_enabled: 'aiPhotoAnalysisEnabled',
+  };
+
+  // Instant-save settings (pause toggles, the two permission switches) use
+  // this instead of save() on purpose — save() overwrites the whole row
+  // from the big profile form's current field values, which would silently
+  // discard an in-progress, not-yet-submitted edit to name/birthday/etc.
+  // sitting in that form at the moment a toggle is flipped. A targeted
+  // single-column update can't clobber anything it doesn't touch.
+  async function updateField(column, value) {
+    const { data: sessionData } = await supabaseClient.auth.getSession();
+    if (!sessionData.session) return false;
+    const userId = sessionData.session.user.id;
+    const { error } = await supabaseClient
+      .from('profiles')
+      .update({ [column]: value, updated_at: new Date().toISOString() })
+      .eq('id', userId);
+    if (!error && cached) {
+      const cacheKey = FIELD_TO_CACHE_KEY[column];
+      if (cacheKey) cached[cacheKey] = value;
+    }
+    return !error;
+  }
+
+  // Deletes the signed-in user's own account — see
+  // supabase/functions/delete-account for what this actually does
+  // (cascades through the database, best-effort cleans up Storage, then
+  // deletes the auth user). Irreversible; the caller is responsible for
+  // confirming with the person before calling this.
+  async function deleteAccount() {
+    const { data, error } = await supabaseClient.functions.invoke('delete-account');
+    if (error) {
+      let detail = error.message || 'unknown error';
+      if (error.context && typeof error.context.text === 'function') {
+        try {
+          const bodyText = await error.context.text();
+          if (bodyText) detail = bodyText;
+        } catch (e) {
+          // ignore — fall back to error.message
+        }
+      }
+      return { ok: false, error: detail };
+    }
+    if (!data || !data.ok) {
+      return { ok: false, error: (data && data.error) || 'Something went wrong.' };
+    }
+    return { ok: true };
   }
 
   async function save(profile) {
@@ -105,5 +168,5 @@ const BiteBookProfile = (() => {
     return !error;
   }
 
-  return { load, get, save };
+  return { load, get, save, updateField, deleteAccount };
 })();

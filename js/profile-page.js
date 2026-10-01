@@ -42,6 +42,20 @@ document.addEventListener('bitebook:ready', () => {
   BiteBookPwToggle.attach(newPasswordInput);
   BiteBookPwToggle.attach(newPasswordConfirmInput);
 
+  const toggleSharing = document.getElementById('toggle-sharing');
+  const toggleContacts = document.getElementById('toggle-contacts');
+  const toggleAiPhotos = document.getElementById('toggle-ai-photos');
+  const privacyStatus = document.getElementById('privacy-status');
+
+  const pauseAccountBtn = document.getElementById('pause-account-btn');
+  const pauseStatus = document.getElementById('pause-status');
+  const showDeleteBtn = document.getElementById('show-delete-btn');
+  const deleteConfirmWrap = document.getElementById('delete-confirm-wrap');
+  const deleteConfirmInput = document.getElementById('delete-confirm-input');
+  const cancelDeleteBtn = document.getElementById('cancel-delete-btn');
+  const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
+  const deleteStatus = document.getElementById('delete-status');
+
   const familyListEl = document.getElementById('family-list');
   const addFamilyBtn = document.getElementById('add-family-btn');
   const familyForm = document.getElementById('family-form');
@@ -97,6 +111,82 @@ document.addEventListener('bitebook:ready', () => {
       passwordStatus.textContent = '✅ Password set — you can use it next time you sign in.';
       newPasswordInput.value = '';
       newPasswordConfirmInput.value = '';
+    }
+  });
+
+  // ---------- Privacy toggles (each saves itself instantly) ----------
+
+  function showPrivacyStatus(message, isError) {
+    privacyStatus.textContent = message;
+    privacyStatus.classList.toggle('error', !!isError);
+    if (!isError) setTimeout(() => { privacyStatus.textContent = ''; }, 2500);
+  }
+
+  async function handleToggle(checkbox, column, valueFromChecked, label) {
+    checkbox.disabled = true;
+    const ok = await BiteBookProfile.updateField(column, valueFromChecked(checkbox.checked));
+    checkbox.disabled = false;
+    if (ok) {
+      showPrivacyStatus(`✅ ${label} updated.`);
+    } else {
+      checkbox.checked = !checkbox.checked; // revert the optimistic toggle
+      showPrivacyStatus(`⚠️ Couldn't update ${label.toLowerCase()} — check your connection and try again.`, true);
+    }
+  }
+
+  toggleSharing.addEventListener('change', () =>
+    handleToggle(toggleSharing, 'sharing_paused', (checked) => !checked, 'Sharing'));
+  toggleContacts.addEventListener('change', () =>
+    handleToggle(toggleContacts, 'contacts_access_enabled', (checked) => checked, 'Contacts access'));
+  toggleAiPhotos.addEventListener('change', () =>
+    handleToggle(toggleAiPhotos, 'ai_photo_analysis_enabled', (checked) => checked, 'AI photo analysis'));
+
+  // ---------- Pause / delete account ----------
+
+  pauseAccountBtn.addEventListener('click', async () => {
+    if (!confirm("Pause your account? You'll be hidden from everyone until you come back and resume — nothing is deleted.")) return;
+    pauseAccountBtn.disabled = true;
+    const ok = await BiteBookProfile.updateField('account_paused', true)
+      && await BiteBookProfile.updateField('paused_at', new Date().toISOString());
+    if (ok) {
+      window.location.href = 'account-paused.html';
+    } else {
+      pauseAccountBtn.disabled = false;
+      pauseStatus.textContent = "⚠️ Couldn't pause your account — check your connection and try again.";
+      pauseStatus.classList.add('error');
+    }
+  });
+
+  showDeleteBtn.addEventListener('click', () => {
+    deleteConfirmWrap.style.display = 'block';
+    showDeleteBtn.style.display = 'none';
+  });
+
+  cancelDeleteBtn.addEventListener('click', () => {
+    deleteConfirmWrap.style.display = 'none';
+    showDeleteBtn.style.display = 'inline-flex';
+    deleteConfirmInput.value = '';
+    confirmDeleteBtn.disabled = true;
+  });
+
+  deleteConfirmInput.addEventListener('input', () => {
+    confirmDeleteBtn.disabled = deleteConfirmInput.value.trim() !== 'DELETE';
+  });
+
+  confirmDeleteBtn.addEventListener('click', async () => {
+    if (deleteConfirmInput.value.trim() !== 'DELETE') return;
+    confirmDeleteBtn.disabled = true;
+    deleteStatus.classList.remove('error');
+    deleteStatus.textContent = 'Deleting your account...';
+
+    const result = await BiteBookProfile.deleteAccount();
+    if (result.ok) {
+      await supabaseClient.auth.signOut();
+      window.location.href = 'index.html?deleted=1';
+    } else {
+      deleteStatus.textContent = `⚠️ Couldn't delete your account: ${result.error}`;
+      deleteStatus.classList.add('error');
+      confirmDeleteBtn.disabled = false;
     }
   });
 
@@ -271,6 +361,9 @@ document.addEventListener('bitebook:ready', () => {
     if (profile.homeAddress) homeAddressInput.value = profile.homeAddress;
     if (profile.homeCoords) homeCoords = profile.homeCoords;
     if (profile.familyMembers) familyMembers = profile.familyMembers;
+    toggleSharing.checked = !profile.sharingPaused;
+    toggleContacts.checked = profile.contactsAccessEnabled !== false;
+    toggleAiPhotos.checked = profile.aiPhotoAnalysisEnabled !== false;
     renderRoleStrip();
     renderFamilyList();
   }

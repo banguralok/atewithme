@@ -668,6 +668,31 @@ section h2 {
   display: block;
 }
 
+.settings-toggle-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+
+.settings-toggle-row input[type="checkbox"] {
+  margin-top: 4px;
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--orange);
+  cursor: pointer;
+}
+
+.settings-toggle-row strong {
+  font-family: 'Fredoka', sans-serif;
+  font-weight: 600;
+  color: var(--brown);
+  display: block;
+  margin-bottom: 2px;
+}
+
 .text-input, .text-area {
   width: 100%;
   font-family: 'Nunito', sans-serif;

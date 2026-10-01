@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Account Paused — Bite Book</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ff8a4c">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=8">
+</head>
+<body>
+
+<header class="nav" id="site-header"></header>
+
+<main class="wizard">
+  <div class="wizard-card" style="margin-top: 60px;">
+    <p class="wizard-kicker">taking a break</p>
+    <h1>⏸️ Your Account Is Paused</h1>
+    <p class="wizard-help" id="paused-since-line"></p>
+    <p class="wizard-help">
+      Nobody can find you to start a new share, and anything you'd already shared is hidden from the people you shared it with — for now. Nothing has been deleted: every entry and photo you've ever logged is exactly where you left it, and resuming brings it all back instantly.
+    </p>
+
+    <div class="wizard-actions" style="border-top: none; padding-top: 8px;">
+      <span></span>
+      <div class="wizard-actions-right">
+        <button type="button" class="btn btn-primary btn-large" id="resume-account-btn">▶️ Resume My Account</button>
+      </div>
+    </div>
+
+    <p class="upload-status" id="resume-status"></p>
+
+    <div style="margin-top: 36px; padding-top: 24px; border-top: 2px solid var(--cream-2);">
+      <p class="field-sublabel" style="margin-top: 0;">
+        Not coming back? You can delete your account completely instead — this cannot be undone.
+      </p>
+      <button type="button" class="btn-ghost" id="show-delete-btn" style="padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">Delete My Account Instead</button>
+
+      <div id="delete-confirm-wrap" style="display: none; margin-top: 16px;">
+        <p class="field-sublabel" style="margin-top: 0;">
+          This permanently deletes every entry, photo, and share tied to your account — there is no way back. Type <strong>DELETE</strong> below to confirm.
+        </p>
+        <input type="text" id="delete-confirm-input" class="text-input" placeholder="Type DELETE" autocomplete="off" style="max-width: 220px;">
+        <div class="wizard-actions" style="border-top: none; padding-top: 14px;">
+          <span></span>
+          <div class="wizard-actions-right">
+            <button type="button" class="btn-ghost" id="cancel-delete-btn" style="padding: 12px 24px; border-radius: 999px; font-weight: 700; cursor: pointer;">Cancel</button>
+            <button type="button" class="btn btn-large" id="confirm-delete-btn" style="background: #c0392b; color: #fff;" disabled>🗑️ Permanently Delete My Account</button>
+          </div>
+        </div>
+        <p class="upload-status" id="delete-status"></p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="footer" id="site-footer"></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/vendor/capacitor-splash-screen.js"></script>
+<script src="js/splash.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/icons.js?v=2"></script>
+<script src="js/roles.js?v=1"></script>
+<script src="js/partials.js?v=5"></script>
+<script src="js/profile.js?v=4"></script>
+<script src="js/account-paused.js"></script>
+</body>
+</html>

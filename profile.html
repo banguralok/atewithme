@@ -69,6 +69,37 @@
       <p class="upload-status" id="password-status"></p>
     </div>
 
+    <div class="field-group" id="privacy-settings">
+      <label class="field-label">🔐 Privacy &amp; Permissions</label>
+      <span class="field-sublabel">Each of these takes effect the moment you change it — no need to hit Save Profile.</span>
+
+      <label class="settings-toggle-row">
+        <input type="checkbox" id="toggle-sharing" checked>
+        <span>
+          <strong>Sharing</strong>
+          <span class="field-sublabel" style="margin-top: 2px;">Let people share entries with you, and let you share entries with them. Turning this off only stops new shares — anything already shared stays exactly as it is.</span>
+        </span>
+      </label>
+
+      <label class="settings-toggle-row">
+        <input type="checkbox" id="toggle-contacts" checked>
+        <span>
+          <strong>Contacts access</strong>
+          <span class="field-sublabel" style="margin-top: 2px;">Show the "Pick from Contacts" button when tagging who you were with or sending an invite. Bite Book only ever sees a contact at the moment you pick one — nothing is stored from your phone's address book.</span>
+        </span>
+      </label>
+
+      <label class="settings-toggle-row">
+        <input type="checkbox" id="toggle-ai-photos" checked>
+        <span>
+          <strong>AI photo analysis</strong>
+          <span class="field-sublabel" style="margin-top: 2px;">Let Bite Book's AI look at a photo you attach to identify the dish. Turning this off still lets you attach and save photos as normal — they just won't be sent to the AI for analysis. Your description text is still processed either way.</span>
+        </span>
+      </label>
+
+      <p class="upload-status" id="privacy-status"></p>
+    </div>
+
     <div class="field-group">
       <label class="field-label">Special dates</label>
       <span class="field-sublabel">Optional — we'll quietly notice when a meal falls on one of these.</span>
@@ -151,6 +182,38 @@
     </div>
 
     <p class="saved-toast" id="saved-toast">🎉 Profile saved!</p>
+
+    <div class="field-group" id="account-danger-zone" style="margin-top: 20px; padding-top: 24px; border-top: 2px solid var(--cream-2);">
+      <label class="field-label">⚠️ Account Controls</label>
+
+      <div style="margin-top: 10px;">
+        <span class="field-sublabel" style="margin-top: 0;">
+          Taking a break? Pausing hides you from everyone — nobody can find you to share with, and anything already shared is hidden until you come back. Nothing is deleted, and you can undo this any time.
+        </span>
+        <button type="button" class="btn-ghost" id="pause-account-btn" style="margin-top: 10px; padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">⏸️ Pause My Account</button>
+      </div>
+
+      <div style="margin-top: 24px;">
+        <span class="field-sublabel" style="margin-top: 0;">
+          Deleting your account permanently removes every entry, photo, and share tied to it. This cannot be undone.
+        </span>
+        <button type="button" class="btn-ghost" id="show-delete-btn" style="margin-top: 10px; padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">🗑️ Delete My Account</button>
+
+        <div id="delete-confirm-wrap" style="display: none; margin-top: 16px;">
+          <p class="field-sublabel" style="margin-top: 0;">
+            Type <strong>DELETE</strong> below to confirm. There is no way back from this.
+          </p>
+          <input type="text" id="delete-confirm-input" class="text-input" placeholder="Type DELETE" autocomplete="off" style="max-width: 220px;">
+          <div class="wizard-actions-right" style="margin-top: 14px; justify-content: flex-start; display: flex; gap: 10px;">
+            <button type="button" class="btn-ghost" id="cancel-delete-btn" style="padding: 12px 24px; border-radius: 999px; font-weight: 700; cursor: pointer;">Cancel</button>
+            <button type="button" class="btn btn-large" id="confirm-delete-btn" style="background: #c0392b; color: #fff;" disabled>Permanently Delete My Account</button>
+          </div>
+          <p class="upload-status" id="delete-status"></p>
+        </div>
+      </div>
+
+      <p class="upload-status" id="pause-status"></p>
+    </div>
   </div>
 </main>
 
