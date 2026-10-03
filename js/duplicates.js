@@ -36,7 +36,7 @@ async function maybeReportMissingDetails(mine, otherOwnerId, otherEntryId, cover
   const key = `missing:${pairKey(mine.id, otherEntryId)}`;
   if (coveredKeys.has(key)) return;
 
-  const theirs = await BiteBookStorage.getEntry(otherEntryId);
+  const theirs = await AteWithMeStorage.getEntry(otherEntryId);
   if (!theirs) return; // no read access yet — nothing to compare, nothing lost
 
   const keep = new Date(mine.createdAt) <= new Date(theirs.createdAt) ? mine : theirs;
@@ -49,7 +49,7 @@ async function maybeReportMissingDetails(mine, otherOwnerId, otherEntryId, cover
   if (!keep.reflection && other.reflection) missing.push('a reflection');
   if (missing.length === 0) return;
 
-  await BiteBookStorage.reportPossibleDuplicate(
+  await AteWithMeStorage.reportPossibleDuplicate(
     mine.id,
     otherOwnerId,
     otherEntryId,
@@ -60,16 +60,16 @@ async function maybeReportMissingDetails(mine, otherOwnerId, otherEntryId, cover
 }
 
 async function checkForCrossUserDuplicates(myAllEntries) {
-  const myId = await BiteBookStorage.getCurrentUserId();
+  const myId = await AteWithMeStorage.getCurrentUserId();
   if (!myId) return;
 
   const myOwn = myAllEntries.filter((e) => e.ownerId === myId && e.status === 'complete' && e.placeName);
   if (myOwn.length === 0) return;
 
-  const otherSignatures = await BiteBookStorage.getOtherEntrySignatures();
+  const otherSignatures = await AteWithMeStorage.getOtherEntrySignatures();
   if (otherSignatures.length === 0) return;
 
-  const existing = await BiteBookStorage.getNotifications();
+  const existing = await AteWithMeStorage.getNotifications();
   const coveredKeys = new Set();
   existing.forEach((n) => {
     if (n.otherEntryId) coveredKeys.add(`${n.type === 'missing_details' ? 'missing' : 'dup'}:${pairKey(n.entryId, n.otherEntryId)}`);
@@ -86,11 +86,11 @@ async function checkForCrossUserDuplicates(myAllEntries) {
       if (coveredKeys.has(key)) continue;
       coveredKeys.add(key);
 
-      const connected = await BiteBookStorage.isConnectedByShare(mine.id, sig.id, sig.owner_id);
+      const connected = await AteWithMeStorage.isConnectedByShare(mine.id, sig.id, sig.owner_id);
       const type = connected ? 'possible_duplicate' : 'possible_duplicate_unshared';
       const message = `Possible duplicate — two entries for ${mine.placeName} around ${mine.ateOn || 'the same time'}. The earlier one is treated as the main entry.`;
 
-      await BiteBookStorage.reportPossibleDuplicate(mine.id, sig.owner_id, sig.id, type, message);
+      await AteWithMeStorage.reportPossibleDuplicate(mine.id, sig.owner_id, sig.id, type, message);
 
       if (connected) {
         await maybeReportMissingDetails(mine, sig.owner_id, sig.id, coveredKeys);

@@ -3,7 +3,7 @@ const RESTAURANT_PLACE_KINDS = [
   'food_court', 'biergarten', 'ice_cream', 'canteen',
 ];
 
-const OSM_CUISINE_TO_BITEBOOK = {
+const OSM_CUISINE_TO_ATEWITHME = {
   indian: 'indian-restaurant',
   street_food: 'street-food',
   italian: 'italian',
@@ -76,7 +76,7 @@ function distanceMeters(lat1, lon1, lat2, lon2) {
 function inferPlaceContext(geocodeData, coords) {
   const context = { placeType: null, madeBy: null, cuisine: null, isHome: false };
 
-  const profile = (typeof BiteBookProfile !== 'undefined') ? BiteBookProfile.get() : null;
+  const profile = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
   if (profile && profile.homeCoords && coords) {
     const dist = distanceMeters(coords.lat, coords.lon, profile.homeCoords.lat, profile.homeCoords.lon);
     if (dist < 150) {
@@ -94,7 +94,7 @@ function inferPlaceContext(geocodeData, coords) {
     const cuisineTag = geocodeData.extratags && geocodeData.extratags.cuisine;
     if (cuisineTag) {
       const firstTag = cuisineTag.split(';')[0].trim().toLowerCase();
-      context.cuisine = OSM_CUISINE_TO_BITEBOOK[firstTag] || null;
+      context.cuisine = OSM_CUISINE_TO_ATEWITHME[firstTag] || null;
     }
   }
   return context;

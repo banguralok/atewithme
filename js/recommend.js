@@ -32,21 +32,21 @@ function emptyRec(hostId, message) {
   if (host) host.innerHTML = `<p class="chart-empty">${escapeHtmlRec(message)}</p>`;
 }
 
-document.addEventListener('bitebook:ready', async () => {
+document.addEventListener('atewithme:ready', async () => {
   const cityInput = document.getElementById('rec-city');
   const wantInput = document.getElementById('rec-want');
   const goBtn = document.getElementById('rec-go');
   const status = document.getElementById('rec-status');
   const webHost = document.getElementById('rec-web');
 
-  const myId = await BiteBookStorage.getCurrentUserId();
-  const allVisible = await BiteBookStorage.listEntries();
-  const wishes = await BiteBookStorage.listWishes();
+  const myId = await AteWithMeStorage.getCurrentUserId();
+  const allVisible = await AteWithMeStorage.listEntries();
+  const wishes = await AteWithMeStorage.listWishes();
 
   // Default the town to wherever they have been eating most recently, so the
   // page is useful before anyone types anything.
-  const recent = (typeof BiteBookNudges !== 'undefined')
-    ? BiteBookNudges.recentCities(allVisible.filter((e) => e.ownerId === myId), 45)
+  const recent = (typeof AteWithMeNudges !== 'undefined')
+    ? AteWithMeNudges.recentCities(allVisible.filter((e) => e.ownerId === myId), 45)
     : [];
   if (recent.length) cityInput.value = recent[0].city;
 
@@ -143,7 +143,7 @@ document.addEventListener('bitebook:ready', async () => {
 
     let rows;
     try {
-      rows = await BiteBookStorage.recommendedPlaces(city);
+      rows = await AteWithMeStorage.recommendedPlaces(city);
     } catch (err) {
       emptyRec('rec-aggregate', "Couldn't reach the shared ratings. If this is the first time, run supabase/migrations/011_recommendations.sql.");
       return false;
@@ -160,7 +160,7 @@ document.addEventListener('bitebook:ready', async () => {
       name: r.placeName,
       meta: [r.city, r.cuisine ? cuisineLabel(r.cuisine).replace(/^[^ ]+ /, '') : null,
         `${r.avgRating} average`].filter(Boolean).join(' · '),
-      why: `Logged by ${r.households} different Bite Book households, ${r.meals} meals between them.`,
+      why: `Logged by ${r.households} different 8w/me households, ${r.meals} meals between them.`,
     })).join('')}</div>`;
     return true;
   }
@@ -170,9 +170,9 @@ document.addEventListener('bitebook:ready', async () => {
     webHost.innerHTML = '<p class="chart-empty">Searching the web…</p>';
     let result;
     try {
-      result = await BiteBookAI.findPlacesOnTheWeb(city, want);
+      result = await AteWithMeAI.findPlacesOnTheWeb(city, want);
     } catch (err) {
-      webHost.innerHTML = `<p class="chart-empty">${escapeHtmlRec(BiteBookAI.friendlyErrorMessage(err))}</p>`;
+      webHost.innerHTML = `<p class="chart-empty">${escapeHtmlRec(AteWithMeAI.friendlyErrorMessage(err))}</p>`;
       return;
     }
 
@@ -219,7 +219,7 @@ document.addEventListener('bitebook:ready', async () => {
     }
 
     webHost.innerHTML = `<button type="button" class="toggle-link" id="rec-web-btn"><span data-icon="search"></span> Search the web too</button>`;
-    BiteBookIcons.hydrate(webHost);
+    AteWithMeIcons.hydrate(webHost);
     document.getElementById('rec-web-btn').addEventListener('click', () => renderWeb(city, want));
   }
 

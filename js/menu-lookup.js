@@ -10,7 +10,7 @@
 // the options are real radio inputs in one named group, so the browser
 // enforces it and screen readers and keyboards get the right behaviour
 // without any of it being reimplemented.
-const BiteBookMenuLookup = (() => {
+const AteWithMeMenuLookup = (() => {
   let counter = 0;
 
   function escapeHtmlMenu(str) {
@@ -80,7 +80,7 @@ const BiteBookMenuLookup = (() => {
 
     host.innerHTML = `
       <button type="button" class="toggle-link" id="${groupName}-btn">
-        ${BiteBookIcons.svg('search')} Find this on their menu
+        ${AteWithMeIcons.svg('search')} Find this on their menu
       </button>
       <p class="upload-status" id="${groupName}-status"></p>
       <div class="menu-results" id="${groupName}-results" style="display: none;"></div>
@@ -114,9 +114,9 @@ const BiteBookMenuLookup = (() => {
 
       let result;
       try {
-        result = await BiteBookAI.findMenuMatches(place, description, photo);
+        result = await AteWithMeAI.findMenuMatches(place, description, photo);
       } catch (err) {
-        status.textContent = BiteBookAI.friendlyErrorMessage(err);
+        status.textContent = AteWithMeAI.friendlyErrorMessage(err);
         status.classList.add('error');
         btn.innerHTML = label;
         btn.disabled = false;
@@ -136,8 +136,8 @@ const BiteBookMenuLookup = (() => {
         });
       });
 
-      if (typeof BiteBookTrack !== 'undefined') {
-        BiteBookTrack.event('menu_lookup', { found: result.dishes.length });
+      if (typeof AteWithMeTrack !== 'undefined') {
+        AteWithMeTrack.event('menu_lookup', { found: result.dishes.length });
       }
     });
 

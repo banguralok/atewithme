@@ -17,8 +17,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const strengthHint = document.getElementById('reset-strength-hint');
   const resetBtn = document.getElementById('reset-btn');
 
-  BiteBookPwToggle.attach(passwordInput);
-  BiteBookPwToggle.attach(confirmInput);
+  AteWithMePwToggle.attach(passwordInput);
+  AteWithMePwToggle.attach(confirmInput);
 
   function showStatus(message, isError) {
     statusEl.textContent = message;
@@ -42,13 +42,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   passwordInput.addEventListener('input', () => {
-    const label = BiteBookPasswordPolicy.strengthLabel(passwordInput.value);
+    const label = AteWithMePasswordPolicy.strengthLabel(passwordInput.value);
     strengthHint.textContent = label ? `Strength: ${label}` : '';
   });
 
   resetBtn.addEventListener('click', async () => {
     const password = passwordInput.value;
-    const check = BiteBookPasswordPolicy.validate(password);
+    const check = AteWithMePasswordPolicy.validate(password);
     if (!check.ok) {
       showStatus(check.reason, true);
       return;

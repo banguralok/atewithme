@@ -4,7 +4,7 @@ function escapeHtmlSmart(str) {
   return div.innerHTML;
 }
 
-document.addEventListener('bitebook:ready', () => {
+document.addEventListener('atewithme:ready', () => {
   const textInput = document.getElementById('smart-entry-text');
   const submitBtn = document.getElementById('smart-entry-btn');
   const statusEl = document.getElementById('smart-entry-status');
@@ -48,7 +48,7 @@ document.addEventListener('bitebook:ready', () => {
           const context = inferPlaceContext(data, coords);
           const geoCity = cityFromGeocode(data);
           const geoCountry = countryFromGeocode(data);
-          const profile = (typeof BiteBookProfile !== 'undefined') ? BiteBookProfile.get() : null;
+          const profile = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
 
           if (context.isHome) {
             capturedPlace = {
@@ -160,7 +160,7 @@ document.addEventListener('bitebook:ready', () => {
     const cuisine = resolveOrOther(result.cuisine, result.cuisineOther) || (capturedPlace && capturedPlace.cuisine) || null;
 
     const now = new Date().toISOString();
-    const id = BiteBookStorage.newId();
+    const id = AteWithMeStorage.newId();
 
     return {
       id,
@@ -210,7 +210,7 @@ document.addEventListener('bitebook:ready', () => {
     if (entry.rating) bits.push(ratingStarsLabel(entry.rating));
 
     const fromMenu = entry.foodSource === 'menu'
-      ? `<span class="menu-badge">${BiteBookIcons.svg('check')} from their menu</span>`
+      ? `<span class="menu-badge">${AteWithMeIcons.svg('check')} from their menu</span>`
       : '';
 
     return `
@@ -230,8 +230,8 @@ document.addEventListener('bitebook:ready', () => {
     // a data URL, so it is the only place the picture can be matched against
     // a real menu. Once saved, the photo lives behind a signed URL in
     // Storage and only the description is available.
-    if (typeof BiteBookMenuLookup !== 'undefined') {
-      BiteBookMenuLookup.mount('menu-lookup-smart', {
+    if (typeof AteWithMeMenuLookup !== 'undefined') {
+      AteWithMeMenuLookup.mount('menu-lookup-smart', {
         getPlace: () => ({
           name: pendingEntry && pendingEntry.placeName,
           address: pendingEntry && pendingEntry.placeAddress,
@@ -252,7 +252,7 @@ document.addEventListener('bitebook:ready', () => {
             updatedAt: new Date().toISOString(),
           };
           confirmCard.innerHTML = buildConfirmCardHtml(pendingEntry);
-          const saved = await BiteBookStorage.saveEntry(pendingEntry);
+          const saved = await AteWithMeStorage.saveEntry(pendingEntry);
           if (!saved) {
             showStatus("⚠️ Couldn't save that menu pick — it'll be saved again when you tap Save below, but try again now if you're about to leave this page.", true);
           }
@@ -270,10 +270,10 @@ document.addEventListener('bitebook:ready', () => {
     showStatus('', false);
 
     const now = new Date();
-    const profile = (typeof BiteBookProfile !== 'undefined') ? BiteBookProfile.get() : null;
+    const profile = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
 
     try {
-      const result = await BiteBookAI.extractEntryFromText(text, {
+      const result = await AteWithMeAI.extractEntryFromText(text, {
         today: toDateInputValue(now),
         weekday: now.toLocaleDateString(undefined, { weekday: 'long' }),
         time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
@@ -282,7 +282,7 @@ document.addEventListener('bitebook:ready', () => {
       });
 
       const entry = buildEntryFromResult(result, text, profile, photo);
-      const saved = await BiteBookStorage.saveEntry(entry);
+      const saved = await AteWithMeStorage.saveEntry(entry);
       if (!saved) {
         showStatus("⚠️ That didn't save — check your connection and try again.", true);
         return;
@@ -290,7 +290,7 @@ document.addEventListener('bitebook:ready', () => {
       showStatus('', false);
       showConfirmation(entry);
     } catch (err) {
-      showStatus(BiteBookAI.friendlyErrorMessage(err), true);
+      showStatus(AteWithMeAI.friendlyErrorMessage(err), true);
     } finally {
       submitBtn.disabled = false;
       submitBtn.textContent = '✨ Fill It In For Me';
@@ -302,15 +302,15 @@ document.addEventListener('bitebook:ready', () => {
     confirmBtn.disabled = true;
     confirmBtn.textContent = 'Saving...';
     const finished = { ...pendingEntry, status: 'complete', updatedAt: new Date().toISOString() };
-    const saved = await BiteBookStorage.saveEntry(finished);
+    const saved = await AteWithMeStorage.saveEntry(finished);
     if (!saved) {
       showStatus("⚠️ That didn't save — check your connection and try again.", true);
       confirmBtn.disabled = false;
       confirmBtn.textContent = '✅ Looks Good — Save';
       return;
     }
-    if (typeof BiteBookTrack !== 'undefined') {
-      BiteBookTrack.event('entry_created', { via: 'smart_entry' });
+    if (typeof AteWithMeTrack !== 'undefined') {
+      AteWithMeTrack.event('entry_created', { via: 'smart_entry' });
     }
     window.location.href = `entry-view.html?id=${encodeURIComponent(pendingEntry.id)}`;
   });

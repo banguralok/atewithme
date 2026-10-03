@@ -23,12 +23,12 @@ function buildInviteFormHtml(invites) {
     const state = inv.status === 'claimed' ? '✅ joined' : `⏳ ${via} — waiting`;
     return `<p class="field-sublabel invite-pending-row">${escapeHtmlView(target)} — ${state}</p>`;
   }).join('');
-  const pickBtn = (typeof BiteBookInvite !== 'undefined' && BiteBookInvite.isContactPickerSupported())
+  const pickBtn = (typeof AteWithMeInvite !== 'undefined' && AteWithMeInvite.isContactPickerSupported())
     ? `<button type="button" class="btn btn-back" id="invite-pick-contact-btn">📇 Pick from Contacts</button>`
     : '';
   return `
     <div class="invite-someone-new" id="invite-new-wrap" style="margin-top: 16px;">
-      <p class="field-sublabel">Not on Bite Book yet?</p>
+      <p class="field-sublabel">Not on 8w/me yet?</p>
       <div class="invite-row" style="display:flex; gap:8px; flex-wrap:wrap;">
         <input type="text" id="invite-target" placeholder="Phone number or email">
         ${pickBtn}
@@ -41,11 +41,6 @@ function buildInviteFormHtml(invites) {
 }
 
 function buildSharePanelHtml(directory, shareUserIds, invites) {
-  const blocked = (typeof BiteBookRoles !== 'undefined')
-    ? BiteBookRoles.blockedReason('share-entry') : null;
-  if (blocked) {
-    return `<p class="field-sublabel">${escapeHtmlView(blocked)}</p>`;
-  }
   const chipsHtml = directory.length
     ? `<div class="chip-grid" id="share-chip-grid">${directory.map((p) => {
         const label = p.name || 'Unnamed';
@@ -97,9 +92,9 @@ function buildStoryHtml(entry, ctx) {
 
   const actionsHtml = `
     <div class="story-actions">
-      ${isOwner ? `<a href="entry.html?id=${encodeURIComponent(entry.id)}" class="btn btn-back">${BiteBookIcons.svg('pencil')} Edit</a>` : ''}
-      <button type="button" class="btn btn-back" id="log-again-btn">${BiteBookIcons.svg('repeat')} Log This Again</button>
-      <button type="button" class="btn btn-back" id="share-btn">${BiteBookIcons.svg('share')} Share</button>
+      ${isOwner ? `<a href="entry.html?id=${encodeURIComponent(entry.id)}" class="btn btn-back">${AteWithMeIcons.svg('pencil')} Edit</a>` : ''}
+      <button type="button" class="btn btn-back" id="log-again-btn">${AteWithMeIcons.svg('repeat')} Log This Again</button>
+      <button type="button" class="btn btn-back" id="share-btn">${AteWithMeIcons.svg('share')} Share</button>
       <button type="button" class="btn btn-back" id="print-btn">🖨️ Print</button>
     </div>
     ${sharedByHtml}
@@ -216,11 +211,11 @@ function buildStoryHtml(entry, ctx) {
   return heroHtml + actionsHtml + sections.join('');
 }
 
-document.addEventListener('bitebook:ready', async () => {
+document.addEventListener('atewithme:ready', async () => {
   const container = document.getElementById('story-content');
   const params = new URLSearchParams(window.location.search);
   const id = params.get('id');
-  const entry = id ? await BiteBookStorage.getEntry(id) : null;
+  const entry = id ? await AteWithMeStorage.getEntry(id) : null;
 
   if (!entry) {
     container.innerHTML = `
@@ -234,17 +229,17 @@ document.addEventListener('bitebook:ready', async () => {
     return;
   }
 
-  const myId = BiteBookProfile.get().id;
+  const myId = AteWithMeProfile.get().id;
   const isOwner = entry.ownerId === myId;
-  const directory = await BiteBookStorage.listDirectory();
-  const shareUserIds = isOwner ? await BiteBookStorage.getShareUserIds(entry.id) : new Set();
-  const invites = isOwner ? await BiteBookStorage.listInvitesForEntry(entry.id) : [];
+  const directory = await AteWithMeStorage.listDirectory();
+  const shareUserIds = isOwner ? await AteWithMeStorage.getShareUserIds(entry.id) : new Set();
+  const invites = isOwner ? await AteWithMeStorage.listInvitesForEntry(entry.id) : [];
   const ownerName = isOwner ? null : (directory.find((p) => p.id === entry.ownerId) || {}).name;
 
   container.innerHTML = buildStoryHtml(entry, { isOwner, directory, shareUserIds, ownerName, invites });
 
   document.getElementById('log-again-btn').addEventListener('click', async () => {
-    const newId = await BiteBookStorage.duplicateForLogAgain(entry);
+    const newId = await AteWithMeStorage.duplicateForLogAgain(entry);
     window.location.href = `entry.html?id=${encodeURIComponent(newId)}`;
   });
 
@@ -256,7 +251,7 @@ document.addEventListener('bitebook:ready', async () => {
     // can land on the icon itself, so e.target isn't reliably the button.
     const label = shareBtn.innerHTML;
     shareBtn.textContent = 'Preparing...';
-    BiteBookShare.shareEntry(entry);
+    AteWithMeShare.shareEntry(entry);
     setTimeout(() => { shareBtn.innerHTML = label; }, 1200);
   });
 
@@ -275,8 +270,8 @@ document.addEventListener('bitebook:ready', async () => {
         const nowSelected = !chip.classList.contains('selected');
         chip.disabled = true;
         const ok = nowSelected
-          ? await BiteBookStorage.shareEntry(entry.id, userId)
-          : await BiteBookStorage.unshareEntry(entry.id, userId);
+          ? await AteWithMeStorage.shareEntry(entry.id, userId)
+          : await AteWithMeStorage.unshareEntry(entry.id, userId);
         chip.disabled = false;
         if (ok) {
           setChipSelected(chip, nowSelected);
@@ -295,7 +290,7 @@ document.addEventListener('bitebook:ready', async () => {
 
     if (invitePickBtn) {
       invitePickBtn.addEventListener('click', async () => {
-        const contact = await BiteBookInvite.pickContact();
+        const contact = await AteWithMeInvite.pickContact();
         if (contact) {
           inviteTargetInput.value = contact.tel || contact.email || '';
         }
@@ -313,7 +308,7 @@ document.addEventListener('bitebook:ready', async () => {
         inviteSendBtn.disabled = true;
         inviteStatus.textContent = '';
 
-        const inviteId = await BiteBookStorage.createInvite({ entryId: entry.id, phone, email });
+        const inviteId = await AteWithMeStorage.createInvite({ entryId: entry.id, phone, email });
         if (!inviteId) {
           inviteStatus.textContent = '⚠️ Something went wrong — try again.';
           inviteSendBtn.disabled = false;
@@ -321,12 +316,12 @@ document.addEventListener('bitebook:ready', async () => {
         }
 
         const url = `${window.location.origin}/login.html?invite=${encodeURIComponent(inviteId)}`;
-        const message = BiteBookInvite.buildMessage({
-          senderName: BiteBookProfile.get().name,
+        const message = AteWithMeInvite.buildMessage({
+          senderName: AteWithMeProfile.get().name,
           food: entry.food,
           url,
         });
-        BiteBookInvite.send({ phone, email, message });
+        AteWithMeInvite.send({ phone, email, message });
 
         inviteTargetInput.value = '';
         inviteSendBtn.disabled = false;

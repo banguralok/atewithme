@@ -3,7 +3,7 @@
 // Storage bucket. RLS on `entries` already scopes every query to
 // "your own rows, or rows explicitly shared with you" — no client-side
 // filtering by owner needed here.
-const BiteBookStorage = (() => {
+const AteWithMeStorage = (() => {
   const PHOTOS_BUCKET = 'photos';
 
   // camelCase (JS) <-> snake_case (Postgres) — id/createdAt/updatedAt and
@@ -217,7 +217,7 @@ const BiteBookStorage = (() => {
     const entries = await listEntries();
     const entriesById = {};
     entries.forEach((e) => { entriesById[e.id] = e; });
-    const profile = (typeof BiteBookProfile !== 'undefined') ? BiteBookProfile.get() : null;
+    const profile = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
     return JSON.stringify(
       { exportedAt: new Date().toISOString(), entries: entriesById, profile },
       null,
@@ -246,11 +246,11 @@ const BiteBookStorage = (() => {
     try {
       parsed = JSON.parse(jsonString);
     } catch (e) {
-      return { ok: false, error: 'That file isn\'t valid — it doesn\'t look like a Bite Book export.' };
+      return { ok: false, error: 'That file isn\'t valid — it doesn\'t look like an 8w/me export.' };
     }
     const incoming = parsed && parsed.entries;
     if (!incoming || typeof incoming !== 'object') {
-      return { ok: false, error: 'That file isn\'t valid — it doesn\'t look like a Bite Book export.' };
+      return { ok: false, error: 'That file isn\'t valid — it doesn\'t look like an 8w/me export.' };
     }
 
     const ownerId = await currentUserId();
@@ -268,9 +268,9 @@ const BiteBookStorage = (() => {
       if (!error) successCount += 1;
     }
 
-    if (parsed.profile && typeof parsed.profile === 'object' && typeof BiteBookProfile !== 'undefined') {
+    if (parsed.profile && typeof parsed.profile === 'object' && typeof AteWithMeProfile !== 'undefined') {
       try {
-        await BiteBookProfile.save(parsed.profile);
+        await AteWithMeProfile.save(parsed.profile);
       } catch (e) {
         // profile import is best-effort; entries already saved successfully
       }
@@ -356,7 +356,7 @@ const BiteBookStorage = (() => {
     return !error;
   }
 
-  // ---------- inviting someone not yet on Bite Book ----------
+  // ---------- inviting someone not yet on 8w/me ----------
 
   async function createInvite({ entryId, phone, email }) {
     const ownerId = await currentUserId();

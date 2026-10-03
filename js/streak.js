@@ -7,8 +7,8 @@
 // Today counts as "not broken yet": until midnight, a run that ended
 // yesterday is still alive, so nobody is told they lost a streak at 9am for a
 // meal they haven't eaten.
-const BiteBookStreak = (() => {
-  const CELEBRATED_KEY = 'bitebook:streakCelebrated';
+const AteWithMeStreak = (() => {
+  const CELEBRATED_KEY = 'atewithme:streakCelebrated';
 
   // Ordered high to low so currentMilestone() can return the first match.
   const MILESTONES = [

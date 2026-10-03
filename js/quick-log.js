@@ -1,4 +1,4 @@
-document.addEventListener('bitebook:ready', async () => {
+document.addEventListener('atewithme:ready', async () => {
   const foodInput = document.getElementById('quick-food-name');
   const captureWhen = document.getElementById('capture-when');
   const captureWhere = document.getElementById('capture-where');
@@ -50,7 +50,7 @@ document.addEventListener('bitebook:ready', async () => {
 
           if (context.isHome) {
             captured.placeType = 'home';
-            const profile = BiteBookProfile.get();
+            const profile = AteWithMeProfile.get();
             captured.placeName = (profile && profile.homeAddress) || 'Home';
             captureWhere.textContent = '🏠 Home';
             showContext("Looks like you're home — tagged accordingly.");
@@ -89,7 +89,7 @@ document.addEventListener('bitebook:ready', async () => {
     const food = foodInput.value.trim();
     if (!food) return;
 
-    const id = BiteBookStorage.newId();
+    const id = AteWithMeStorage.newId();
     const now = new Date().toISOString();
 
     const entry = {
@@ -117,15 +117,15 @@ document.addEventListener('bitebook:ready', async () => {
 
     logItBtn.disabled = true;
     logItBtn.textContent = '⚡ Logging...';
-    const ok = await BiteBookStorage.saveEntry(entry);
+    const ok = await AteWithMeStorage.saveEntry(entry);
     if (!ok) {
       logItBtn.disabled = false;
       logItBtn.textContent = '⚡ Log It';
       window.alert("⚠️ Couldn't save — check your connection and try again.");
       return;
     }
-    if (typeof BiteBookTrack !== 'undefined') {
-      BiteBookTrack.event('entry_created', { via: 'quick_log' });
+    if (typeof AteWithMeTrack !== 'undefined') {
+      AteWithMeTrack.event('entry_created', { via: 'quick_log' });
     }
     savedToast.classList.add('visible');
     setTimeout(() => {

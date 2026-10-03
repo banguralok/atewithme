@@ -9,7 +9,7 @@
 //
 // Everything here is computed locally from entries and the wishlist. No AI
 // call, so it costs nothing and works offline.
-const BiteBookNudges = (() => {
+const AteWithMeNudges = (() => {
   const OCCASION_WINDOW = 21;   // days ahead worth mentioning
   const STALE_DAYS = 45;        // a wish is "waiting" after this long
   const MAX_IDEAS = 6;
@@ -68,8 +68,8 @@ const BiteBookNudges = (() => {
   }
 
   function upcomingOccasions(profile) {
-    if (typeof BiteBookOccasions === 'undefined' || !profile) return [];
-    return BiteBookOccasions.findUpcoming(profile, [])
+    if (typeof AteWithMeOccasions === 'undefined' || !profile) return [];
+    return AteWithMeOccasions.findUpcoming(profile, [])
       .filter((o) => o.daysAway <= OCCASION_WINDOW);
   }
 

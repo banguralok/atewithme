@@ -1,8 +1,8 @@
-# Bite Book
+# 8w/me
 
-A personal food-journaling app for a family and their close circle: capture meals as memories — the dish, the place, who was there, why it mattered — then browse, share, rank, and reflect on everything logged over time.
+A food-journaling app, free for everyone: capture meals as memories — the dish, the place, who was there, why it mattered — then browse, share, rank, and reflect on everything logged over time.
 
-Private beta. Not published anywhere public yet — see [Status](#status) below.
+8w/me stands for **Ate With Me**. It is open to the general public, it costs nothing, and it will stay that way — there is no paid tier, no subscription and no advertising. The planned domain is **atewithme**.
 
 ## What this actually is
 
@@ -14,7 +14,7 @@ For what the app can actually do today, see **[FEATURES.md](FEATURES.md)**. For 
 
 ## Status
 
-Deployed to Netlify from the `multiuser-edition` branch, shown only to people the owner knows personally. Not on the App Store, Play Store, or any public listing — see `ROADMAP.md`'s "Legal and compliance gaps" and "Naming" sections for what's deliberately deferred until that changes, and `VISION.md` for why a real published app is the actual destination.
+Deployed to Netlify from the `multiuser-edition` branch, and open to anyone who wants to sign up — no invitation needed. It is not yet on the App Store or Play Store; see `ROADMAP.md`'s "Legal and compliance gaps" and "Naming" sections for what has to happen before it is listed, and `VISION.md` for why a real published app is the destination.
 
 The original single-user, `localStorage`-only version is preserved on the `main` branch as a fallback; everything above describes `multiuser-edition`, which is where all current work happens.
 

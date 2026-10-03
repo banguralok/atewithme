@@ -12,7 +12,7 @@
 // turned on (Authentication > Settings > Password) — this module is the
 // client-side half of that, not a replacement for it; a request that
 // bypasses this UI entirely still has to pass Supabase's own check.
-const BiteBookPasswordPolicy = (() => {
+const AteWithMePasswordPolicy = (() => {
   const MIN_LENGTH = 10;
 
   // Only entries 10+ characters matter here — anything shorter is already
@@ -26,7 +26,7 @@ const BiteBookPasswordPolicy = (() => {
     'admin123456', 'letmein123', 'football123', 'baseball123',
     'trustno1234', 'changeme123', 'passw0rd123', 'temppass123',
     'sunshine123', 'princess123', 'dragon123456', 'monkey123456',
-    'bitebook123', 'bitebook1234',
+    'atewithme123', 'atewithme1234',
   ]);
 
   function validate(password, email) {

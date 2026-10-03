@@ -1,4 +1,4 @@
-document.addEventListener('bitebook:ready', async () => {
+document.addEventListener('atewithme:ready', async () => {
   const statusEl = document.getElementById('dedupe-status');
   const groupsEl = document.getElementById('dedupe-groups');
   const aiCheckBtn = document.getElementById('ai-check-btn');
@@ -13,7 +13,7 @@ document.addEventListener('bitebook:ready', async () => {
 
   async function placeNameCounts() {
     const counts = {};
-    const entries = await BiteBookStorage.listEntries();
+    const entries = await AteWithMeStorage.listEntries();
     entries.forEach((e) => {
       if (!e.placeName) return;
       counts[e.placeName] = (counts[e.placeName] || 0) + 1;
@@ -69,11 +69,11 @@ document.addEventListener('bitebook:ready', async () => {
         const canonicalName = nameInput.value.trim();
         if (!canonicalName) return;
         let count = 0;
-        const entries = await BiteBookStorage.listEntries();
+        const entries = await AteWithMeStorage.listEntries();
         for (const e of entries) {
           if (group.names.includes(e.placeName)) {
             e.placeName = canonicalName;
-            await BiteBookStorage.saveEntry(e);
+            await AteWithMeStorage.saveEntry(e);
             count += 1;
           }
         }
@@ -116,14 +116,14 @@ document.addEventListener('bitebook:ready', async () => {
     }
 
     try {
-      const groups = await BiteBookAI.findDuplicatePlaces(placeNames);
+      const groups = await AteWithMeAI.findDuplicatePlaces(placeNames);
       const beforeCount = shownKeys.size;
       renderGroups(groups, counts);
       if (shownKeys.size === beforeCount) {
         statusEl.textContent = 'The AI check didn’t find anything new.';
       }
     } catch (err) {
-      statusEl.textContent = BiteBookAI.friendlyErrorMessage(err);
+      statusEl.textContent = AteWithMeAI.friendlyErrorMessage(err);
       statusEl.classList.add('error');
     } finally {
       aiCheckBtn.disabled = false;
@@ -157,7 +157,7 @@ document.addEventListener('bitebook:ready', async () => {
 
   async function nameCounts() {
     const counts = {};
-    const entries = await BiteBookStorage.listEntries();
+    const entries = await AteWithMeStorage.listEntries();
     entries.forEach((e) => {
       splitCompanionNames(e.companionNames).forEach((name) => {
         counts[name] = (counts[name] || 0) + 1;
@@ -199,12 +199,12 @@ document.addEventListener('bitebook:ready', async () => {
         const canonicalName = nameInput.value.trim();
         if (!canonicalName) return;
         let count = 0;
-        const entries = await BiteBookStorage.listEntries();
+        const entries = await AteWithMeStorage.listEntries();
         for (const e of entries) {
           const tokens = splitCompanionNames(e.companionNames).map((n) => n.toLowerCase());
           if (!group.names.some((n) => tokens.includes(n.toLowerCase()))) continue;
           e.companionNames = replaceCompanionNameToken(e.companionNames, group.names, canonicalName);
-          await BiteBookStorage.saveEntry(e);
+          await AteWithMeStorage.saveEntry(e);
           count += 1;
         }
         mergeStatus.textContent = `✅ Merged — updated ${count} ${count === 1 ? 'entry' : 'entries'}.`;
@@ -251,14 +251,14 @@ document.addEventListener('bitebook:ready', async () => {
     }
 
     try {
-      const groups = await BiteBookAI.findDuplicateCompanionNames(names);
+      const groups = await AteWithMeAI.findDuplicateCompanionNames(names);
       const beforeCount = peopleShownKeys.size;
       renderPeopleGroups(groups, counts);
       if (peopleShownKeys.size === beforeCount) {
         peopleStatusEl.textContent = 'The AI check didn’t find anything new.';
       }
     } catch (err) {
-      peopleStatusEl.textContent = BiteBookAI.friendlyErrorMessage(err);
+      peopleStatusEl.textContent = AteWithMeAI.friendlyErrorMessage(err);
       peopleStatusEl.classList.add('error');
     } finally {
       peopleAiCheckBtn.disabled = false;

@@ -4,10 +4,10 @@
 // async would be a much larger, riskier change than this app needs
 // right now. Instead: load() fetches once and caches; get() just
 // reads the cache. js/partials.js calls load() right after a
-// successful requireAuth() and only THEN signals 'bitebook:ready',
+// successful requireAuth() and only THEN signals 'atewithme:ready',
 // which every page-controller script waits for before touching
-// BiteBookProfile.get() — see that file for the ordering guarantee.
-const BiteBookProfile = (() => {
+// AteWithMeProfile.get() — see that file for the ordering guarantee.
+const AteWithMeProfile = (() => {
   let cached = null;
 
   async function load() {
@@ -23,23 +23,20 @@ const BiteBookProfile = (() => {
       .eq('id', userId)
       .single();
 
-    // Who am I allowed to be: admin flag and plan, in one call
-    // (migration 009). Neither is a column on `profiles` — the profiles
-    // policy is "owner has full access", so either one would be writable by
-    // any signed-in person from their own browser console. Both live in
-    // tables a person can only read.
+    // Who am I allowed to be: the admin flag
+    // (migration 009). It is not a column on `profiles` — the profiles
+    // policy is "owner has full access", so it would be writable by any
+    // signed-in person from their own browser console. It lives in a table
+    // a person can only read.
     //
-    // If 009 hasn't been run yet, fall back to the admin check alone so the
-    // Insights link doesn't vanish; everyone is simply 'general', which is
-    // the default anyway and gates nothing while enforcement is off.
+    // If 009 hasn't been run yet, fall back to the direct admin check so
+    // the Insights link doesn't vanish.
     let isAdmin = false;
-    let role = 'general';
     try {
       const { data: access, error: accessError } = await supabaseClient.rpc('bb_my_access');
       if (accessError) throw accessError;
       const row = Array.isArray(access) ? access[0] : access;
       isAdmin = !!(row && row.is_admin);
-      role = (row && row.role) || 'general';
     } catch (err) {
       try {
         const { data: adminRow } = await supabaseClient
@@ -52,12 +49,10 @@ const BiteBookProfile = (() => {
         isAdmin = false;
       }
     }
-    if (typeof BiteBookRoles !== 'undefined') BiteBookRoles.set(role, isAdmin);
 
     cached = (error || !data) ? null : {
       id: userId,
       isAdmin,
-      role,
       name: data.name,
       avatar: data.avatar,
       birthday: data.birthday,
@@ -83,7 +78,7 @@ const BiteBookProfile = (() => {
 
   // snake_case DB column -> camelCase cache key, for the fields updateField()
   // below is actually used for. get() would otherwise keep returning
-  // stale data (e.g. BiteBookContacts.isSupported() still seeing the old
+  // stale data (e.g. AteWithMeContacts.isSupported() still seeing the old
   // value) until the next full page load re-ran load().
   const FIELD_TO_CACHE_KEY = {
     account_paused: 'accountPaused',
@@ -166,8 +161,7 @@ const BiteBookProfile = (() => {
       // isAdmin is never part of what gets saved — it is not a profile column
       // at all — so carry the loaded value forward rather than losing it.
       const wasAdmin = cached ? cached.isAdmin : false;
-      const wasRole = cached ? cached.role : 'general';
-      cached = { ...profile, isAdmin: wasAdmin, role: wasRole, updatedAt: nowIso, email: sessionData.session.user.email };
+      cached = { ...profile, isAdmin: wasAdmin, updatedAt: nowIso, email: sessionData.session.user.email };
     }
     return !error;
   }

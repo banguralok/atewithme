@@ -17,7 +17,7 @@
 --    by default and needs no row created for them, so there is no
 --    trigger to go wrong and no way to end up in an unknown state.
 --  - Nothing in the app is switched off by this yet. The client keeps
---    one flag (BiteBookRoles.ENFORCE, currently false) that decides
+--    one flag (AteWithMeRoles.ENFORCE, currently false) that decides
 --    whether the boundary is enforced. Roles are recorded now; the
 --    gate is flipped when there is real billing behind it.
 -- ============================================================

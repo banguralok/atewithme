@@ -4,7 +4,7 @@ function escapeHtmlNotif(str) {
   return div.innerHTML;
 }
 
-document.addEventListener('bitebook:ready', async () => {
+document.addEventListener('atewithme:ready', async () => {
   const listEl = document.getElementById('notifications-list');
   const emptyEl = document.getElementById('notifications-empty');
 
@@ -15,7 +15,7 @@ document.addEventListener('bitebook:ready', async () => {
     }
   }
 
-  const notifications = (await BiteBookStorage.getNotifications()).filter((n) => n.status === 'pending');
+  const notifications = (await AteWithMeStorage.getNotifications()).filter((n) => n.status === 'pending');
 
   if (notifications.length === 0) {
     listEl.style.display = 'none';
@@ -36,7 +36,7 @@ document.addEventListener('bitebook:ready', async () => {
         <div><button type="button" class="btn btn-back" data-dismiss>Got it</button></div>
       `;
       card.querySelector('[data-dismiss]').addEventListener('click', async () => {
-        await BiteBookStorage.updateNotificationStatus(n.id, 'dismissed');
+        await AteWithMeStorage.updateNotificationStatus(n.id, 'dismissed');
         card.remove();
         maybeShowEmpty();
       });
@@ -54,7 +54,7 @@ document.addEventListener('bitebook:ready', async () => {
         </div>
       `;
       card.querySelector('[data-dismiss]').addEventListener('click', async () => {
-        await BiteBookStorage.updateNotificationStatus(n.id, 'dismissed');
+        await AteWithMeStorage.updateNotificationStatus(n.id, 'dismissed');
         card.remove();
         maybeShowEmpty();
       });
@@ -62,8 +62,8 @@ document.addEventListener('bitebook:ready', async () => {
       continue;
     }
 
-    const mine = await BiteBookStorage.getEntry(n.entryId);
-    const theirSig = await BiteBookStorage.getEntrySignature(n.otherEntryId);
+    const mine = await AteWithMeStorage.getEntry(n.entryId);
+    const theirSig = await AteWithMeStorage.getEntrySignature(n.otherEntryId);
     if (!mine || !theirSig) continue; // resolved already elsewhere
 
     const iAmOlder = new Date(mine.createdAt) <= new Date(theirSig.created_at);
@@ -77,7 +77,7 @@ document.addEventListener('bitebook:ready', async () => {
         <div><button type="button" class="btn btn-back" data-not-dup>Not a duplicate</button></div>
       `;
       card.querySelector('[data-not-dup]').addEventListener('click', async () => {
-        await BiteBookStorage.updateNotificationStatus(n.id, 'dismissed');
+        await AteWithMeStorage.updateNotificationStatus(n.id, 'dismissed');
         card.remove();
         maybeShowEmpty();
       });
@@ -100,7 +100,7 @@ document.addEventListener('bitebook:ready', async () => {
         );
         if (!ok) return;
         const grantShare = n.type === 'possible_duplicate_unshared';
-        const success = await BiteBookStorage.resolveDuplicateByRemovingMine(n.entryId, n.otherEntryId, grantShare);
+        const success = await AteWithMeStorage.resolveDuplicateByRemovingMine(n.entryId, n.otherEntryId, grantShare);
         if (success) {
           card.remove();
           maybeShowEmpty();
@@ -110,7 +110,7 @@ document.addEventListener('bitebook:ready', async () => {
       });
 
       card.querySelector('[data-not-dup]').addEventListener('click', async () => {
-        await BiteBookStorage.updateNotificationStatus(n.id, 'dismissed');
+        await AteWithMeStorage.updateNotificationStatus(n.id, 'dismissed');
         card.remove();
         maybeShowEmpty();
       });

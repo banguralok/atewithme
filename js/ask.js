@@ -1,4 +1,4 @@
-document.addEventListener('bitebook:ready', () => {
+document.addEventListener('atewithme:ready', () => {
   const chatLog = document.getElementById('chat-log');
   const chatInput = document.getElementById('chat-input');
   const sendBtn = document.getElementById('chat-send-btn');
@@ -55,8 +55,8 @@ document.addEventListener('bitebook:ready', () => {
 
     try {
       const now = new Date();
-      const profile = BiteBookProfile.get();
-      const result = await BiteBookAI.extractEntryFromText(description, {
+      const profile = AteWithMeProfile.get();
+      const result = await AteWithMeAI.extractEntryFromText(description, {
         today: toDateInputValue(now),
         weekday: now.toLocaleDateString(undefined, { weekday: 'long' }),
         time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
@@ -69,7 +69,7 @@ document.addEventListener('bitebook:ready', () => {
 
       const now2 = new Date().toISOString();
       const entry = {
-        id: BiteBookStorage.newId(),
+        id: AteWithMeStorage.newId(),
         food: (result.food && result.food.trim()) || description,
         mealType: result.mealType || guessMealTypeFromTime(),
         mealTypeAutoPicked: !result.mealType,
@@ -102,7 +102,7 @@ document.addEventListener('bitebook:ready', () => {
         updatedAt: now2,
       };
 
-      const ok = await BiteBookStorage.saveEntry(entry);
+      const ok = await AteWithMeStorage.saveEntry(entry);
       thinkingBubble.remove();
       if (!ok) {
         renderMessage('ai', "⚠️ Something went wrong saving that — try again in a moment.", 'error');
@@ -121,7 +121,7 @@ document.addEventListener('bitebook:ready', () => {
       bubble.appendChild(link);
     } catch (err) {
       thinkingBubble.remove();
-      renderMessage('ai', BiteBookAI.friendlyErrorMessage(err), 'error');
+      renderMessage('ai', AteWithMeAI.friendlyErrorMessage(err), 'error');
     } finally {
       chatInput.disabled = false;
       updateSendState();
@@ -131,9 +131,9 @@ document.addEventListener('bitebook:ready', () => {
 
   async function buildJournalContext() {
     const [allEntries, myId, directory] = await Promise.all([
-      BiteBookStorage.listEntries(),
-      BiteBookStorage.getCurrentUserId(),
-      BiteBookStorage.listDirectory(),
+      AteWithMeStorage.listEntries(),
+      AteWithMeStorage.getCurrentUserId(),
+      AteWithMeStorage.listDirectory(),
     ]);
     const namesById = new Map(directory.map((p) => [p.id, p.name || 'someone they know']));
 
@@ -171,7 +171,7 @@ document.addEventListener('bitebook:ready', () => {
       return;
     }
 
-    const entryCount = (await BiteBookStorage.listEntries()).length;
+    const entryCount = (await AteWithMeStorage.listEntries()).length;
     if (entryCount === 0) {
       renderMessage('user', question);
       renderMessage('ai', "You haven't logged any meals yet — log a few, then come back and ask me about them!", 'error');
@@ -191,14 +191,14 @@ document.addEventListener('bitebook:ready', () => {
 
     try {
       const context = await buildJournalContext();
-      const answer = await BiteBookAI.askAboutJournal(question, history, context);
+      const answer = await AteWithMeAI.askAboutJournal(question, history, context);
       thinkingBubble.remove();
       renderMessage('ai', answer);
       history.push({ role: 'user', text: question });
       history.push({ role: 'model', text: answer });
     } catch (err) {
       thinkingBubble.remove();
-      renderMessage('ai', BiteBookAI.friendlyErrorMessage(err), 'error');
+      renderMessage('ai', AteWithMeAI.friendlyErrorMessage(err), 'error');
     } finally {
       chatInput.disabled = false;
       updateSendState();

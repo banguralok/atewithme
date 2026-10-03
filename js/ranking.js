@@ -119,7 +119,7 @@ function tallyBy(entries, getValueFn) {
   return Object.entries(counts).sort((a, b) => b[1] - a[1]);
 }
 
-document.addEventListener('bitebook:ready', async () => {
+document.addEventListener('atewithme:ready', async () => {
   const collectionsEl = document.getElementById('collections-content');
   const collectionsEmptyEl = document.getElementById('collections-empty');
   const manualToggle = document.getElementById('manual-ranking-toggle');
@@ -128,12 +128,12 @@ document.addEventListener('bitebook:ready', async () => {
   const emptyEl = document.getElementById('ranking-empty');
 
   async function getOrderedEntries() {
-    const allEntries = await BiteBookStorage.listEntries();
+    const allEntries = await AteWithMeStorage.listEntries();
     const complete = allEntries.filter((e) => e.status === 'complete');
     const byId = {};
     complete.forEach((e) => { byId[e.id] = e; });
 
-    const savedOrder = (await BiteBookStorage.getRankingOrder()).filter((id) => byId[id]);
+    const savedOrder = (await AteWithMeStorage.getRankingOrder()).filter((id) => byId[id]);
     const ordered = savedOrder.map((id) => byId[id]);
     const remaining = complete.filter((e) => !savedOrder.includes(e.id));
     remaining.sort((a, b) => (b.rating || 0) - (a.rating || 0));
@@ -182,7 +182,7 @@ document.addEventListener('bitebook:ready', async () => {
         const swapWith = dir === 'up' ? index - 1 : index + 1;
         const ids = ordered.map((e) => e.id);
         [ids[index], ids[swapWith]] = [ids[swapWith], ids[index]];
-        await BiteBookStorage.setRankingOrder(ids);
+        await AteWithMeStorage.setRankingOrder(ids);
         render();
       });
     });

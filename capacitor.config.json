@@ -1,16 +1,16 @@
 {
-  "appId": "com.alokbangur.bitebook",
-  "appName": "Bite Book",
+  "appId": "com.alokbangur.atewithme",
+  "appName": "8w/me",
   "webDir": "www",
   "server": {
-    "url": "https://bitebook3.netlify.app",
+    "url": "https://atewithme3.netlify.app",
     "cleartext": false
   },
   "plugins": {
     "SplashScreen": {
       "launchAutoHide": true,
       "launchShowDuration": 8000,
-      "backgroundColor": "#fff8ef",
+      "backgroundColor": "#fcfaed",
       "androidScaleType": "CENTER_INSIDE",
       "showSpinner": false
     }

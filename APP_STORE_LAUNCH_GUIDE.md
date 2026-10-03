@@ -1,4 +1,4 @@
-# How to Get Bite Book Onto the App Store and Google Play
+# How to Get 8w/me Onto the App Store and Google Play
 
 *Written in plain English — no tech background needed. Think of this as the instruction manual for turning "a website on my phone" into "a real app you download like any other."*
 
@@ -6,7 +6,7 @@
 
 ## The big idea, in one paragraph
 
-Right now, Bite Book lives on the internet — your phone just shows you a web page that *looks* like an app. To put it in the Apple App Store or Google Play Store, it has to become a real, installable app file that those stores can check, approve, and hand out. The good news: you don't have to rebuild Bite Book from scratch. A tool called **Capacitor** wraps the exact same website you already have inside a little "shell" that phones recognize as a real app — like putting your existing lemonade stand inside a proper food truck instead of building a new stand from scratch. That wrapping work is **already started for Android** (more on that below) and **hasn't been started for iPhone yet**.
+Right now, 8w/me lives on the internet — your phone just shows you a web page that *looks* like an app. To put it in the Apple App Store or Google Play Store, it has to become a real, installable app file that those stores can check, approve, and hand out. The good news: you don't have to rebuild 8w/me from scratch. A tool called **Capacitor** wraps the exact same website you already have inside a little "shell" that phones recognize as a real app — like putting your existing lemonade stand inside a proper food truck instead of building a new stand from scratch. That wrapping work is **already started for Android** (more on that below) and **hasn't been started for iPhone yet**.
 
 Two different stores, two different sets of rules:
 - **Google Play Store** (Android phones, like Samsung) — cheaper, faster, more forgiving.
@@ -20,22 +20,24 @@ Two different stores, two different sets of rules:
 |---|---|
 | Android "shell" app | ✅ Built, installed on a real test phone, works without needing your laptop on. Not yet submitted anywhere. |
 | iPhone "shell" app | ❌ Not started yet. |
-| Final app name | ❌ Still "Bite Book" — **this has to change before launch** (see Step 0). |
+| Final app name | ✅ **8w/me** ("Ate With Me"). ❌ Not yet checked for conflicts, and the domain is not yet registered (see Step 0). |
 | Google Play developer account | ❌ Not created. |
 | Apple developer account | ❌ Not created. |
 | Privacy policy / account deletion / legal basics | ❌ Not built — both stores require this, no exceptions. |
 
 ---
 
-## Step 0 (do this before anything else): Pick the final name
+## Step 0 (do this before anything else): Confirm the final name
 
-Imagine you made a lemonade stand sign that says "Coca-Cola" without knowing Coca-Cola already exists. You'd have to repaint the sign before you could open — and the earlier you repaint it, the less wasted paint. That's exactly the situation here:
+The app's name is now **8w/me** — pronounced and spelled out as **"Ate With Me"** — and the website address being claimed is **atewithme**. The old name ("Bite Book") was retired because someone else already owned it; see `ROADMAP.md`'s "Naming" section for that story.
 
-- A company already legally owns the name "Bite Book" for apps, registered back in 2018.
-- There are already three different apps called some version of "BiteBook" in the Apple App Store.
-- The website address bitebook.com is already taken by someone else and isn't for sale.
+The same lemonade-stand lesson applies to the new sign: before the name goes on a store listing, check that nobody already owns something confusingly close to it. **That check has not been done yet for 8w/me.** Specifically:
 
-If we submit to the app stores under the name "Bite Book," it can get rejected, or worse, taken down later and we'd have to redo everything under a new name anyway. **This has to be settled first, not fixed after launch.** The good news: this was already researched (see `ROADMAP.md`'s "Naming" section) — **"Heirtable"** is the current front-runner, with several backup names already checked and free to use. The only things left: a quick search confirming no one else has that exact name as an app, and (recommended, not strictly required) a one-time ~$300–800 check with a trademark lawyer to make sure it's safe long-term.
+- Search both stores for anything named like "Ate With Me", "Eat With Me" or "8 With Me".
+- Do a trademark search, including similar-sounding names. A paid clearance opinion (~$300–800) is the safe version; it is recommended but optional.
+- Register the **atewithme** domain (only you can do this — it needs your payment method) and grab matching social handles.
+
+Doing this first costs little; discovering a conflict after launch means redoing the listing, the icons and the links.
 
 ---
 
@@ -60,14 +62,15 @@ Before a store will even look at your app, you need to become a registered "deve
 
 Every app on a store needs the same basic pieces, like a trading card needs a photo, stats, and a name:
 
-- **App icon** — a square logo image, several sizes. Bite Book already has one.
+- **App icon** — a square logo image, several sizes. 8w/me already has one (the "8" with leaves).
+- **Price: Free, no in-app purchases, no ads.** 8w/me is free for everyone, so the listing is set to Free in both stores and there is nothing to configure for payments.
 - **Screenshots** — a few pictures of the app in action, sized exactly how each store wants them. Easy to generate directly from the live app.
 - **Short description** (one sentence) and **long description** (a paragraph or two) — what the app does and why someone would want it.
 - **A privacy policy web page** — a plain-English page explaining what information the app collects (photos, names, birthdays) and what happens to it. **Both stores legally require a link to one before they'll even review the app** — this doesn't exist yet and has to be written.
 - **A way for someone to delete their own account from inside the app** — Apple has required this since 2022, no exceptions. Doesn't exist yet either.
 - **An age/content rating questionnaire** — a short multiple-choice form each store makes you fill out (e.g., "does your app show violence?" "does it collect data from children?"). Five minutes, not technical.
 
-Because Bite Book stores children's names, birthdays, and photos (added when a parent tags a family member), this privacy/deletion paperwork isn't just a formality here — it's genuinely required before either store will approve the app. This is tracked in `ROADMAP.md`'s "Legal and compliance gaps" section as work that becomes mandatory the moment there's a public store listing.
+Because 8w/me stores children's names, birthdays, and photos (added when a parent tags a family member), this privacy/deletion paperwork isn't just a formality here — it's genuinely required before either store will approve the app. This is tracked in `ROADMAP.md`'s "Legal and compliance gaps" section as work that becomes mandatory the moment there's a public store listing.
 
 ---
 
@@ -96,7 +99,7 @@ Because Bite Book stores children's names, birthdays, and photos (added when a p
 
 ## Rough order of operations (the master checklist)
 
-1. ☐ Finalize the new app name (Step 0) — before anything else gets a public face.
+1. ☐ Check the 8w/me name for conflicts and register the atewithme domain (Step 0) — before anything else gets a public face.
 2. ☐ Write a plain privacy policy page and add an in-app "delete my account" option.
 3. ☐ Create the Google Play Console account ($25).
 4. ☐ Finish wiring up Android's native features, build the signed app file, submit to Android testers, then to the full Play Store.
@@ -113,7 +116,8 @@ Android first is the right order — it's cheaper, faster, and far more forgivin
 |---|---|---|
 | Google Play developer account | $25 | once, ever |
 | Apple Developer Program | $99 | every year |
-| Trademark clearance check on the new name (recommended) | ~$300–800 | once |
+| Domain name `atewithme.com` (checked available 2026-10-03, quoted $16) | $16 | every year |
+| Trademark clearance check on 8w/me (recommended) | ~$300–800 | once |
 | Everything else (building, testing, the privacy policy, the app itself) | $0 | — can be done without paying anyone |
 
 ---
@@ -122,7 +126,7 @@ Android first is the right order — it's cheaper, faster, and far more forgivin
 
 **Only you can do these** (they need your personal identity, a credit card, or a legal decision):
 - Creating the Google and Apple developer accounts (they're tied to your identity/payment method).
-- Giving final sign-off on the new app name.
+- Registering the atewithme domain.
 - Deciding whether to get the paid trademark opinion before launch.
 - Physically having a Mac available for the iPhone build (buying, borrowing, or renting cloud-Mac time are all options if you don't have one).
 

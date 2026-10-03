@@ -9,7 +9,7 @@
 // producing an image. Every card below is therefore drawn through render(),
 // which redraws the same card without photos and shares that instead — a
 // card with no picture beats a share button that silently does nothing.
-const BiteBookShare = (() => {
+const AteWithMeShare = (() => {
   const W = 900;
   const H = 1100;
   const PAD = 50;
@@ -102,8 +102,8 @@ const BiteBookShare = (() => {
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({ files: [file], title, text });
-        if (typeof BiteBookTrack !== 'undefined') {
-          BiteBookTrack.event(eventName, { via: 'share_sheet' });
+        if (typeof AteWithMeTrack !== 'undefined') {
+          AteWithMeTrack.event(eventName, { via: 'share_sheet' });
         }
         return;
       } catch (err) {
@@ -121,8 +121,8 @@ const BiteBookShare = (() => {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    if (typeof BiteBookTrack !== 'undefined') {
-      BiteBookTrack.event(eventName, { via: 'download' });
+    if (typeof AteWithMeTrack !== 'undefined') {
+      AteWithMeTrack.event(eventName, { via: 'download' });
     }
   }
 
@@ -164,7 +164,7 @@ const BiteBookShare = (() => {
   function drawFooter(ctx) {
     ctx.font = '700 24px Nunito, sans-serif';
     ctx.fillStyle = BRAND;
-    ctx.fillText('🍜 Bite Book', PAD, H - 40);
+    ctx.fillText('🍜 8w/me', PAD, H - 40);
   }
 
   // ---------- one entry ----------
@@ -222,9 +222,9 @@ const BiteBookShare = (() => {
     render(
       drawEntryCard(entry),
       images,
-      safeFilename(entry.food, 'bite-book-entry'),
-      entry.food || 'Bite Book',
-      `${entry.food || 'A meal'} — from my Bite Book`,
+      safeFilename(entry.food, 'atewithme-entry'),
+      entry.food || '8w/me',
+      `${entry.food || 'A meal'} — from my 8w/me`,
       'entry_shared'
     );
   }
@@ -354,9 +354,9 @@ const BiteBookShare = (() => {
     render(
       drawTripCard(trip, entries),
       images,
-      safeFilename(trip.name, 'bite-book-trip'),
-      trip.name || 'Bite Book',
-      `${trip.name || 'Our trip'} — ${facts.meals} meal${facts.meals === 1 ? '' : 's'} from my Bite Book`,
+      safeFilename(trip.name, 'atewithme-trip'),
+      trip.name || '8w/me',
+      `${trip.name || 'Our trip'} — ${facts.meals} meal${facts.meals === 1 ? '' : 's'} from my 8w/me`,
       'trip_shared'
     );
   }
@@ -409,9 +409,9 @@ const BiteBookShare = (() => {
     render(
       drawYearCard(stats),
       images,
-      safeFilename(`bite-book-${stats.year}`, 'bite-book-year'),
+      safeFilename(`atewithme-${stats.year}`, 'atewithme-year'),
       `My ${stats.year} in food`,
-      `${stats.meals} meal${stats.meals === 1 ? '' : 's'} worth remembering — from my Bite Book`,
+      `${stats.meals} meal${stats.meals === 1 ? '' : 's'} worth remembering — from my 8w/me`,
       'year_shared'
     );
   }

@@ -1,5 +1,5 @@
 -- ============================================================
--- Invite someone not yet on Bite Book, to see one shared entry
+-- Invite someone not yet on 8w/me, to see one shared entry
 --
 -- Run this ONCE in the Supabase dashboard: Project > SQL Editor >
 -- New Query, paste this whole file, and click Run. Additive to

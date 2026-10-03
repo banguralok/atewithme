@@ -1,4 +1,4 @@
-document.addEventListener('bitebook:ready', async () => {
+document.addEventListener('atewithme:ready', async () => {
   const placeNameInput = document.getElementById('place-name');
   const placeNameSuggestions = document.getElementById('place-name-suggestions');
   const useGeoBtn = document.getElementById('use-geo-btn');
@@ -68,7 +68,7 @@ document.addEventListener('bitebook:ready', async () => {
     const entry = buildEntry();
     if (!createdAt) createdAt = entry.createdAt;
     cachedEntry = entry;
-    const ok = await BiteBookStorage.saveEntry(entry);
+    const ok = await AteWithMeStorage.saveEntry(entry);
     flashAutosaveBadge(autosaveHint, ok);
     return ok;
   }
@@ -119,8 +119,8 @@ document.addEventListener('bitebook:ready', async () => {
     }
 
     const [allEntries, note] = await Promise.all([
-      BiteBookStorage.listEntries(),
-      BiteBookStorage.getPlaceNote(placeName),
+      AteWithMeStorage.listEntries(),
+      AteWithMeStorage.getPlaceNote(placeName),
     ]);
 
     const pastVisits = allEntries
@@ -172,7 +172,7 @@ document.addEventListener('bitebook:ready', async () => {
     const placeName = placeNameInput.value.trim();
     if (!placeName) return;
     placeNoteSaveBtn.disabled = true;
-    const ok = await BiteBookStorage.savePlaceNote(placeName, placeNoteInput.value);
+    const ok = await AteWithMeStorage.savePlaceNote(placeName, placeNoteInput.value);
     placeNoteSaveBtn.disabled = false;
     if (ok) await lookupPlaceHistory(placeName);
   });
@@ -246,7 +246,7 @@ document.addEventListener('bitebook:ready', async () => {
           geoCountry = countryFromGeocode(data);
 
           if (context.isHome) {
-            const profile = BiteBookProfile.get();
+            const profile = AteWithMeProfile.get();
             placeNameInput.value = (profile && profile.homeAddress) ? 'Home' : (placeNameFromGeocode(data) || 'Home');
             placeAddressInput.value = (profile && profile.homeAddress) || shortAddressFromGeocode(data);
             showAddressField();
@@ -289,7 +289,7 @@ document.addEventListener('bitebook:ready', async () => {
   });
 
   async function restoreFromStorage() {
-    const existing = await BiteBookStorage.getEntry(entryId);
+    const existing = await AteWithMeStorage.getEntry(entryId);
     if (!existing) return;
     cachedEntry = existing;
     createdAt = existing.createdAt;
@@ -333,7 +333,7 @@ document.addEventListener('bitebook:ready', async () => {
 
   function suggestionReferencePoint() {
     if (coords) return coords; // freshest signal: geolocation fetched earlier this visit
-    const profile = (typeof BiteBookProfile !== 'undefined') ? BiteBookProfile.get() : null;
+    const profile = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
     return (profile && profile.homeCoords) || null;
   }
 
@@ -341,7 +341,7 @@ document.addEventListener('bitebook:ready', async () => {
   // is necessarily partial — placeNames typed by hand have no known location.
   async function mostRecentCoordsByPlace() {
     const map = {};
-    const entries = await BiteBookStorage.listEntries();
+    const entries = await AteWithMeStorage.listEntries();
     entries.forEach((e) => {
       if (e.placeName && e.coords && (!map[e.placeName] || e.updatedAt > map[e.placeName].updatedAt)) {
         map[e.placeName] = { lat: e.coords.lat, lon: e.coords.lon, updatedAt: e.updatedAt };
@@ -353,7 +353,7 @@ document.addEventListener('bitebook:ready', async () => {
   async function populatePlaceSuggestions() {
     const counts = {};
     const lastSeen = {};
-    const allEntries = await BiteBookStorage.listEntries();
+    const allEntries = await AteWithMeStorage.listEntries();
     allEntries.forEach((e) => {
       if (!e.placeName) return;
       counts[e.placeName] = (counts[e.placeName] || 0) + 1;

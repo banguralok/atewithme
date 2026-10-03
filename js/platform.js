@@ -1,4 +1,4 @@
-// Distinguishes where Bite Book is currently running, so the rest of the
+// Distinguishes where 8w/me is currently running, so the rest of the
 // app (and Insights, via js/track.js) can tell native app / mobile browser /
 // desktop browser apart instead of treating every visit the same.
 //
@@ -9,7 +9,7 @@
 // automatically inside an iOS WKWebView. Visiting the plain website in an
 // ordinary browser never defines that global at all, which is exactly the
 // signal used below.
-const BiteBookPlatform = (() => {
+const AteWithMePlatform = (() => {
   function isNativeApp() {
     return typeof window.Capacitor !== 'undefined'
       && typeof window.Capacitor.isNativePlatform === 'function'

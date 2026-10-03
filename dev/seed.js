@@ -225,7 +225,7 @@
       recommended_by: 'Priya', note: 'book months ahead', created: '2026-05-04' },
   ];
 
-  window.__BITEBOOK_SEED__ = {
+  window.__ATEWITHME_SEED__ = {
     me: ME,
     households: HOUSEHOLDS,
     places: PLACES,

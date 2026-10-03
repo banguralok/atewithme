@@ -2,7 +2,7 @@
 // Continue nine times — most useful when editing an existing entry.
 // Renders once an entry id is in the URL (true for every wizard page
 // except a brand-new visit to entry.html before an id is assigned).
-document.addEventListener('bitebook:ready', () => {
+document.addEventListener('atewithme:ready', () => {
   const container = document.getElementById('step-nav');
   if (!container) return;
 

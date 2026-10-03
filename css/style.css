@@ -65,7 +65,7 @@ img, svg { max-width: 100%; }
 }
 
 .brand-icon {
-  height: 34px;
+  height: 44px;
   width: auto;
   display: block;
 }
@@ -240,7 +240,7 @@ img, svg { max-width: 100%; }
 
 /* ---------- BRAND INTRO ----------
    A one-time reveal, first open per session only (see index.html's inline
-   script): the bowl + book appear first, then the "Bite Book" lettering
+   script): the bowl + book appear first, then the "8w/me" lettering
    resolves into place as if condensing out of the steam rising from it —
    built from two copies of the same logo image (js/none needed — pure CSS),
    one always-crisp for the bottom half, one clipped/blurred for the top
@@ -2475,34 +2475,6 @@ textarea:focus-visible,
   color: var(--brown);
 }
 
-
-/* ---------- Plan strip (js/roles.js) ---------- */
-
-.plan-strip {
-  align-items: center;
-  gap: 14px;
-  background: var(--white);
-  border: 2px solid var(--cream-2);
-  border-radius: var(--radius-md);
-  padding: 14px 18px;
-  margin-bottom: 22px;
-}
-
-.plan-strip-icon {
-  display: flex;
-  color: var(--orange-dark);
-  flex-shrink: 0;
-}
-
-.plan-strip-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-
-.plan-strip-text strong {
-  font-family: 'Fredoka', sans-serif;
-  font-weight: 600;
-  color: var(--brown);
-}
-
-.plan-strip-text span { font-size: 0.86rem; color: var(--brown-soft); }
 
 /* ---------- Admin role controls (insights.html) ---------- */
 

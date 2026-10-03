@@ -5,15 +5,15 @@
 // tagging who you ate with from your phone's contacts (js/entry-who.js,
 // several at once) — same underlying native picker, different use of the
 // names it hands back.
-const BiteBookContacts = (() => {
+const AteWithMeContacts = (() => {
   function isSupported() {
     if (!('contacts' in navigator && 'ContactsManager' in window)) return false;
     // Profile setting, default on — js/profile.js's `contactsAccessEnabled`.
     // Both callers (js/invite.js, js/entry-who.js) already gate their button
     // on isSupported(), so turning this off here is the one place needed to
     // hide the feature everywhere it appears.
-    if (typeof BiteBookProfile !== 'undefined') {
-      const profile = BiteBookProfile.get();
+    if (typeof AteWithMeProfile !== 'undefined') {
+      const profile = AteWithMeProfile.get();
       if (profile && profile.contactsAccessEnabled === false) return false;
     }
     return true;

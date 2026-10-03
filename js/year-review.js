@@ -11,11 +11,11 @@
 //
 // Everything here is computed from your own completed entries. Meals other
 // people shared with you are not your year.
-const BiteBookYear = (() => {
+const AteWithMeYear = (() => {
   const BANNER_FROM_MONTH = 11;   // December (0-indexed)
   const BANNER_FROM_DAY = 15;
   const BANNER_UNTIL_MONTH = 0;   // through the end of January
-  const DISMISS_KEY = 'bitebook:yearBannerDismissed';
+  const DISMISS_KEY = 'atewithme:yearBannerDismissed';
 
   const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'];
@@ -90,8 +90,8 @@ const BiteBookYear = (() => {
       }
     });
 
-    const streak = (typeof BiteBookStreak !== 'undefined')
-      ? BiteBookStreak.compute(inYear.map((e) => e.ateOn))
+    const streak = (typeof AteWithMeStreak !== 'undefined')
+      ? AteWithMeStreak.compute(inYear.map((e) => e.ateOn))
       : { longest: 0 };
 
     const bestRated = rated.slice().sort((a, b) => (
@@ -154,7 +154,7 @@ const BiteBookYear = (() => {
     container.style.display = 'flex';
     container.innerHTML = `
       <div class="on-this-day-card">
-        <div class="on-this-day-photo-placeholder">${BiteBookIcons.svg('calendar')}</div>
+        <div class="on-this-day-photo-placeholder">${AteWithMeIcons.svg('calendar')}</div>
         <div class="on-this-day-info">
           <span class="on-this-day-label">Your year in food</span>
           <strong>${escapeHtmlYear(year)} — ${stats.meals} meal${stats.meals === 1 ? '' : 's'} worth remembering</strong>
@@ -184,7 +184,7 @@ const BiteBookYear = (() => {
 
   function highlight(icon, label, headline, sub, href) {
     const inner = `
-      <div class="on-this-day-photo-placeholder">${BiteBookIcons.svg(icon)}</div>
+      <div class="on-this-day-photo-placeholder">${AteWithMeIcons.svg(icon)}</div>
       <div class="on-this-day-info">
         <span class="on-this-day-label">${escapeHtmlYear(label)}</span>
         <strong>${escapeHtmlYear(headline)}</strong>
@@ -277,11 +277,11 @@ const BiteBookYear = (() => {
     }
   }
 
-  document.addEventListener('bitebook:ready', async () => {
+  document.addEventListener('atewithme:ready', async () => {
     if (!document.getElementById('year-body')) return; // not the year page
 
-    const myId = await BiteBookStorage.getCurrentUserId();
-    const entries = await BiteBookStorage.listEntries();
+    const myId = await AteWithMeStorage.getCurrentUserId();
+    const entries = await AteWithMeStorage.listEntries();
     const mine = mineAndComplete(entries, myId);
     const years = yearsWithEntries(mine);
 
@@ -300,7 +300,7 @@ const BiteBookYear = (() => {
       const label = shareBtn.innerHTML;
       shareBtn.textContent = 'Preparing...';
       try {
-        await BiteBookShare.shareYear(stats);
+        await AteWithMeShare.shareYear(stats);
       } finally {
         setTimeout(() => {
           shareBtn.innerHTML = label;

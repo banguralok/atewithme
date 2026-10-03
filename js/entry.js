@@ -1,4 +1,4 @@
-document.addEventListener('bitebook:ready', async () => {
+document.addEventListener('atewithme:ready', async () => {
   const foodInput = document.getElementById('food-name');
   const mealSection = document.getElementById('section-meal-type');
   const cuisineSection = document.getElementById('section-cuisine');
@@ -31,7 +31,7 @@ document.addEventListener('bitebook:ready', async () => {
     const params = new URLSearchParams(window.location.search);
     let id = params.get('id');
     if (!id) {
-      id = BiteBookStorage.newId();
+      id = AteWithMeStorage.newId();
       params.set('id', id);
       window.history.replaceState({}, '', `${window.location.pathname}?${params.toString()}`);
     }
@@ -150,7 +150,7 @@ document.addEventListener('bitebook:ready', async () => {
     const entry = buildEntry();
     if (!createdAt) createdAt = entry.createdAt;
     cachedEntry = entry;
-    const ok = await BiteBookStorage.saveEntry(entry);
+    const ok = await AteWithMeStorage.saveEntry(entry);
     flashAutosaveBadge(autosaveHint, ok);
     return ok;
   }
@@ -158,7 +158,7 @@ document.addEventListener('bitebook:ready', async () => {
   const scheduleSave = debounce(saveNow, 500);
 
   async function restoreFromStorage() {
-    const existing = await BiteBookStorage.getEntry(entryId);
+    const existing = await AteWithMeStorage.getEntry(entryId);
     if (!existing) return;
     cachedEntry = existing;
     createdAt = existing.createdAt;
@@ -191,7 +191,7 @@ document.addEventListener('bitebook:ready', async () => {
   // Storage behind a signed URL rather than in memory, and fetching it back
   // just to send it on is a lot of work for a small gain. Smart Entry, where
   // the photo IS still in memory, does the picture-matching version.
-  menuLookup = BiteBookMenuLookup.mount('menu-lookup', {
+  menuLookup = AteWithMeMenuLookup.mount('menu-lookup', {
     getPlace: () => ({
       name: cachedEntry && cachedEntry.placeName,
       address: cachedEntry && cachedEntry.placeAddress,

@@ -1,4 +1,4 @@
-"""Local dev server for Bite Book.
+"""Local dev server for 8w/me.
 
     python3 scripts/dev-server.py            # the real app, talking to Supabase
     python3 scripts/dev-server.py 5173 --demo  # seeded demo data, no network
@@ -67,5 +67,5 @@ class DevHandler(http.server.SimpleHTTPRequestHandler):
 os.chdir(ROOT)
 if DEMO:
     print('*** DEMO MODE — seeded data, nothing reaches Supabase ***')
-print(f'Bite Book on http://localhost:{PORT}')
+print(f'8w/me on http://localhost:{PORT}')
 http.server.test(HandlerClass=DevHandler, port=PORT)

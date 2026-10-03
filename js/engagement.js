@@ -5,7 +5,7 @@
 // Book, not the instant a threshold is crossed while they're away. See
 // supabase/migrations/013_engagement_nudges.sql for the insert policy
 // this relies on.
-const BiteBookEngagement = (() => {
+const AteWithMeEngagement = (() => {
   const THRESHOLDS_MS = {
     nudge_new_user: 24 * 60 * 60 * 1000,
     nudge_week: 7 * 24 * 60 * 60 * 1000,
@@ -13,7 +13,7 @@ const BiteBookEngagement = (() => {
   };
 
   const MESSAGES = {
-    nudge_new_user: "Your Bite Book is still a blank page, and it's already been a day. Somewhere in there was a bite worth remembering — write it down before the plate gets cleared.",
+    nudge_new_user: "Your 8w/me is still a blank page, and it's already been a day. Somewhere in there was a bite worth remembering — write it down before the plate gets cleared.",
     nudge_week: "Your last entry has been sitting alone for a week now. Plenty of meals have quietly come and gone since then — give the next one a page.",
     nudge_month: "It's been a whole month since your last entry. Those meals are already starting to blur together in memory — whatever's on your plate tonight is a good place to pick the thread back up.",
   };
@@ -68,12 +68,12 @@ const BiteBookEngagement = (() => {
   return { check };
 })();
 
-// At most once per browser session — every gated page fires bitebook:ready,
+// At most once per browser session — every gated page fires atewithme:ready,
 // and nobody needs a fresh round trip on every single click through the app.
-document.addEventListener('bitebook:ready', () => {
+document.addEventListener('atewithme:ready', () => {
   try {
     if (sessionStorage.getItem('bb_engagement_checked')) return;
     sessionStorage.setItem('bb_engagement_checked', '1');
   } catch (e) {}
-  BiteBookEngagement.check().catch(() => {});
+  AteWithMeEngagement.check().catch(() => {});
 });

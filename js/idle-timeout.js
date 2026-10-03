@@ -6,9 +6,9 @@
 // it survives the tab being closed and reopened (so a session that sat idle
 // overnight is caught the moment the app is opened again, not 15 minutes
 // after), and it's shared across every open tab (so switching between two
-// Bite Book tabs you're both using doesn't get either one logged out from
+// 8w/me tabs you're both using doesn't get either one logged out from
 // under you).
-const BiteBookIdleTimeout = (() => {
+const AteWithMeIdleTimeout = (() => {
   const LIMIT_MS = 15 * 60 * 1000;
   const CHECK_INTERVAL_MS = 30 * 1000;
   const WRITE_THROTTLE_MS = 5 * 1000;

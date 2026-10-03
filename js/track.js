@@ -5,9 +5,9 @@
 // security means a person can only write, and only read, their own rows.
 //
 // Loaded on gated pages only, after js/partials.js, and everything waits for
-// the `bitebook:ready` signal so the session is already resolved. Every call
+// the `atewithme:ready` signal so the session is already resolved. Every call
 // is fire-and-forget: analytics must never break, block, or slow a page.
-const BiteBookTrack = (() => {
+const AteWithMeTrack = (() => {
   async function event(name, props) {
     try {
       if (typeof supabaseClient === 'undefined') return;
@@ -28,13 +28,13 @@ const BiteBookTrack = (() => {
     return last || 'index.html';
   }
 
-  document.addEventListener('bitebook:ready', () => {
+  document.addEventListener('atewithme:ready', () => {
     // One session_start per browser tab, so "how often does someone come
     // back" isn't inflated by ordinary clicking around inside the app.
     try {
       if (!sessionStorage.getItem('bb_session_logged')) {
         sessionStorage.setItem('bb_session_logged', '1');
-        const platform = (typeof BiteBookPlatform !== 'undefined') ? BiteBookPlatform.current() : 'unknown';
+        const platform = (typeof AteWithMePlatform !== 'undefined') ? AteWithMePlatform.current() : 'unknown';
         event('session_start', { entry_page: currentPage(), platform });
       }
     } catch (err) {
