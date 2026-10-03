@@ -1,5 +1,5 @@
 -- ============================================================
--- Bite Book — migration 002: ranking order + photo/video Storage
+-- 8w/me — migration 002: ranking order + photo/video Storage
 --
 -- Run this ONCE in the Supabase SQL Editor, in addition to (after)
 -- supabase/schema.sql. Safe to run on top of the existing schema —
@@ -7,7 +7,7 @@
 -- ============================================================
 
 -- ---------- ranking order ----------
--- Replaces the local biteBookRankingOrder localStorage key.
+-- Replaces the local ateWithMeRankingOrder localStorage key.
 alter table public.profiles
   add column if not exists ranking_order jsonb not null default '[]'::jsonb;
 

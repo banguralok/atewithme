@@ -1,4 +1,4 @@
-document.addEventListener('bitebook:ready', async () => {
+document.addEventListener('atewithme:ready', async () => {
   const photoGrid = document.getElementById('photo-grid');
   const photoAddTile = document.getElementById('photo-add-tile');
   const photoInput = document.getElementById('photo-input');
@@ -43,7 +43,7 @@ document.addEventListener('bitebook:ready', async () => {
     const entry = buildEntry(extra);
     if (!createdAt) createdAt = entry.createdAt;
     cachedEntry = entry;
-    return BiteBookStorage.saveEntry(entry);
+    return AteWithMeStorage.saveEntry(entry);
   }
 
   function escapeHtmlLocal(str) {
@@ -236,7 +236,7 @@ document.addEventListener('bitebook:ready', async () => {
   });
 
   async function restoreFromStorage() {
-    const existing = await BiteBookStorage.getEntry(entryId);
+    const existing = await AteWithMeStorage.getEntry(entryId);
     if (existing) {
       cachedEntry = existing;
       createdAt = existing.createdAt;
@@ -267,8 +267,8 @@ document.addEventListener('bitebook:ready', async () => {
     continueBtn.disabled = true;
     const ok = await saveNow({ status: 'complete' });
     if (!ok) { warnSaveFailed(continueBtn); return; }
-    if (typeof BiteBookTrack !== 'undefined') {
-      BiteBookTrack.event('entry_created', { via: 'wizard' });
+    if (typeof AteWithMeTrack !== 'undefined') {
+      AteWithMeTrack.event('entry_created', { via: 'wizard' });
     }
     savedToast.classList.add('visible');
     setTimeout(() => {

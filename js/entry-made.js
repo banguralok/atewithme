@@ -1,4 +1,4 @@
-document.addEventListener('bitebook:ready', async () => {
+document.addEventListener('atewithme:ready', async () => {
   const makerChips = document.querySelectorAll('#maker-chips .chip');
   const makerOtherWrap = document.getElementById('maker-other-wrap');
   const makerOtherInput = document.getElementById('maker-other');
@@ -46,7 +46,7 @@ document.addEventListener('bitebook:ready', async () => {
     const entry = buildEntry();
     if (!createdAt) createdAt = entry.createdAt;
     cachedEntry = entry;
-    const ok = await BiteBookStorage.saveEntry(entry);
+    const ok = await AteWithMeStorage.saveEntry(entry);
     flashAutosaveBadge(autosaveHint, ok);
     return ok;
   }
@@ -102,7 +102,7 @@ document.addEventListener('bitebook:ready', async () => {
   });
 
   async function restoreFromStorage() {
-    const existing = await BiteBookStorage.getEntry(entryId);
+    const existing = await AteWithMeStorage.getEntry(entryId);
     if (!existing) return;
     cachedEntry = existing;
     createdAt = existing.createdAt;

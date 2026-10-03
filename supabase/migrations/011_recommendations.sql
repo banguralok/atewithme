@@ -1,5 +1,5 @@
 -- ============================================================
--- Recommendations, middle tier: what other Bite Book households
+-- Recommendations, middle tier: what other 8w/me households
 -- think of a place — without exposing any of them.
 --
 -- Run this ONCE in the Supabase dashboard: Project > SQL Editor >

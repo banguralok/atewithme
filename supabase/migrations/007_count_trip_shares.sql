@@ -24,7 +24,7 @@ stable
 security definer
 set search_path = public, pg_temp
 as $$
-  select 1, 'Opened Bite Book', count(distinct user_id)
+  select 1, 'Opened 8w/me', count(distinct user_id)
   from public.events where name = 'session_start' and public.bb_is_admin()
   union all
   select 2, 'Opened a new-entry page', count(distinct user_id)

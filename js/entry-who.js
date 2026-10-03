@@ -1,4 +1,4 @@
-document.addEventListener('bitebook:ready', async () => {
+document.addEventListener('atewithme:ready', async () => {
   const companionChips = document.querySelectorAll('#companion-chips .chip');
   const companionOtherWrap = document.getElementById('companion-other-wrap');
   const companionOtherInput = document.getElementById('companion-other');
@@ -25,7 +25,7 @@ document.addEventListener('bitebook:ready', async () => {
   const selectedFamilyIds = new Set();
   const offeredInviteTargets = new Set(); // dedupe by phone/email across repeated contact picks
 
-  const profile = BiteBookProfile.get();
+  const profile = AteWithMeProfile.get();
   const familyMembers = (profile && profile.familyMembers) || [];
 
   function debounce(fn, delay) {
@@ -56,7 +56,7 @@ document.addEventListener('bitebook:ready', async () => {
     const entry = buildEntry();
     if (!createdAt) createdAt = entry.createdAt;
     cachedEntry = entry;
-    const ok = await BiteBookStorage.saveEntry(entry);
+    const ok = await AteWithMeStorage.saveEntry(entry);
     flashAutosaveBadge(autosaveHint, ok);
     return ok;
   }
@@ -187,18 +187,18 @@ document.addEventListener('bitebook:ready', async () => {
     row.querySelector('[data-send]').addEventListener('click', async (e) => {
       const btn = e.currentTarget;
       btn.disabled = true;
-      const inviteId = await BiteBookStorage.createInvite({ entryId, phone: contact.tel || null, email: contact.tel ? null : contact.email });
+      const inviteId = await AteWithMeStorage.createInvite({ entryId, phone: contact.tel || null, email: contact.tel ? null : contact.email });
       if (!inviteId) {
         row.innerHTML = `<span>${contact.name || target}</span> <span class="field-sublabel">⚠️ Something went wrong — try again from the entry later.</span>`;
         return;
       }
       const url = `${window.location.origin}/login.html?invite=${encodeURIComponent(inviteId)}`;
-      const message = BiteBookInvite.buildMessage({
-        senderName: BiteBookProfile.get().name,
+      const message = AteWithMeInvite.buildMessage({
+        senderName: AteWithMeProfile.get().name,
         food: (cachedEntry && cachedEntry.food) || null,
         url,
       });
-      BiteBookInvite.send({ phone: contact.tel || null, email: contact.tel ? null : contact.email, message });
+      AteWithMeInvite.send({ phone: contact.tel || null, email: contact.tel ? null : contact.email, message });
       const via = contact.tel ? 'texted' : 'emailed';
       row.innerHTML = `<span>${contact.name || target}</span> <span class="field-sublabel">⏳ ${via} — waiting</span>`;
     });
@@ -207,11 +207,11 @@ document.addEventListener('bitebook:ready', async () => {
   // Chrome/Android only — same feature-detected Contact Picker API already
   // used to invite someone from js/invite.js, just picking several people
   // at once here instead of one.
-  if (typeof BiteBookContacts !== 'undefined' && BiteBookContacts.isSupported()) {
+  if (typeof AteWithMeContacts !== 'undefined' && AteWithMeContacts.isSupported()) {
     pickContactsLink.style.display = 'inline';
     pickContactsLink.addEventListener('click', async () => {
       pickContactsLink.disabled = true;
-      const picked = await BiteBookContacts.pick({ multiple: true });
+      const picked = await AteWithMeContacts.pick({ multiple: true });
       pickContactsLink.disabled = false;
       const names = picked.map((c) => c.name).filter(Boolean);
       if (names.length === 0) return;
@@ -226,7 +226,7 @@ document.addEventListener('bitebook:ready', async () => {
       companionNamesInput.value = merged.join(', ');
       scheduleSave();
 
-      if (typeof BiteBookInvite !== 'undefined' && entryId) {
+      if (typeof AteWithMeInvite !== 'undefined' && entryId) {
         picked.forEach(renderInviteOffer);
       }
     });
@@ -237,7 +237,7 @@ document.addEventListener('bitebook:ready', async () => {
   });
 
   async function restoreFromStorage() {
-    const existing = await BiteBookStorage.getEntry(entryId);
+    const existing = await AteWithMeStorage.getEntry(entryId);
     if (!existing) return;
     cachedEntry = existing;
     createdAt = existing.createdAt;

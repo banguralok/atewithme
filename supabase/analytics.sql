@@ -1,4 +1,4 @@
--- Bite Book — the beta scorecard.
+-- 8w/me — the beta scorecard.
 --
 -- Run these in the Supabase SQL editor (they read across all users, which
 -- the service role can do; the app itself can only ever see its own rows).
@@ -7,7 +7,7 @@
 --
 -- The one that matters most is #5: it separates people who came back to
 -- REMEMBER from people who came back to LOG. If that number is near zero,
--- Bite Book is a chore, not a memory system.
+-- 8w/me is a chore, not a memory system.
 
 -- ---------------------------------------------------------------
 -- 1. Activation — did each person get past their first entry?
@@ -77,7 +77,7 @@ order by 1;
 
 -- ---------------------------------------------------------------
 -- 5. THE ONE THAT MATTERS — visits with no logging.
---    Days where someone opened Bite Book and created nothing:
+--    Days where someone opened 8w/me and created nothing:
 --    they came back to look, not to maintain a database.
 -- ---------------------------------------------------------------
 with opens as (

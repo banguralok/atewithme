@@ -7,15 +7,15 @@
 //
 // True push notifications would need a scheduler and Web Push, neither of
 // which this app has. An in-app banner is the honest version of the same idea
-// — it can only speak when someone opens Bite Book, and it says so by simply
+// — it can only speak when someone opens 8w/me, and it says so by simply
 // being part of the page rather than pretending to be a notification.
-const BiteBookOccasions = (() => {
+const AteWithMeOccasions = (() => {
   const LOOKAHEAD_DAYS = 14;
   // A roster of eight family members, each with a birthday and an
   // anniversary, could put a dozen cards above the entries list. Three is a
   // reminder; a dozen is a wall someone scrolls past.
   const MAX_CARDS = 3;
-  const DISMISSED_KEY = 'bitebook:occasionsDismissed';
+  const DISMISSED_KEY = 'atewithme:occasionsDismissed';
 
   function getDismissed() {
     try {

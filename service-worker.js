@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bite-book-v1';
+const CACHE_NAME = 'atewithme-v1';
 
 const APP_SHELL = [
   'index.html',

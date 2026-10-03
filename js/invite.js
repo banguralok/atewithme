@@ -1,4 +1,4 @@
-// Inviting someone who isn't a Bite Book user yet.
+// Inviting someone who isn't an 8w/me user yet.
 //
 // No SMS/email provider and no app-store listing exist for this app (it's a
 // PWA), so this module never sends anything itself — it composes the
@@ -8,7 +8,7 @@
 // js/share-card.js. Contact picking itself lives in js/contacts.js (shared
 // with tagging a companion from your phone's contacts on entry-who.html) —
 // this just asks for one.
-const BiteBookInvite = (() => {
+const AteWithMeInvite = (() => {
   function isIOS() {
     return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
   }
@@ -16,16 +16,16 @@ const BiteBookInvite = (() => {
   function buildMessage({ senderName, food, url }) {
     const who = senderName || 'Someone';
     const what = food ? ` — "${food}"` : '';
-    return `${who} saved a food memory on Bite Book${what}. See it here: ${url}`;
+    return `${who} saved a food memory on 8w/me${what}. See it here: ${url}`;
   }
 
   function isContactPickerSupported() {
-    return typeof BiteBookContacts !== 'undefined' && BiteBookContacts.isSupported();
+    return typeof AteWithMeContacts !== 'undefined' && AteWithMeContacts.isSupported();
   }
 
   async function pickContact() {
     if (!isContactPickerSupported()) return null;
-    const [contact] = await BiteBookContacts.pick({ multiple: false });
+    const [contact] = await AteWithMeContacts.pick({ multiple: false });
     return contact || null;
   }
 
@@ -35,7 +35,7 @@ const BiteBookInvite = (() => {
       const sep = isIOS() ? '&' : '?';
       window.location.href = `sms:${encodeURIComponent(phone)}${sep}body=${body}`;
     } else if (email) {
-      const subject = encodeURIComponent('A food memory on Bite Book');
+      const subject = encodeURIComponent('A food memory on 8w/me');
       window.location.href = `mailto:${encodeURIComponent(email)}?subject=${subject}&body=${body}`;
     }
   }

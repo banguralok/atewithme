@@ -10,7 +10,7 @@
 // The index is built from entries, which are only fetched the first time
 // someone actually types. A search box on every page must not mean a
 // database round trip on every page.
-const BiteBookSearch = (() => {
+const AteWithMeSearch = (() => {
   const MAX_PER_GROUP = 5;
 
   let entries = null;
@@ -29,7 +29,7 @@ const BiteBookSearch = (() => {
   function ensureEntries() {
     if (entries) return Promise.resolve(entries);
     if (loading) return loading;
-    loading = BiteBookStorage.listEntries()
+    loading = AteWithMeStorage.listEntries()
       .then((rows) => { entries = rows; return entries; })
       .catch(() => { entries = []; return entries; });
     return loading;
@@ -53,7 +53,7 @@ const BiteBookSearch = (() => {
       (e.companionNames || '').split(/[,&]| and /i).forEach(add);
       if (e.madeByName) add(e.madeByName);
     });
-    const profile = (typeof BiteBookProfile !== 'undefined') ? BiteBookProfile.get() : null;
+    const profile = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
     ((profile && profile.familyMembers) || []).forEach((m) => {
       const name = familyMemberDisplayName(m);
       if (name && !found.has(name.toLowerCase())) found.set(name.toLowerCase(), { label: name, count: 0 });
@@ -147,7 +147,7 @@ const BiteBookSearch = (() => {
       }
       html += `
         <a class="site-search-hit" href="${r.href}" data-index="${i}">
-          <span class="site-search-hit-icon">${BiteBookIcons.svg(r.icon)}</span>
+          <span class="site-search-hit-icon">${AteWithMeIcons.svg(r.icon)}</span>
           <span class="site-search-hit-text">
             <strong>${escapeHtmlSearch(r.label)}</strong>
             ${r.sub ? `<span>${escapeHtmlSearch(r.sub)}</span>` : ''}
@@ -172,14 +172,14 @@ const BiteBookSearch = (() => {
     if (!host) return;
     // A page that doesn't load the storage layer can't search anything, so
     // show nothing rather than a box that throws on the first keystroke.
-    if (typeof BiteBookStorage === 'undefined' || typeof formatDateLabel === 'undefined') {
+    if (typeof AteWithMeStorage === 'undefined' || typeof formatDateLabel === 'undefined') {
       host.style.display = 'none';
       return;
     }
 
     host.innerHTML = `
       <div class="site-search-inner">
-        <span class="site-search-icon">${BiteBookIcons.svg('search')}</span>
+        <span class="site-search-icon">${AteWithMeIcons.svg('search')}</span>
         <input type="search" id="site-search-input" class="site-search-input"
           placeholder="Search meals, people and places..." autocomplete="off"
           aria-label="Search meals, people and places">
@@ -227,7 +227,7 @@ const BiteBookSearch = (() => {
     });
   }
 
-  document.addEventListener('bitebook:ready', attach);
+  document.addEventListener('atewithme:ready', attach);
 
   return { search, attach };
 })();

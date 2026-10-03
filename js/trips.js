@@ -4,7 +4,7 @@ function escapeHtmlTrips(str) {
   return div.innerHTML;
 }
 
-document.addEventListener('bitebook:ready', async () => {
+document.addEventListener('atewithme:ready', async () => {
   const listEl = document.getElementById('trips-list');
   const emptyEl = document.getElementById('trips-empty');
   const newTripToggle = document.getElementById('new-trip-toggle');
@@ -33,7 +33,7 @@ document.addEventListener('bitebook:ready', async () => {
     if (!name) return;
     createBtn.disabled = true;
     createBtn.textContent = 'Creating...';
-    const trip = await BiteBookStorage.createTrip(name, {
+    const trip = await AteWithMeStorage.createTrip(name, {
       startsOn: startsInput.value || null,
       endsOn: endsInput.value || null,
       city: cityInput.value.trim() || null,
@@ -47,9 +47,9 @@ document.addEventListener('bitebook:ready', async () => {
   });
 
   const [trips, entries, myId] = await Promise.all([
-    BiteBookStorage.listTrips(),
-    BiteBookStorage.listEntries(),
-    BiteBookStorage.getCurrentUserId(),
+    AteWithMeStorage.listTrips(),
+    AteWithMeStorage.listEntries(),
+    AteWithMeStorage.getCurrentUserId(),
   ]);
   const myEntries = entries.filter((e) => e.ownerId === myId);
 

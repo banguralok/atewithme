@@ -1,5 +1,5 @@
 -- ============================================================
--- Bite Book — Multi-User Edition schema
+-- 8w/me — Multi-User Edition schema
 --
 -- Run this ONCE in the Supabase dashboard: Project > SQL Editor >
 -- New Query, paste this whole file, and click Run.

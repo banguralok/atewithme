@@ -1,4 +1,4 @@
-const BiteBookAI = (() => {
+const AteWithMeAI = (() => {
   const ENTRY_EXTRACTION_SCHEMA = {
     type: 'OBJECT',
     properties: {
@@ -127,8 +127,8 @@ const BiteBookAI = (() => {
   // analyzed either way, since that's a different, lower-sensitivity data
   // flow and not what this switch is for.
   function photoAnalysisAllowed() {
-    if (typeof BiteBookProfile === 'undefined') return true;
-    const profile = BiteBookProfile.get();
+    if (typeof AteWithMeProfile === 'undefined') return true;
+    const profile = AteWithMeProfile.get();
     return !profile || profile.aiPhotoAnalysisEnabled !== false;
   }
 
@@ -163,7 +163,7 @@ const BiteBookAI = (() => {
 
   function buildJournalSystemPrompt(context) {
     return [
-      "You are a friendly assistant answering questions about someone's personal food journal app called Bite Book. You're talking to the signed-in user — refer to them as \"you.\"",
+      "You are a friendly assistant answering questions about someone's personal food journal app called 8w/me. You're talking to the signed-in user — refer to them as \"you.\"",
       `Today's date is ${context.today}.`,
       'Below is the journal data visible to this user, as JSON — one object per meal.',
       '"status" is "draft" or "complete" (drafts may be missing fields). "rating" is 1-5 stars — that entry\'s owner\'s own opinion, not necessarily the current user\'s.',

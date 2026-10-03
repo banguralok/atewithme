@@ -17,8 +17,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const forgotPasswordBtn = document.getElementById('forgot-password-btn');
   const passwordStrengthHint = document.getElementById('password-strength-hint');
 
-  BiteBookPwToggle.attach(passwordInput);
-  BiteBookPwToggle.attach(passwordConfirmInput);
+  AteWithMePwToggle.attach(passwordInput);
+  AteWithMePwToggle.attach(passwordConfirmInput);
 
   let mode = 'password';
   const inviteId = new URLSearchParams(window.location.search).get('invite');
@@ -61,7 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
       passwordWrap.style.display = 'block';
       loginBtn.textContent = 'Create Account';
       toggleBtn.textContent = '🔑 Already have an account? Sign in';
-      helpEl.textContent = `Pick a password (${BiteBookPasswordPolicy.MIN_LENGTH}+ characters) to create your Bite Book account.`;
+      helpEl.textContent = `Pick a password (${AteWithMePasswordPolicy.MIN_LENGTH}+ characters) to create your 8w/me account.`;
     } else {
       // link mode — kept for later, not wired to any visible toggle right now.
       passwordWrap.style.display = 'none';
@@ -73,7 +73,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   passwordInput.addEventListener('input', () => {
     if (mode !== 'signup') return;
-    const label = BiteBookPasswordPolicy.strengthLabel(passwordInput.value);
+    const label = AteWithMePasswordPolicy.strengthLabel(passwordInput.value);
     passwordStrengthHint.textContent = label ? `Strength: ${label}` : '';
   });
 
@@ -110,7 +110,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (inviteId) {
     setMode('signup');
-    helpEl.textContent = "👋 You've been invited to see a food memory on Bite Book! Create an account to view it.";
+    helpEl.textContent = "👋 You've been invited to see a food memory on 8w/me! Create an account to view it.";
   } else if (new URLSearchParams(window.location.search).get('reason') === 'idle') {
     showStatus("You were signed out after 15 minutes of inactivity. Sign back in to pick up where you left off.", false);
   }
@@ -141,7 +141,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const password = passwordInput.value;
     const confirmPassword = passwordConfirmInput.value;
     if (!email || !password) return;
-    const check = BiteBookPasswordPolicy.validate(password, email);
+    const check = AteWithMePasswordPolicy.validate(password, email);
     if (!check.ok) {
       showStatus(check.reason, true);
       return;

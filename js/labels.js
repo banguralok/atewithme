@@ -54,7 +54,7 @@ function monthDayLabel(dateStr) {
 }
 
 function findMatchingOccasion(dateStr) {
-  const profile = (typeof BiteBookProfile !== 'undefined') ? BiteBookProfile.get() : null;
+  const profile = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
   const target = monthDayOf(dateStr);
   if (!profile || !target) return null;
 
@@ -342,7 +342,7 @@ function companionTypeLabel(value) {
 
 function resolveFamilyMemberNames(familyIds) {
   if (!familyIds || familyIds.length === 0) return [];
-  const profile = (typeof BiteBookProfile !== 'undefined') ? BiteBookProfile.get() : null;
+  const profile = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
   const members = (profile && profile.familyMembers) || [];
   return familyIds
     .map((id) => members.find((m) => m.id === id))

@@ -1,29 +1,4 @@
-// Shows which role this account has. While BiteBookRoles.ENFORCE is false
-// this is purely informational — nothing is switched off — so the copy says
-// what the role IS rather than what a General account is missing.
-function renderRoleStrip() {
-  const el = document.getElementById('role-strip');
-  if (!el || typeof BiteBookRoles === 'undefined') return;
-
-  const level = BiteBookRoles.level();
-  const role = BiteBookRoles.get();
-  const icon = role === 'admin' ? 'chart' : (role === 'power' ? 'star' : 'person');
-
-  const note = BiteBookRoles.isEnforcing()
-    ? (BiteBookRoles.isElevated() ? '' : 'Sharing and family are not available on this account.')
-    : 'Everything is switched on for everyone during the beta.';
-
-  el.style.display = 'flex';
-  el.innerHTML = `
-    <span class="role-strip-icon">${BiteBookIcons.svg(icon)}</span>
-    <span class="role-strip-text">
-      <strong>${level.label} role</strong>
-      <span>${level.blurb}${note ? ' · ' + note : ''}</span>
-    </span>
-  `;
-}
-
-document.addEventListener('bitebook:ready', () => {
+document.addEventListener('atewithme:ready', () => {
   const nameInput = document.getElementById('profile-name');
   const avatarChips = document.querySelectorAll('#avatar-chips .chip');
   const birthdayInput = document.getElementById('profile-birthday');
@@ -39,8 +14,8 @@ document.addEventListener('bitebook:ready', () => {
   const setPasswordBtn = document.getElementById('set-password-btn');
   const passwordStatus = document.getElementById('password-status');
   const newPasswordStrengthHint = document.getElementById('new-password-strength-hint');
-  BiteBookPwToggle.attach(newPasswordInput);
-  BiteBookPwToggle.attach(newPasswordConfirmInput);
+  AteWithMePwToggle.attach(newPasswordInput);
+  AteWithMePwToggle.attach(newPasswordConfirmInput);
 
   const toggleSharing = document.getElementById('toggle-sharing');
   const toggleContacts = document.getElementById('toggle-contacts');
@@ -83,14 +58,14 @@ document.addEventListener('bitebook:ready', () => {
   });
 
   newPasswordInput.addEventListener('input', () => {
-    const label = BiteBookPasswordPolicy.strengthLabel(newPasswordInput.value);
+    const label = AteWithMePasswordPolicy.strengthLabel(newPasswordInput.value);
     newPasswordStrengthHint.textContent = label ? `Strength: ${label}` : '';
   });
 
   setPasswordBtn.addEventListener('click', async () => {
     const password = newPasswordInput.value;
     passwordStatus.classList.remove('error');
-    const check = BiteBookPasswordPolicy.validate(password, BiteBookProfile.get().email);
+    const check = AteWithMePasswordPolicy.validate(password, AteWithMeProfile.get().email);
     if (!check.ok) {
       passwordStatus.textContent = check.reason;
       passwordStatus.classList.add('error');
@@ -124,7 +99,7 @@ document.addEventListener('bitebook:ready', () => {
 
   async function handleToggle(checkbox, column, valueFromChecked, label) {
     checkbox.disabled = true;
-    const ok = await BiteBookProfile.updateField(column, valueFromChecked(checkbox.checked));
+    const ok = await AteWithMeProfile.updateField(column, valueFromChecked(checkbox.checked));
     checkbox.disabled = false;
     if (ok) {
       showPrivacyStatus(`✅ ${label} updated.`);
@@ -146,8 +121,8 @@ document.addEventListener('bitebook:ready', () => {
   pauseAccountBtn.addEventListener('click', async () => {
     if (!confirm("Pause your account? You'll be hidden from everyone until you come back and resume — nothing is deleted.")) return;
     pauseAccountBtn.disabled = true;
-    const ok = await BiteBookProfile.updateField('account_paused', true)
-      && await BiteBookProfile.updateField('paused_at', new Date().toISOString());
+    const ok = await AteWithMeProfile.updateField('account_paused', true)
+      && await AteWithMeProfile.updateField('paused_at', new Date().toISOString());
     if (ok) {
       window.location.href = 'account-paused.html';
     } else {
@@ -179,7 +154,7 @@ document.addEventListener('bitebook:ready', () => {
     deleteStatus.classList.remove('error');
     deleteStatus.textContent = 'Requesting deletion...';
 
-    const ok = await BiteBookProfile.requestAccountDeletion();
+    const ok = await AteWithMeProfile.requestAccountDeletion();
     if (ok) {
       window.location.href = 'account-paused.html';
     } else {
@@ -280,13 +255,6 @@ document.addEventListener('bitebook:ready', () => {
   }
 
   addFamilyBtn.addEventListener('click', () => {
-    const why = (typeof BiteBookRoles !== 'undefined')
-      ? BiteBookRoles.blockedReason('family-members') : null;
-    if (why) {
-      const status = document.getElementById('role-strip');
-      if (status) status.querySelector('.role-strip-text span').textContent = why;
-      return;
-    }
     resetFamilyForm();
     familyForm.style.display = 'block';
     addFamilyBtn.style.display = 'none';
@@ -307,7 +275,7 @@ document.addEventListener('bitebook:ready', () => {
       // on your own profile above — no reason to make you retype it. Only
       // fills a blank field, so it never overwrites something already typed.
       if (selectedRelationship === 'spouse' && !familyAnniversaryInput.value) {
-        const myProfile = BiteBookProfile.get();
+        const myProfile = AteWithMeProfile.get();
         if (myProfile && myProfile.anniversary) {
           familyAnniversaryInput.value = myProfile.anniversary;
         }
@@ -337,7 +305,7 @@ document.addEventListener('bitebook:ready', () => {
   // ---------- Load / Save ----------
 
   function restoreFromProfile() {
-    const profile = BiteBookProfile.get();
+    const profile = AteWithMeProfile.get();
 
     const emailLine = document.getElementById('profile-email-line');
     if (profile && profile.email && emailLine) {
@@ -348,7 +316,7 @@ document.addEventListener('bitebook:ready', () => {
     if (isFirstTime) {
       const heading = document.getElementById('profile-heading');
       const subhead = document.getElementById('profile-subhead');
-      if (heading) heading.textContent = 'Welcome to Bite Book! 👋';
+      if (heading) heading.textContent = 'Welcome to 8w/me! 👋';
       if (subhead) subhead.textContent = "Let's get your profile set up — pick a name and avatar so people know it's you.";
     }
 
@@ -363,7 +331,6 @@ document.addEventListener('bitebook:ready', () => {
     toggleSharing.checked = !profile.sharingPaused;
     toggleContacts.checked = profile.contactsAccessEnabled !== false;
     toggleAiPhotos.checked = profile.aiPhotoAnalysisEnabled !== false;
-    renderRoleStrip();
     renderFamilyList();
   }
 
@@ -378,7 +345,7 @@ document.addEventListener('bitebook:ready', () => {
       familyMembers,
     };
     saveBtn.disabled = true;
-    const ok = await BiteBookProfile.save(profile);
+    const ok = await AteWithMeProfile.save(profile);
     saveBtn.disabled = false;
     if (ok) {
       savedToast.classList.add('visible');

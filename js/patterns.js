@@ -20,7 +20,7 @@
 //
 // Everything is clickable. That is the point of the page: it is a way INTO the
 // meals, not a wall of numbers about them.
-const BiteBookPatterns = (() => {
+const AteWithMePatterns = (() => {
   const TIME_BUCKETS = ['early-morning', 'morning', 'midday', 'afternoon', 'evening', 'night', 'late-night'];
   const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -601,8 +601,8 @@ const BiteBookPatterns = (() => {
 
 // ---------- the page ----------
 
-document.addEventListener('bitebook:ready', async () => {
-  const P = BiteBookPatterns;
+document.addEventListener('atewithme:ready', async () => {
+  const P = AteWithMePatterns;
   const rangeChips = document.getElementById('range-chips');
   const placeGroup = document.getElementById('place-filter-group');
   const placeFilter = document.getElementById('place-filter');
@@ -616,8 +616,8 @@ document.addEventListener('bitebook:ready', async () => {
     where: document.getElementById('lens-where'),
   };
 
-  const myId = await BiteBookStorage.getCurrentUserId();
-  const all = (await BiteBookStorage.listEntries())
+  const myId = await AteWithMeStorage.getCurrentUserId();
+  const all = (await AteWithMeStorage.listEntries())
     .filter((e) => e.ownerId === myId && e.status === 'complete' && e.ateOn);
 
   if (all.length === 0) {

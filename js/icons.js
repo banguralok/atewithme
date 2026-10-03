@@ -2,7 +2,7 @@
 // nav, the main action buttons, the empty states.
 //
 // Deliberately NOT a wholesale emoji purge: emoji inside a meal card, a story
-// section or a streak badge are part of Bite Book's voice and they stay. What
+// section or a streak badge are part of 8w/me's voice and they stay. What
 // gets replaced is the furniture, where an emoji sitting next to the real
 // logo reads as a placeholder.
 //
@@ -10,7 +10,7 @@
 // colour and size of whatever text it sits beside and needs no extra CSS at
 // the call site. Static markup asks for one with <span data-icon="book"></span>
 // and hydrate() fills it in; code that builds HTML can call svg() directly.
-const BiteBookIcons = (() => {
+const AteWithMeIcons = (() => {
   const PATHS = {
     book: '<path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v14H6.5A1.5 1.5 0 0 0 5 18.5z"/><path d="M5 18.5A1.5 1.5 0 0 1 6.5 17H19v4H6.5A1.5 1.5 0 0 1 5 19.5z"/>',
     bolt: '<path d="M13 3 5 13.5h5.5L11 21l8-10.5h-5.5z"/>',
@@ -64,7 +64,7 @@ const BiteBookIcons = (() => {
     });
   }
 
-  document.addEventListener('bitebook:ready', () => hydrate());
+  document.addEventListener('atewithme:ready', () => hydrate());
   document.addEventListener('DOMContentLoaded', () => hydrate());
 
   return { svg, hydrate, names: Object.keys(PATHS) };

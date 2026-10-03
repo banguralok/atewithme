@@ -1,20 +1,20 @@
-# Bite Book — Vision
+# 8w/me — Vision
 
 *A living document — refined as the product and our understanding of it evolve. See `ROADMAP.md` for what's actually being built toward this; see `FEATURES.md` for what exists today.*
 
 ## In one sentence
 
-Bite Book is your family's living memory of food — not a place to log what you ate, but a place that makes you *want* to remember it.
+8w/me is your living memory of food — not a place to log what you ate, but a place that makes you *want* to remember it.
 
 ## Who this is for
 
-Not the general public, not yet a mass-market product. Bite Book is being built for one real family and the close circle around them — the people someone would actually want to remember meals *with*: a spouse, kids, parents, close friends, colleagues they break bread with. It's designed to feel like something that belongs to that circle, not a service they've signed up for.
+Everyone who eats. 8w/me is free and open to the general public — no invitation, no waitlist, no fee. It is still shaped around the people someone would actually want to remember meals *with*: a spouse, kids, parents, close friends, colleagues they break bread with. Each person's journal is their own and private by default; sharing is something you choose, meal by meal. It should feel like something that belongs to you and the people you eat with, not a service you've signed up for.
 
 ## The problem
 
 Photos pile up in a camera roll with no story attached. A meal that mattered — the one Mom made for a birthday, the restaurant that became "our place," the dish a friend still talks about — gets the same treatment as every other photo: buried by chronology, never resurfaced, eventually forgotten. Review apps and recipe apps solve a different problem (where should I eat, how do I cook this); nothing is built specifically to answer "what did we eat, who was there, and why did it matter" — and to hand that back later, when it means something.
 
-## What Bite Book actually is
+## What 8w/me actually is
 
 Not a food log. Not a recipe box. Not a restaurant review site. It's a **memory system with food as the anchor** — the same way a photo triggers a memory, a logged meal should trigger the people, the place, the occasion, the feeling. The product hierarchy that follows from this:
 
@@ -30,14 +30,16 @@ Not a food log. Not a recipe box. Not a restaurant review site. It's a **memory 
 
 ## What "winning" looks like
 
-Not entry count. Not feature count. The real test: does someone open Bite Book on an ordinary day because they want to check what they ate here last time, revisit a memory from a year ago, or show a friend the story behind a meal — not because they're behind on logging. If the app is only ever opened to *add* something, it has failed at the thing it's actually for.
+Not entry count. Not feature count. The real test: does someone open 8w/me on an ordinary day because they want to check what they ate here last time, revisit a memory from a year ago, or show a friend the story behind a meal — not because they're behind on logging. If the app is only ever opened to *add* something, it has failed at the thing it's actually for.
 
 ## Where this is headed (directionally, not a commitment)
 
-A shared, growing archive that gets more valuable the longer a family uses it — not because of any one feature, but because of the accumulated memory itself. AI's job over time is to make that archive easier to *revisit* (surfacing the right memory at the right moment) at least as much as it makes it easier to *create*. The moat isn't the AI or the tech — it's the family's own accumulated food history, which nothing else has.
+A shared, growing archive that gets more valuable the longer someone uses it — not because of any one feature, but because of the accumulated memory itself. AI's job over time is to make that archive easier to *revisit* (surfacing the right memory at the right moment) at least as much as it makes it easier to *create*. The moat isn't the AI or the tech — it's each person's own accumulated food history, which nothing else has.
 
-**From a private web app to a real published app.** Bite Book runs today as a PWA plus an in-progress native Android wrapper (Capacitor), sideloaded to a small circle the owner knows personally — see `ROADMAP.md`'s "In progress" section. That's a deliberate, cheap way to get real native capability (contacts, SMS handoff, eventually push) without the cost or scrutiny of a public listing before there's anything worth listing. The actual destination is a real app on the App Store and Play Store — which is also the moment the deferred legal/compliance and naming work (both tracked in `ROADMAP.md`) stops being optional and becomes a gate. Nothing here is a committed timeline; it's the direction the sideload work is deliberately pointed at.
+**Free for all, on purpose.** 8w/me is not a business: no ads, no selling of anything about anyone. The name — **8w/me**, short for *Ate With Me* — says what it is for. The domain being claimed is `atewithme`.
+
+**From a web app to a real published app.** 8w/me runs today as a PWA open to anyone, plus an in-progress native Android wrapper (Capacitor) that gets real native capability (contacts, SMS handoff, eventually push). The actual destination is a real app on the App Store and Play Store — which is also the moment the deferred legal/compliance and naming work (both tracked in `ROADMAP.md`) stops being optional and becomes a gate. Nothing here is a committed timeline.
 
 ---
 
-*Last substantively revised: 2026-09-03. Revise this alongside any major pivot in direction — it should stay short enough to actually re-read.*
+*Last substantively revised: 2026-10-03 (renamed to 8w/me; opened to the public; free for everyone). Revise this alongside any major pivot in direction — it should stay short enough to actually re-read.*

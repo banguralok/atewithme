@@ -15,7 +15,7 @@ function escapeHtmlWish(str) {
   return div.innerHTML;
 }
 
-document.addEventListener('bitebook:ready', async () => {
+document.addEventListener('atewithme:ready', async () => {
   const addToggle = document.getElementById('add-wish-toggle');
   const addWrap = document.getElementById('add-wish-wrap');
   const kindChips = document.querySelectorAll('#wish-kind-chips .chip');
@@ -40,16 +40,16 @@ document.addEventListener('bitebook:ready', async () => {
   let wishes = [];
 
   // The people you might credit are the ones already in your world: your
-  // family roster plus anyone in your Bite Book circle. Free text still
+  // family roster plus anyone in your 8w/me circle. Free text still
   // works — this is a convenience, not a restriction.
   function fillPeopleSuggestions() {
-    const profile = BiteBookProfile.get();
+    const profile = AteWithMeProfile.get();
     const names = new Set();
     ((profile && profile.familyMembers) || []).forEach((m) => {
       const name = familyMemberDisplayName(m);
       if (name) names.add(name);
     });
-    BiteBookStorage.listDirectory().then((directory) => {
+    AteWithMeStorage.listDirectory().then((directory) => {
       directory.forEach((p) => { if (p.name) names.add(p.name); });
       peopleList.innerHTML = Array.from(names)
         .map((n) => `<option value="${escapeHtmlWish(n)}"></option>`).join('');
@@ -93,9 +93,9 @@ document.addEventListener('bitebook:ready', async () => {
     if (wish.recommendedBy) bits.push(`From ${wish.recommendedBy}`);
 
     const actions = wish.status === 'open'
-      ? `<button type="button" class="entry-icon-btn" title="I went — start an entry" aria-label="Log &quot;${escapeHtmlWish(wish.title)}&quot;" data-log="${escapeHtmlWish(wish.id)}">${BiteBookIcons.svg('check')}</button>
-         <button type="button" class="entry-icon-btn" title="Remove from the list" aria-label="Remove &quot;${escapeHtmlWish(wish.title)}&quot;" data-remove="${escapeHtmlWish(wish.id)}">${BiteBookIcons.svg('trash')}</button>`
-      : `<button type="button" class="entry-icon-btn" title="Put it back on the list" aria-label="Reopen &quot;${escapeHtmlWish(wish.title)}&quot;" data-reopen="${escapeHtmlWish(wish.id)}">${BiteBookIcons.svg('repeat')}</button>`;
+      ? `<button type="button" class="entry-icon-btn" title="I went — start an entry" aria-label="Log &quot;${escapeHtmlWish(wish.title)}&quot;" data-log="${escapeHtmlWish(wish.id)}">${AteWithMeIcons.svg('check')}</button>
+         <button type="button" class="entry-icon-btn" title="Remove from the list" aria-label="Remove &quot;${escapeHtmlWish(wish.title)}&quot;" data-remove="${escapeHtmlWish(wish.id)}">${AteWithMeIcons.svg('trash')}</button>`
+      : `<button type="button" class="entry-icon-btn" title="Put it back on the list" aria-label="Reopen &quot;${escapeHtmlWish(wish.title)}&quot;" data-reopen="${escapeHtmlWish(wish.id)}">${AteWithMeIcons.svg('repeat')}</button>`;
 
     const link = (wish.status === 'done' && wish.entryId)
       ? `<a class="link-pill" href="entry-view.html?id=${encodeURIComponent(wish.entryId)}">See the meal</a>`
@@ -106,7 +106,7 @@ document.addEventListener('bitebook:ready', async () => {
         <div class="entry-card-main" style="padding: 16px 18px;">
           <h3>${escapeHtmlWish(wish.title)}</h3>
           <div class="entry-card-tags">
-            <span class="entry-tag">${wish.kind === 'dish' ? BiteBookIcons.svg('plate') : BiteBookIcons.svg('pin')} ${kindLabel}</span>
+            <span class="entry-tag">${wish.kind === 'dish' ? AteWithMeIcons.svg('plate') : AteWithMeIcons.svg('pin')} ${kindLabel}</span>
             ${bits.map((b) => `<span class="entry-tag">${escapeHtmlWish(b)}</span>`).join('')}
           </div>
           ${wish.note ? `<p class="story-quote" style="margin: 10px 0 0;">${escapeHtmlWish(wish.note)}</p>` : ''}
@@ -135,7 +135,7 @@ document.addEventListener('bitebook:ready', async () => {
         if (!wish) return;
         if (!window.confirm(`Remove "${wish.title}" from the list?`)) return;
         btn.disabled = true;
-        await BiteBookStorage.deleteWish(wish.id);
+        await AteWithMeStorage.deleteWish(wish.id);
         wishes = wishes.filter((w) => w.id !== wish.id);
         render();
       });
@@ -146,15 +146,15 @@ document.addEventListener('bitebook:ready', async () => {
         const wish = wishes.find((w) => w.id === btn.dataset.log);
         if (!wish) return;
         btn.disabled = true;
-        const entryId = await BiteBookStorage.logWish(wish);
+        const entryId = await AteWithMeStorage.logWish(wish);
         if (!entryId) {
           btn.disabled = false;
           statusEl.textContent = "⚠️ Couldn't start that entry — try again.";
           statusEl.classList.add('error');
           return;
         }
-        if (typeof BiteBookTrack !== 'undefined') {
-          BiteBookTrack.event('wish_logged', { kind: wish.kind });
+        if (typeof AteWithMeTrack !== 'undefined') {
+          AteWithMeTrack.event('wish_logged', { kind: wish.kind });
         }
         window.location.href = `entry.html?id=${encodeURIComponent(entryId)}`;
       });
@@ -163,9 +163,9 @@ document.addEventListener('bitebook:ready', async () => {
     document.querySelectorAll('[data-reopen]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         btn.disabled = true;
-        const ok = await BiteBookStorage.reopenWish(btn.dataset.reopen);
+        const ok = await AteWithMeStorage.reopenWish(btn.dataset.reopen);
         if (!ok) { btn.disabled = false; return; }
-        wishes = await BiteBookStorage.listWishes();
+        wishes = await AteWithMeStorage.listWishes();
         render();
       });
     });
@@ -185,7 +185,7 @@ document.addEventListener('bitebook:ready', async () => {
     statusEl.textContent = '';
     statusEl.classList.remove('error');
 
-    const created = await BiteBookStorage.createWish({
+    const created = await AteWithMeStorage.createWish({
       kind,
       title,
       placeName: kind === 'dish' ? (placeInput.value.trim() || null) : null,
@@ -203,8 +203,8 @@ document.addEventListener('bitebook:ready', async () => {
       return;
     }
 
-    if (typeof BiteBookTrack !== 'undefined') {
-      BiteBookTrack.event('wish_added', { kind: created.kind });
+    if (typeof AteWithMeTrack !== 'undefined') {
+      AteWithMeTrack.event('wish_added', { kind: created.kind });
     }
     wishes.unshift(created);
     titleInput.value = '';
@@ -219,17 +219,17 @@ document.addEventListener('bitebook:ready', async () => {
   // Ideas are built from your meals, your list and your calendar — no AI
   // call, so this costs nothing and works with no network.
   async function renderIdeas() {
-    if (typeof BiteBookNudges === 'undefined') return;
-    const myId = await BiteBookStorage.getCurrentUserId();
-    const [allEntries, trips] = await Promise.all([BiteBookStorage.listEntries(), BiteBookStorage.listTrips()]);
+    if (typeof AteWithMeNudges === 'undefined') return;
+    const myId = await AteWithMeStorage.getCurrentUserId();
+    const [allEntries, trips] = await Promise.all([AteWithMeStorage.listEntries(), AteWithMeStorage.listTrips()]);
     const entries = allEntries.filter((e) => e.ownerId === myId);
-    const ideas = BiteBookNudges.build(entries, wishes, BiteBookProfile.get(), trips);
-    BiteBookNudges.render('wish-ideas', ideas, async (wish, btn) => {
+    const ideas = AteWithMeNudges.build(entries, wishes, AteWithMeProfile.get(), trips);
+    AteWithMeNudges.render('wish-ideas', ideas, async (wish, btn) => {
       btn.disabled = true;
-      const entryId = await BiteBookStorage.logWish(wish);
+      const entryId = await AteWithMeStorage.logWish(wish);
       if (!entryId) { btn.disabled = false; return; }
-      if (typeof BiteBookTrack !== 'undefined') {
-        BiteBookTrack.event('wish_logged', { kind: wish.kind, via: 'idea' });
+      if (typeof AteWithMeTrack !== 'undefined') {
+        AteWithMeTrack.event('wish_logged', { kind: wish.kind, via: 'idea' });
       }
       window.location.href = `entry.html?id=${encodeURIComponent(entryId)}`;
     });
@@ -237,7 +237,7 @@ document.addEventListener('bitebook:ready', async () => {
 
   applyKind();
   fillPeopleSuggestions();
-  wishes = await BiteBookStorage.listWishes();
+  wishes = await AteWithMeStorage.listWishes();
   render();
   renderIdeas();
 });

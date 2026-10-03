@@ -9,7 +9,7 @@ function buildSiteHeader(isSignedIn) {
 
   const brand = `
     <a class="brand" href="${brandHref}">
-      <img class="brand-icon" src="icons/header-icon.png" alt="Bite Book"> Bite Book
+      <img class="brand-icon" src="icons/header-icon.png" alt="8w/me">
     </a>
   `;
 
@@ -20,38 +20,38 @@ function buildSiteHeader(isSignedIn) {
       ${brand}
       <nav class="nav-links">
         <a href="login.html">Sign in</a>
-        <a class="nav-cta" href="login.html?redirect=${encodeURIComponent('smart-entry.html')}">${BiteBookIcons.svg('sparkle')} Get Started</a>
+        <a class="nav-cta" href="login.html?redirect=${encodeURIComponent('smart-entry.html')}">${AteWithMeIcons.svg('sparkle')} Get Started</a>
       </nav>
     `;
   }
 
-  const profile = (typeof BiteBookProfile !== 'undefined') ? BiteBookProfile.get() : null;
+  const profile = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
   const avatar = (profile && profile.avatar) || '👤';
   const profileLabel = (profile && profile.name) ? profile.name : 'Profile';
   // Shown only to an admin. The page itself is protected by the database,
   // not by this link being absent — hiding it just keeps the nav honest.
   const insightsLink = (profile && profile.isAdmin)
-    ? `<a href="insights.html" class="nav-quick">${BiteBookIcons.svg('chart')} Insights</a>`
+    ? `<a href="insights.html" class="nav-quick">${AteWithMeIcons.svg('chart')} Insights</a>`
     : '';
 
   return `
     ${brand}
     <div id="site-search" class="site-search"></div>
     <nav class="nav-links">
-      <a href="entries.html">${BiteBookIcons.svg('book')} My Entries</a>
-      <a href="quick-log.html" class="nav-quick">${BiteBookIcons.svg('bolt')} Quick Log</a>
-      <a href="entry.html" class="nav-quick">${BiteBookIcons.svg('form')} Full Form</a>
+      <a href="entries.html">${AteWithMeIcons.svg('book')} My Entries</a>
+      <a href="quick-log.html" class="nav-quick">${AteWithMeIcons.svg('bolt')} Quick Log</a>
+      <a href="entry.html" class="nav-quick">${AteWithMeIcons.svg('form')} Full Form</a>
       ${insightsLink}
-      <a class="nav-cta" href="smart-entry.html">${BiteBookIcons.svg('sparkle')} New Entry</a>
-      <a href="notifications.html" class="nav-bell" id="nav-bell" title="Notifications">${BiteBookIcons.svg('bell')}<span class="nav-bell-badge" id="nav-bell-badge" style="display: none;"></span></a>
+      <a class="nav-cta" href="smart-entry.html">${AteWithMeIcons.svg('sparkle')} New Entry</a>
+      <a href="notifications.html" class="nav-bell" id="nav-bell" title="Notifications">${AteWithMeIcons.svg('bell')}<span class="nav-bell-badge" id="nav-bell-badge" style="display: none;"></span></a>
       <a href="profile.html" class="nav-avatar" title="${profileLabel}">${avatar}</a>
-      <a href="#" id="nav-sign-out" title="Sign out">${BiteBookIcons.svg('exit')}</a>
+      <a href="#" id="nav-sign-out" title="Sign out">${AteWithMeIcons.svg('exit')}</a>
     </nav>
   `;
 }
 
 const SITE_FOOTER = `
-<p>Made with 💛 for the biggest foodie in the family.</p>
+<p>Made with 💛 for everyone who loves to eat.</p>
 `;
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -63,9 +63,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     const session = await requireAuth();
     if (!session) return; // requireAuth() already redirected to login.html
     isSignedIn = true;
-    if (typeof BiteBookIdleTimeout !== 'undefined') BiteBookIdleTimeout.start();
-    if (typeof BiteBookProfile !== 'undefined') {
-      const profile = await BiteBookProfile.load();
+    if (typeof AteWithMeIdleTimeout !== 'undefined') AteWithMeIdleTimeout.start();
+    if (typeof AteWithMeProfile !== 'undefined') {
+      const profile = await AteWithMeProfile.load();
       // Every gated page funnels through here, which makes this the one
       // place a paused account needs to be caught — except the page that
       // handles the paused state itself, or this would redirect-loop.
@@ -103,8 +103,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
       });
     }
-    if (isSignedIn && typeof BiteBookStorage !== 'undefined') {
-      BiteBookStorage.countPendingNotifications().then((count) => {
+    if (isSignedIn && typeof AteWithMeStorage !== 'undefined') {
+      AteWithMeStorage.countPendingNotifications().then((count) => {
         const badge = document.getElementById('nav-bell-badge');
         if (badge && count > 0) {
           badge.textContent = count > 9 ? '9+' : String(count);
@@ -116,11 +116,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (footer) footer.innerHTML = SITE_FOOTER;
 
   // Every page-controller script waits for this instead of DOMContentLoaded
-  // directly, so BiteBookProfile.get() is guaranteed populated by the time
+  // directly, so AteWithMeProfile.get() is guaranteed populated by the time
   // any page touches it — DOMContentLoaded listeners across separate
   // <script> tags don't wait for each other, so without this signal a
   // page's own script could run before the profile finished loading.
-  document.dispatchEvent(new CustomEvent('bitebook:ready'));
+  document.dispatchEvent(new CustomEvent('atewithme:ready'));
 });
 
 if ('serviceWorker' in navigator) {

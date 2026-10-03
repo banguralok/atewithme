@@ -2,13 +2,13 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "foodie-site",
+      "name": "atewithme-site",
       "runtimeExecutable": "python3",
       "runtimeArgs": ["scripts/dev-server.py", "5173"],
       "port": 5173
     },
     {
-      "name": "foodie-demo",
+      "name": "atewithme-demo",
       "runtimeExecutable": "python3",
       "runtimeArgs": ["scripts/dev-server.py", "5174", "--demo"],
       "port": 5174

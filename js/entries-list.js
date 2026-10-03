@@ -35,7 +35,7 @@ function resumePageFor(entry) {
   return STEP_SEQUENCE[STEP_SEQUENCE.length - 1].page;
 }
 
-const DEDUPE_DISMISSED_KEY = 'bitebook:dedupeDismissed';
+const DEDUPE_DISMISSED_KEY = 'atewithme:dedupeDismissed';
 
 function dedupeGroupKey(group) {
   return group.names.slice().sort().join('|');
@@ -129,7 +129,7 @@ function renderDedupeBanner(entries) {
   });
 }
 
-const PEOPLE_DEDUPE_DISMISSED_KEY = 'bitebook:peopleDedupeDismissed';
+const PEOPLE_DEDUPE_DISMISSED_KEY = 'atewithme:peopleDedupeDismissed';
 
 function getDismissedPeopleDedupeKeys() {
   try {
@@ -178,7 +178,7 @@ function renderPeopleDedupeBanner(entries) {
   });
 }
 
-document.addEventListener('bitebook:ready', async () => {
+document.addEventListener('atewithme:ready', async () => {
   const listEl = document.getElementById('entries-list');
   const emptyEl = document.getElementById('empty-state');
   const noResultsEl = document.getElementById('no-results-state');
@@ -234,12 +234,12 @@ document.addEventListener('bitebook:ready', async () => {
   let directoryById = new Map();
 
   async function refreshEntriesCache() {
-    if (!myId) myId = await BiteBookStorage.getCurrentUserId();
+    if (!myId) myId = await AteWithMeStorage.getCurrentUserId();
     if (directoryById.size === 0) {
-      const directory = await BiteBookStorage.listDirectory();
+      const directory = await AteWithMeStorage.listDirectory();
       directory.forEach((p) => directoryById.set(p.id, p.name || 'Unnamed'));
     }
-    allEntriesCache = await BiteBookStorage.listEntries();
+    allEntriesCache = await AteWithMeStorage.listEntries();
     renderOnThisDay(allEntriesCache);
     renderDedupeBanner(allEntriesCache);
     renderPeopleDedupeBanner(allEntriesCache);
@@ -247,17 +247,17 @@ document.addEventListener('bitebook:ready', async () => {
     // Streaks and occasion reminders are about YOUR own logging, so entries
     // someone else shared with you are deliberately left out of both.
     const myEntries = allEntriesCache.filter((e) => e.ownerId === myId);
-    if (typeof BiteBookStreak !== 'undefined') {
-      BiteBookStreak.render(
+    if (typeof AteWithMeStreak !== 'undefined') {
+      AteWithMeStreak.render(
         'streak-strip',
         myEntries.filter((e) => e.status === 'complete').map((e) => e.ateOn)
       );
     }
-    if (typeof BiteBookOccasions !== 'undefined') {
-      BiteBookOccasions.render('occasions', BiteBookProfile.get(), myEntries);
+    if (typeof AteWithMeOccasions !== 'undefined') {
+      AteWithMeOccasions.render('occasions', AteWithMeProfile.get(), myEntries);
     }
-    if (typeof BiteBookYear !== 'undefined') {
-      BiteBookYear.renderBanner('year-banner', allEntriesCache, myId);
+    if (typeof AteWithMeYear !== 'undefined') {
+      AteWithMeYear.renderBanner('year-banner', allEntriesCache, myId);
     }
     if (typeof checkForCrossUserDuplicates === 'function') {
       checkForCrossUserDuplicates(allEntriesCache).catch(() => {});
@@ -310,7 +310,7 @@ document.addEventListener('bitebook:ready', async () => {
     }
     el.style.display = 'flex';
     el.innerHTML = `
-      <span class="active-filter-label">${BiteBookIcons.svg(active.icon)} ${escapeHtml(active.label)}</span>
+      <span class="active-filter-label">${AteWithMeIcons.svg(active.icon)} ${escapeHtml(active.label)}</span>
       <a class="link-pill" href="entries.html">Clear</a>
     `;
   }
@@ -440,9 +440,9 @@ document.addEventListener('bitebook:ready', async () => {
 
     listEl.querySelectorAll('[data-again]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        const source = await BiteBookStorage.getEntry(btn.dataset.again);
+        const source = await AteWithMeStorage.getEntry(btn.dataset.again);
         if (!source) return;
-        const newId = await BiteBookStorage.duplicateForLogAgain(source);
+        const newId = await AteWithMeStorage.duplicateForLogAgain(source);
         window.location.href = `entry.html?id=${encodeURIComponent(newId)}`;
       });
     });
@@ -457,7 +457,7 @@ document.addEventListener('bitebook:ready', async () => {
     pendingDelete = {
       id,
       timer: setTimeout(async () => {
-        await BiteBookStorage.deleteEntry(id);
+        await AteWithMeStorage.deleteEntry(id);
         allEntriesCache = allEntriesCache.filter((e) => e.id !== id);
         hiddenIds.delete(id);
         pendingDelete = null;
@@ -469,7 +469,7 @@ document.addEventListener('bitebook:ready', async () => {
   function finalizePendingDelete() {
     if (!pendingDelete) return;
     clearTimeout(pendingDelete.timer);
-    BiteBookStorage.deleteEntry(pendingDelete.id);
+    AteWithMeStorage.deleteEntry(pendingDelete.id);
     allEntriesCache = allEntriesCache.filter((e) => e.id !== pendingDelete.id);
     hiddenIds.delete(pendingDelete.id);
     pendingDelete = null;
@@ -516,7 +516,7 @@ document.addEventListener('bitebook:ready', async () => {
         reflection: e.reflection,
         companions: companionSummaryLabel(e) || null,
       }));
-      const ids = await BiteBookAI.semanticSearchEntries(query, compact);
+      const ids = await AteWithMeAI.semanticSearchEntries(query, compact);
       smartSearchIds = new Set(ids);
       smartSearchForQuery = query.toLowerCase();
       if (ids.length === 0) {
@@ -525,7 +525,7 @@ document.addEventListener('bitebook:ready', async () => {
         render();
       }
     } catch (err) {
-      smartSearchStatus.textContent = BiteBookAI.friendlyErrorMessage(err);
+      smartSearchStatus.textContent = AteWithMeAI.friendlyErrorMessage(err);
       smartSearchStatus.classList.add('error');
     } finally {
       smartSearchBtn.disabled = false;
@@ -542,13 +542,13 @@ document.addEventListener('bitebook:ready', async () => {
   });
 
   exportBtn.addEventListener('click', async () => {
-    const json = await BiteBookStorage.exportAllAsJson();
+    const json = await AteWithMeStorage.exportAllAsJson();
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     const stamp = new Date().toISOString().slice(0, 10);
     a.href = url;
-    a.download = `bite-book-backup-${stamp}.json`;
+    a.download = `atewithme-backup-${stamp}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -572,7 +572,7 @@ document.addEventListener('bitebook:ready', async () => {
       if (!ok) return;
       importExportStatus.textContent = '⏳ Importing...';
       importExportStatus.classList.remove('error');
-      const result = await BiteBookStorage.importFromJson(reader.result, 'merge');
+      const result = await AteWithMeStorage.importFromJson(reader.result, 'merge');
       if (result.ok) {
         importExportStatus.textContent = `✅ Imported ${result.count} entr${result.count === 1 ? 'y' : 'ies'}.`;
         importExportStatus.classList.remove('error');

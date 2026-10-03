@@ -1,4 +1,4 @@
-package com.alokbangur.bitebook;
+package com.alokbangur.atewithme;
 
 import com.getcapacitor.BridgeActivity;
 

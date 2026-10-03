@@ -6,7 +6,7 @@
 // Named to avoid "password" in the filename — see js/pw-policy.js for why:
 // the sandboxed preview browser used to verify this app blocks any resource
 // whose path contains that substring. Doesn't affect real browsers/users.
-const BiteBookPwToggle = (() => {
+const AteWithMePwToggle = (() => {
   function attach(inputEl) {
     if (!inputEl || inputEl.dataset.pwToggleAttached) return;
     inputEl.dataset.pwToggleAttached = '1';
@@ -23,14 +23,14 @@ const BiteBookPwToggle = (() => {
     btn.type = 'button';
     btn.className = 'pw-toggle-btn';
     btn.setAttribute('aria-label', 'Show password');
-    btn.innerHTML = (typeof BiteBookIcons !== 'undefined') ? BiteBookIcons.svg('eye') : '👁';
+    btn.innerHTML = (typeof AteWithMeIcons !== 'undefined') ? AteWithMeIcons.svg('eye') : '👁';
     wrap.appendChild(btn);
 
     btn.addEventListener('click', () => {
       const showing = inputEl.type === 'text';
       inputEl.type = showing ? 'password' : 'text';
-      btn.innerHTML = (typeof BiteBookIcons !== 'undefined')
-        ? BiteBookIcons.svg(showing ? 'eye' : 'eye-off')
+      btn.innerHTML = (typeof AteWithMeIcons !== 'undefined')
+        ? AteWithMeIcons.svg(showing ? 'eye' : 'eye-off')
         : (showing ? '👁' : '🙈');
       btn.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
     });

@@ -4,7 +4,7 @@ function escapeHtmlTripView(str) {
   return div.innerHTML;
 }
 
-document.addEventListener('bitebook:ready', async () => {
+document.addEventListener('atewithme:ready', async () => {
   const params = new URLSearchParams(window.location.search);
   const tripId = params.get('id');
   if (!tripId) {
@@ -23,8 +23,8 @@ document.addEventListener('bitebook:ready', async () => {
   const deleteBtn = document.getElementById('delete-trip-btn');
   const shareTripBtn = document.getElementById('share-trip-btn');
 
-  const myId = await BiteBookStorage.getCurrentUserId();
-  const trip = await BiteBookStorage.getTrip(tripId);
+  const myId = await AteWithMeStorage.getCurrentUserId();
+  const trip = await AteWithMeStorage.getTrip(tripId);
   if (!trip) {
     window.location.href = 'trips.html';
     return;
@@ -91,7 +91,7 @@ document.addEventListener('bitebook:ready', async () => {
 
     listEl.querySelectorAll('[data-remove]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        await BiteBookStorage.assignEntryToTrip(btn.dataset.remove, null);
+        await AteWithMeStorage.assignEntryToTrip(btn.dataset.remove, null);
         await refresh();
       });
     });
@@ -111,7 +111,7 @@ document.addEventListener('bitebook:ready', async () => {
     addListEl.querySelectorAll('[data-add]').forEach((chip) => {
       chip.addEventListener('click', async () => {
         chip.disabled = true;
-        await BiteBookStorage.assignEntryToTrip(chip.dataset.add, tripId);
+        await AteWithMeStorage.assignEntryToTrip(chip.dataset.add, tripId);
         await refresh();
         renderAddList();
       });
@@ -119,7 +119,7 @@ document.addEventListener('bitebook:ready', async () => {
   }
 
   async function refresh() {
-    allEntries = (await BiteBookStorage.listEntries()).filter((e) => e.ownerId === myId);
+    allEntries = (await AteWithMeStorage.listEntries()).filter((e) => e.ownerId === myId);
     renderStats();
     renderTripEntries();
     // An empty trip has no story to share yet, so the button says so by
@@ -145,7 +145,7 @@ document.addEventListener('bitebook:ready', async () => {
     const label = shareTripBtn.innerHTML;
     shareTripBtn.textContent = 'Preparing...';
     try {
-      await BiteBookShare.shareTrip(trip, entries);
+      await AteWithMeShare.shareTrip(trip, entries);
     } finally {
       setTimeout(() => {
         shareTripBtn.innerHTML = label;
@@ -157,7 +157,7 @@ document.addEventListener('bitebook:ready', async () => {
   deleteBtn.addEventListener('click', async () => {
     const ok = window.confirm(`Delete "${trip.name}"? Entries themselves won't be deleted, just un-grouped from this trip.`);
     if (!ok) return;
-    await BiteBookStorage.deleteTrip(tripId);
+    await AteWithMeStorage.deleteTrip(tripId);
     window.location.href = 'trips.html';
   });
 

@@ -92,9 +92,9 @@ function barBlock(title, pairs, labelFn) {
   return `<div class="stat-block"><h3>${title}</h3>${rows}</div>`;
 }
 
-document.addEventListener('bitebook:ready', async () => {
+document.addEventListener('atewithme:ready', async () => {
   const container = document.getElementById('stats-content');
-  const entries = await BiteBookStorage.listEntries();
+  const entries = await AteWithMeStorage.listEntries();
 
   if (entries.length === 0) {
     container.innerHTML = `
@@ -201,7 +201,7 @@ document.addEventListener('bitebook:ready', async () => {
           createdAt: e.createdAt,
         })),
       };
-      const insights = await BiteBookAI.generateInsights(context);
+      const insights = await AteWithMeAI.generateInsights(context);
       if (insights.length === 0) {
         insightsStatus.textContent = 'Not enough data yet for a pattern — log a few more meals and try again.';
       } else {
@@ -210,7 +210,7 @@ document.addEventListener('bitebook:ready', async () => {
         insightsList.style.display = 'flex';
       }
     } catch (err) {
-      insightsStatus.textContent = BiteBookAI.friendlyErrorMessage(err);
+      insightsStatus.textContent = AteWithMeAI.friendlyErrorMessage(err);
       insightsStatus.classList.add('error');
     } finally {
       insightsBtn.disabled = false;

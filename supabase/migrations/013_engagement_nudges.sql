@@ -19,7 +19,7 @@
 --  - There is no cron job behind this. js/engagement.js checks the
 --    signed-in user's own account-creation time and their own most
 --    recent complete entry once per app open, so a nudge is only ever
---    queued the next time that person actually opens Bite Book — not
+--    queued the next time that person actually opens 8w/me — not
 --    the instant a threshold is crossed while they're away.
 --  - New notification types this adds: 'nudge_new_user' (signed up 24h+
 --    ago, still zero complete entries), 'nudge_week' and 'nudge_month'

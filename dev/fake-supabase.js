@@ -13,7 +13,7 @@
 // Filters are really applied (eq / in / order / limit), because a stub that
 // ignores them makes every test pass whether the query is right or not.
 (function () {
-  const seed = window.__BITEBOOK_SEED__;
+  const seed = window.__ATEWITHME_SEED__;
   if (!seed) {
     console.error('[demo] dev/seed.js must load before dev/fake-supabase.js');
     return;
@@ -33,7 +33,6 @@
       ranking_order: [], created_at: '2024-01-01T00:00:00Z', updated_at: new Date().toISOString(),
     }],
     admins: [{ user_id: ME }],
-    user_roles: [{ user_id: ME, role: 'power', granted_by: ME, updated_at: new Date().toISOString() }],
     profile_directory: seed.households.map((h) => ({ id: h.id, name: h.name, avatar: '🧑' })),
     entries: seed.entries.slice(),
     trips: seed.trips.slice(),
@@ -189,7 +188,7 @@
   }
 
   const RPC = {
-    bb_my_access: () => [{ is_admin: true, role: 'power' }],
+    bb_my_access: () => [{ is_admin: true }],
     bb_recommend_places: (args) => placeReputation(args && args.target_city),
     admin_overview: () => [{
       people: seed.households.length,
@@ -202,7 +201,7 @@
       { window_days: 30, cohort: 5, returned: 3, pct: 60 },
     ],
     admin_funnel: () => [
-      { step_order: 1, step: 'Opened Bite Book', people: 5 },
+      { step_order: 1, step: 'Opened 8w/me', people: 5 },
       { step_order: 2, step: 'Opened a new-entry page', people: 5 },
       { step_order: 3, step: 'Started an entry', people: 5 },
       { step_order: 4, step: 'Finished an entry', people: 5 },
@@ -217,7 +216,7 @@
     admin_weekly: () => [{ week: '2026-09-07', people_opened: 4, sessions: 11, entries: 6 }],
     admin_pages: () => [{ page: 'entries.html', views: 210, people: 5 }],
     admin_list_roles: () => seed.households.map((h, i) => ({
-      user_id: h.id, name: h.name, role: i === 0 ? 'power' : 'general',
+      user_id: h.id, name: h.name, 
       is_admin: i === 0, entries: TABLES.entries.filter((e) => e.owner_id === h.id).length,
       joined: '2024-01-01',
     })),

@@ -1,4 +1,4 @@
-document.addEventListener('bitebook:ready', () => {
+document.addEventListener('atewithme:ready', () => {
   const stateKicker = document.getElementById('state-kicker');
   const stateHeading = document.getElementById('state-heading');
   const pausedSinceLine = document.getElementById('paused-since-line');
@@ -18,7 +18,7 @@ document.addEventListener('bitebook:ready', () => {
   const dateLabel = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
 
   function render() {
-    const profile = (typeof BiteBookProfile !== 'undefined') ? BiteBookProfile.get() : null;
+    const profile = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
     if (!profile) return;
 
     if (profile.deletionRequestedAt) {
@@ -44,7 +44,7 @@ document.addEventListener('bitebook:ready', () => {
 
   resumeBtn.addEventListener('click', async () => {
     resumeBtn.disabled = true;
-    const ok = await BiteBookProfile.cancelPauseOrDeletion();
+    const ok = await AteWithMeProfile.cancelPauseOrDeletion();
     if (ok) {
       window.location.href = 'entries.html';
     } else {
@@ -76,7 +76,7 @@ document.addEventListener('bitebook:ready', () => {
     deleteStatus.classList.remove('error');
     deleteStatus.textContent = 'Requesting deletion...';
 
-    const ok = await BiteBookProfile.requestAccountDeletion();
+    const ok = await AteWithMeProfile.requestAccountDeletion();
     if (ok) {
       render();
       deleteConfirmWrap.style.display = 'none';
