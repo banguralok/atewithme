@@ -185,7 +185,7 @@ Colour was computed, not chosen: one orange ramp for magnitude (validated for mo
 
 **Renamed to 8w/me, opened to everyone, free for all — 2026-10-03.** Three product decisions, applied across the code and docs in one pass:
 1. **New name: 8w/me ("Ate With Me")**, with a new logo. The display name, page titles, manifest, native app name, icons, splash screens, share cards, AI prompt text, engagement-nudge copy and every document were changed. Internally the JavaScript globals are now `AteWithMe*`, the ready event is `atewithme:ready`, localStorage keys and the service-worker cache are `atewithme…`, and the Android application id is `com.alokbangur.atewithme`. Consequences of renaming those keys: any browser-saved dismissals and drafts keyed under the old names are forgotten once, and a signed-in session survives because Supabase's own storage key was not touched.
-2. **Open to the general public.** The "private beta, people the owner knows personally" framing is gone from the README, VISION and FEATURES. Self-signup was already open, so no behaviour change was needed there.
+2. **Open to the general public to sign up and use — but entries stay private.** Anyone can create an account and download the app, free. Nobody can see anyone else's entries or photos: a meal is visible only to its owner and to people the owner explicitly shares it with, enforced by Row Level Security in the database. "Open" never means browsable. Self-signup was already open, so no behaviour change was needed.
 
 **What the rename deliberately did not touch.** The `bb_…` database function names (`bb_is_admin`, `bb_my_access`, `bb_recommend_places`, …) stay: they are internal, nobody sees them, and renaming live Postgres functions means a coordinated database migration and code deploy for no user-visible gain. Old migration files are otherwise unchanged apart from the wording in their comments.
 
@@ -332,12 +332,9 @@ Kept deliberately, because both artefacts are about to be shown to real people w
 
 **Why the previous name was retired (2026-09-10).** The app was called "Bite Book", and three findings made it unusable as a public name: a live US trademark on "BITE BOOK" in International Class 009 (downloadable mobile software providing food and recipe content — this product's exact lane); three existing App Store apps named BiteBook, the closest a personal food-photo journal launched August 2026; and the matching .com being held and transfer-locked. The root cause was that "Bite Book" is descriptive — crowded and weak. That research stands as the reason to rename; the candidate-name shortlist that followed it is superseded by the user's choice and has been dropped.
 
-**Still outstanding before 8w/me is listed in any store:**
-- An App Store and Play Store search for similar names (anything like "Ate With Me", "Eat With Me", "8 With Me").
-- A trademark search including similar-sounding marks, and ideally the paid clearance opinion (~$300–800). **None of this has been done for 8w/me.** The reasoning that made "Bite Book" a problem — clearance before adoption — applies here too: "Ate With Me" is a common-sounding phrase, so check it, not assume it.
-- Registering the `atewithme` domain, and the matching handles.
-- Renaming the external services: the GitHub repository, the Supabase project's display name, and the Netlify site name (see "What the rename touched" under In progress).
+**Cleared by the user, 2026-10-03:** the `atewithme` domain was checked and is available, and the App Store / trademark name search for 8w/me came back clear. (Not independently verified here beyond the domain-availability quote.)
 
+**Still to do:** register the `atewithme` domain, and rename the external services — the GitHub repository, the Supabase project's display name, and the Netlify site name (see "What the rename touched" under In progress).
 
 ## Legal and compliance gaps — deliberately deferred (2026-09-10)
 
