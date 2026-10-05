@@ -54,6 +54,16 @@
   function persist() {
     try { sessionStorage.setItem(PERSIST_KEY, JSON.stringify(TABLES)); } catch (err) { /* quota: fine */ }
   }
+  // The real app signs you out after 15 idle minutes (js/idle-timeout.js, which reads a
+  // timestamp in localStorage). In the demo that must never fire: the fake sign-out can't
+  // really end a session (it lives in a variable that resets on every page load), so coming
+  // back to the demo after a break used to bounce login.html <-> entries.html forever.
+  // This harness loads before idle-timeout.js, so keeping the stamp fresh is enough.
+  const ACTIVITY_KEY = 'bb_last_activity';
+  const stampActivity = () => { try { localStorage.setItem(ACTIVITY_KEY, String(Date.now())); } catch (err) { /* */ } };
+  stampActivity();
+  setInterval(stampActivity, 20000);
+
   // The food graph remembers, per browser, when it was last looked at and when its feed
   // nudge was dismissed. A demo should open in the pitch state — the feed saying "3 new
   // connections in your graph" — so the first load seeds a "last looked" date from a while
