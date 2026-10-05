@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atewithme-v3';
+const CACHE_NAME = 'atewithme-v4';
 
 const APP_SHELL = [
   'index.html',
@@ -16,6 +16,8 @@ const APP_SHELL = [
   'js/entry-view.js',
   'js/entries-list.js',
   'js/stats.js',
+  'js/graph.js',
+  'js/graph-view.js',
   'js/ranking.js',
   'manifest.json',
   'icons/icon-192.png',

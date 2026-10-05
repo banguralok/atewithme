@@ -92,5 +92,8 @@ const AteWithMeIcons = (() => {
   document.addEventListener('atewithme:ready', () => hydrate());
   document.addEventListener('DOMContentLoaded', () => hydrate());
 
-  return { svg, hydrate, names: Object.keys(PATHS) };
+  // The bare shapes, for code that draws an icon inside another <svg> (the food graph's nodes).
+  function inner(name) { return PATHS[name] || ''; }
+
+  return { svg, inner, hydrate, names: Object.keys(PATHS) };
 })();

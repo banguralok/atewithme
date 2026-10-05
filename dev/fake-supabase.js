@@ -37,7 +37,7 @@
     entries: seed.entries.slice(),
     trips: seed.trips.slice(),
     wishlist: seed.wishes.slice(),
-    shares: [],
+    shares: (seed.shares || []).slice(),
     notifications: [],
     events: [],
     entry_signatures: [],

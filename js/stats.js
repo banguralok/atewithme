@@ -92,21 +92,104 @@ function barBlock(title, pairs, labelFn) {
   return `<div class="stat-block"><h3>${title}</h3>${rows}</div>`;
 }
 
+// Adds a place or dish to "Want to try", once. Returns 'saved', 'exists' or 'error'.
+let wishTitlesCache = null;
+async function addGraphWish({ kind, title, by }) {
+  try {
+    if (!wishTitlesCache) {
+      const wishes = await AteWithMeStorage.listWishes();
+      wishTitlesCache = new Set(wishes.filter((w) => w.status === 'open').map((w) => String(w.title || '').trim().toLowerCase()));
+    }
+    const key = String(title || '').trim().toLowerCase();
+    if (wishTitlesCache.has(key)) return 'exists';
+    const wish = await AteWithMeStorage.createWish({ kind, title, recommendedBy: by || null, note: 'Spotted in your food graph' });
+    if (!wish) return 'error';
+    wishTitlesCache.add(key);
+    return 'saved';
+  } catch (err) {
+    return 'error';
+  }
+}
+
+// The food graph is built from everything you can see: your own entries and the
+// ones other people have shared with you (RLS already scopes the query to those).
+async function mountFoodGraph(all, meId) {
+  const root = document.getElementById('kg');
+  const section = document.getElementById('kg-insights');
+  const body = document.getElementById('kg-insights-body');
+  const profile = (typeof AteWithMeProfile !== 'undefined' && AteWithMeProfile.get()) || {};
+  const isMine = (e) => !e.ownerId || e.ownerId === meId;
+  const mine = all.filter(isMine);
+
+  const [outRows, inRows] = await Promise.all([AteWithMeStorage.listMyShares(), AteWithMeStorage.listSharesToMe()]);
+  const outShares = new Map();
+  const addOut = (entryId, userId) => {
+    if (!outShares.has(entryId)) outShares.set(entryId, []);
+    if (!outShares.get(entryId).includes(userId)) outShares.get(entryId).push(userId);
+  };
+  outRows.forEach((r) => {
+    if (r.entryId) addOut(r.entryId, r.userId);
+    else if (r.tripId) mine.filter((e) => e.tripId === r.tripId).forEach((e) => addOut(e.id, r.userId));
+  });
+  const sharedAt = new Map(inRows.map((r) => [r.entryId, r.createdAt]));
+
+  const ids = new Set(all.filter((e) => !isMine(e)).map((e) => e.ownerId));
+  outShares.forEach((users) => users.forEach((u) => ids.add(u)));
+  const directory = await AteWithMeStorage.getDirectoryEntries([...ids]);
+  const names = new Map(directory.map((d) => [d.id, { name: d.name, avatar: d.avatar }]));
+
+  const visitKey = `atewithme:graph-visit:${meId}`;
+  let lastVisit = null;
+  try { lastVisit = Number(localStorage.getItem(visitKey)) || null; } catch (err) { /* private mode: just no "new" badge */ }
+  setTimeout(() => { try { localStorage.setItem(visitKey, String(Date.now())); } catch (err) { /* */ } }, 3000);
+
+  let view = null;
+  view = AteWithMeGraphView.mount(root, {
+    entries: all, meId, meName: profile.name, meAvatar: profile.avatar,
+    family: profile.familyMembers || [], names, outShares, sharedAt, lastVisit,
+    wish: addGraphWish,
+    onModel: (model) => {
+      section.hidden = false;
+      AteWithMeGraphView.renderInsights(body, model, { focus: (id) => view && view.focus(id), wish: addGraphWish });
+    },
+  });
+  return view;
+}
+
 document.addEventListener('atewithme:ready', async () => {
   const container = document.getElementById('stats-content');
-  const entries = await AteWithMeStorage.listEntries();
+  const everything = await AteWithMeStorage.listEntries({ media: false });
+  const meId = await AteWithMeStorage.getCurrentUserId();
+  const graphRoot = document.getElementById('kg');
+  // The numbers below are about how YOU eat, so they use your own entries only;
+  // the graph above also draws on what people have shared with you.
+  const entries = everything.filter((e) => !e.ownerId || e.ownerId === meId);
 
-  if (entries.length === 0) {
+  if (everything.length === 0) {
+    graphRoot.hidden = true;
     container.innerHTML = `
       <div class="empty-state">
         <div class="empty-state-icon">📊</div>
         <h3>No stats yet</h3>
-        <p>Log a few entries and your story will start to take shape here.</p>
+        <p>Log a few entries and your story, and your food graph, will start to take shape here.</p>
         <a href="entry.html" class="btn btn-primary">Start My First Entry</a>
       </div>
     `;
     return;
   }
+
+  try {
+    await mountFoodGraph(everything, meId);
+  } catch (err) {
+    console.error('food graph failed', err);
+    graphRoot.hidden = true;
+  }
+
+  if (entries.length === 0) {
+    document.getElementById('stats-numbers').hidden = true;
+    return;
+  }
+  document.getElementById('stats-numbers').hidden = false;
 
   const complete = entries.filter((e) => e.status === 'complete');
   const now = new Date();
