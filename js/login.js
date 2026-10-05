@@ -131,6 +131,8 @@ document.addEventListener('DOMContentLoaded', () => {
       loginBtn.disabled = false;
       loginBtn.textContent = 'Sign In';
     } else {
+      // Signing in is activity — see js/idle-timeout.js.
+      if (typeof AteWithMeIdleTimeout !== 'undefined') AteWithMeIdleTimeout.markActive();
       const params = new URLSearchParams(window.location.search);
       window.location.href = await resolveRedirect(params.get('redirect') || 'entries.html');
     }
@@ -181,6 +183,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (data.session) {
       // No email confirmation required on this project — go straight in.
+      if (typeof AteWithMeIdleTimeout !== 'undefined') AteWithMeIdleTimeout.markActive();
       const next = await resolveRedirect('entries.html');
       window.location.href = `profile.html?welcome=1&next=${encodeURIComponent(next)}`;
     } else {

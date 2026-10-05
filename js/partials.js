@@ -175,7 +175,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const session = await requireAuth();
     if (!session) return; // requireAuth() already redirected to login.html
     isSignedIn = true;
-    if (typeof AteWithMeIdleTimeout !== 'undefined') AteWithMeIdleTimeout.start();
+    if (typeof AteWithMeIdleTimeout !== 'undefined') AteWithMeIdleTimeout.start(session);
     if (typeof AteWithMeProfile !== 'undefined') {
       const profile = await AteWithMeProfile.load();
       // Every gated page funnels through here, which makes this the one

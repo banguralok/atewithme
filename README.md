@@ -33,7 +33,7 @@ python3 scripts/dev-server.py 5174 --demo  # seeded demo data, no network — se
 
 - Open `http://localhost:5174` and the feed opens in its "pitch" state: **"6 new connections in your graph"**. Tap through to Stats for the graph.
 - Edits you make persist per browser tab. The **reset the demo** link in the bar at the bottom (or `__demoReset()` in the console) puts everything back — data, and the graph's "last looked" memory — so the next person sees it fresh.
-- `?demo=out` starts signed out (landing page, sign-in).
+- `?demo=out` starts signed out (landing page, sign-in). Signing out in the demo really signs you out (sign back in with anything typed); `?demo=in` returns to the signed-in start; `?demo=idle` turns off the demo's "never idle-sign-out" shortcut so the real 15-minute behaviour can be tested.
 
 You'll need your own Supabase project's URL and anon key filled into `js/supabase-config.js`, and the migrations in `supabase/` run in order (see the table in `ROADMAP.md` for which ones already have been, for the project this was built against).
 
