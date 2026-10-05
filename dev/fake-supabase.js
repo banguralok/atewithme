@@ -59,8 +59,12 @@
   // really end a session (it lives in a variable that resets on every page load), so coming
   // back to the demo after a break used to bounce login.html <-> entries.html forever.
   // This harness loads before idle-timeout.js, so keeping the stamp fresh is enough.
+  // (?demo=idle turns this off, so the real 15-minute behaviour can be tested.)
   const ACTIVITY_KEY = 'bb_last_activity';
-  const stampActivity = () => { try { localStorage.setItem(ACTIVITY_KEY, String(Date.now())); } catch (err) { /* */ } };
+  try { if (new URLSearchParams(window.location.search).get('demo') === 'idle') sessionStorage.setItem('__atewithme_demo_real_idle', '1'); if (new URLSearchParams(window.location.search).get('demo') === 'in') sessionStorage.removeItem('__atewithme_demo_real_idle'); } catch (err) { /* */ }
+  let realIdle = false;
+  try { realIdle = sessionStorage.getItem('__atewithme_demo_real_idle') === '1'; } catch (err) { /* */ }
+  const stampActivity = () => { if (realIdle) return; try { localStorage.setItem(ACTIVITY_KEY, String(Date.now())); } catch (err) { /* */ } };
   stampActivity();
   setInterval(stampActivity, 20000);
 
@@ -276,7 +280,12 @@
   try { if (demoParam === 'out') sessionStorage.setItem('__atewithme_demo_out', '1'); if (demoParam === 'in') sessionStorage.removeItem('__atewithme_demo_out'); } catch (err) { /* */ }
   let signedOut = false;
   try { signedOut = sessionStorage.getItem('__atewithme_demo_out') === '1'; } catch (err) { /* */ }
-  let session = signedOut ? null : { user: { id: ME, email: 'alok@example.com' }, access_token: 'demo' };
+  // Like the real thing, the session remembers when it was signed in (Supabase's
+  // user.last_sign_in_at): the demo starts out "signed in two days ago".
+  let signInAt = new Date(Date.now() - 2 * 86400000).toISOString();
+  try { signInAt = sessionStorage.getItem('__atewithme_demo_signin') || signInAt; sessionStorage.setItem('__atewithme_demo_signin', signInAt); } catch (err) { /* */ }
+  const makeSession = () => ({ user: { id: ME, email: 'alok@example.com', last_sign_in_at: signInAt }, access_token: 'demo' });
+  let session = signedOut ? null : makeSession();
 
   window.supabase = {
     createClient() {
@@ -291,7 +300,15 @@
           // still-valid session -> bounces straight back -> repeats), which
           // real Supabase's signOut (which actually clears the session)
           // never does.
-          signOut: () => { session = null; return Promise.resolve({ error: null }); },
+          // Signing out sticks across page loads (like a real session cleared from storage),
+          // and signing back in works with anything typed: it is a demo, nothing is checked.
+          signOut: () => { session = null; try { sessionStorage.setItem('__atewithme_demo_out', '1'); } catch (err) { /* */ } return Promise.resolve({ error: null }); },
+          signInWithPassword: () => {
+            signInAt = new Date().toISOString();
+            try { sessionStorage.removeItem('__atewithme_demo_out'); sessionStorage.setItem('__atewithme_demo_signin', signInAt); } catch (err) { /* */ }
+            session = makeSession();
+            return Promise.resolve({ data: { user: session.user, session }, error: null });
+          },
           onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
           updateUser: () => Promise.resolve({ data: {}, error: null }),
         },
