@@ -6,19 +6,18 @@
 <title>8w/me — Your Food Story</title>
 <link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#ff8a4c">
+<meta name="theme-color" content="#F58A1F">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=8">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=9">
 </head>
 <body>
 
 <div class="brand-intro" id="brand-intro">
   <div class="brand-intro-art">
-    <img class="bi-layer bi-base" src="icons/icon-512.png" alt="" aria-hidden="true">
-    <img class="bi-layer bi-reveal" src="icons/icon-512.png" alt="" aria-hidden="true">
+    <img class="bi-layer bi-reveal" src="icons/header-icon.png" alt="" aria-hidden="true">
   </div>
 </div>
 <script>
@@ -43,25 +42,36 @@
 
   <section class="hero">
     <div class="hero-text">
-      <p class="eyebrow">a food journal made just for you</p>
-      <h1>Every meal <span class="highlight">has a story.</span><br>Let's write yours.</h1>
+      <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span> Ate With Me · free for everyone</p>
+      <h1>Every meal <em class="highlight">has a story.</em> Let's write yours.</h1>
       <p class="hero-sub">
-        What you ate, who made it, who you shared it with, and why you loved it —
-        8w/me is your own tasty diary. No pressure, no clutter, just your food memories.
+        What you ate, who made it, who sat across from you, and why you loved it.
+        8w/me is a food journal for the meals worth remembering — no calorie counting, no pressure, no ads.
       </p>
       <div class="hero-actions">
-        <a href="smart-entry.html" class="btn btn-primary">✨ Start My First Entry</a>
-        <a href="#how-it-works" class="btn btn-ghost">See how it works</a>
+        <a href="smart-entry.html" class="btn btn-primary btn-large">Start my first entry</a>
+        <a href="#how-it-works" class="btn btn-ghost btn-large">See how it works</a>
       </div>
+      <ul class="trust-row">
+        <li>Free, always</li>
+        <li>Private by default</li>
+        <li>No ads</li>
+      </ul>
     </div>
     <div class="hero-art" aria-hidden="true">
-      <div class="plate">
-        <span class="float f1">🍕</span>
-        <span class="float f2">🍜</span>
-        <span class="float f3">🍰</span>
-        <span class="float f4">🥭</span>
-        <span class="float f5">🍩</span>
-        <span class="float f6">🍓</span>
+      <div class="phone">
+        <div class="phone-notch"></div>
+        <div class="phone-screen">
+          <p class="phone-kicker">Sunday dinner</p>
+          <div class="phone-photo"><span>🍛</span></div>
+          <h4>Butter Chicken at Rasoi</h4>
+          <p class="phone-stars">★★★★★ <span>Princeton, NJ</span></p>
+          <div class="phone-tags"><span>With Mom</span><span>Her birthday</span><span>Indian</span></div>
+          <p class="phone-quote">"It tasted like the restaurant we used to go to when I was a kid."</p>
+        </div>
+        <div class="phone-chip phone-chip-a">📍 Where</div>
+        <div class="phone-chip phone-chip-b">👩 Who was there</div>
+        <div class="phone-chip phone-chip-c">💛 Why it mattered</div>
       </div>
     </div>
   </section>
@@ -161,10 +171,29 @@
     </div>
   </section>
 
+  <section class="privacy-band" id="privacy">
+    <p class="eyebrow eyebrow-light">your meals stay yours</p>
+    <h2>Private by default.<br>Shared on purpose.</h2>
+    <div class="privacy-grid">
+      <div class="privacy-item">
+        <h3>Only you, until you say so</h3>
+        <p>Nobody can see your entries or photos unless you share them. That rule is enforced in the database itself, not just in the app.</p>
+      </div>
+      <div class="privacy-item">
+        <h3>Share one meal at a time</h3>
+        <p>Pick the people you ate with and send them a single memory. Take it back whenever you like.</p>
+      </div>
+      <div class="privacy-item">
+        <h3>Free, with nothing to sell</h3>
+        <p>No subscription, no paid tier, no ads. Pause or delete your account any time.</p>
+      </div>
+    </div>
+  </section>
+
   <section class="get-started" id="get-started">
     <h2>Ready for your first entry?</h2>
-    <p class="section-sub">This is just the beginning — new pages are coming soon, one bite at a time.</p>
-    <a href="smart-entry.html" class="btn btn-primary btn-large">✨ Start My First Entry</a>
+    <p class="section-sub">Start with tonight's dinner, or the best meal you ever remember.</p>
+    <a href="smart-entry.html" class="btn btn-primary btn-large">Start my first entry</a>
   </section>
 
 </main>
@@ -176,7 +205,7 @@
 <script src="js/vendor/capacitor-splash-screen.js"></script>
 <script src="js/splash.js"></script>
 <script src="js/icons.js?v=2"></script>
-<script src="js/partials.js?v=5"></script>
+<script src="js/partials.js?v=6"></script>
 <script src="js/profile.js?v=4"></script>
 <script src="js/geo.js?v=3"></script>
 <script src="js/main.js?v=2"></script>
