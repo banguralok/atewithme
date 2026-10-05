@@ -56,6 +56,7 @@
     italian: ['Cacio e Pepe', 'Carbonara', 'Margherita', 'Amatriciana', 'Tiramisu'],
     thai: ['Green Curry', 'Pad See Ew', 'Crab Curry', 'Som Tam'],
     continental: ['English Breakfast', 'Club Sandwich', 'Rum Ball'],
+    mediterranean: ['Lamb Souvlaki', 'Mezze Platter', 'Moussaka', 'Falafel Wrap'],
   };
 
   const DRINKS = ['mango lassi', 'filter coffee', 'green tea', 'nimbu pani', 'house red', 'masala chai', 'sparkling water', 'espresso'];
@@ -92,6 +93,16 @@
     OCCASION_DAYS.push({ date: `${y}-11-01`, reason: 'festival' });
   });
   const occasionFor = (date) => (OCCASION_DAYS.find((o) => o.date === date) || {}).reason || null;
+
+  // What people say they liked, spread across the real option list. Derived from the
+  // entry number rather than rnd(), so adding it doesn't shift any other seeded value.
+  const QUALS = ['delicious', 'spice-level', 'comforting', 'texture', 'refreshing', 'indulgent', 'new', 'sweet', 'healthy', 'love'];
+  function qualitiesFor(num, place) {
+    const out = [QUALS[num % QUALS.length]];
+    if (num % 3 === 0) out.push(QUALS[(num * 5 + 3) % QUALS.length]);
+    if (place.type === 'home' || place.type === 'someone-else') out.push('nostalgic');
+    return Array.from(new Set(out));
+  }
 
   const entries = [];
   let n = 0;
@@ -131,7 +142,7 @@
       ingredients_link: null,
       ingredients_file: null,
       drinks: chance(0.55) ? pick(DRINKS) : null,
-      liked_qualities: ['flavour'],
+      liked_qualities: qualitiesFor(n, place),
       liked_other: null,
       rating: reason ? 5 : (3 + Math.floor(rnd() * 3)),
       would_eat_again: 'yes',
@@ -212,6 +223,43 @@
   // One place only Alok has ever been, to prove the k-anonymity cut works.
   SOLO.forEach((p) => entries.push(makeEntry(ME, '2025-12-26', p, { tripId: 't-kol-2025' })));
 
+  // ---- the circle: who shares with whom ----
+  // The food graph is built from "your own entries plus the ones shared with you",
+  // so the demo needs real shares. Priya, Ayaan and the Mehtas share most of what
+  // they log with Alok; the Rays are on 8w/me but not connected to him, so their
+  // meals must never show up for him. Alok shares his occasions and family meals back.
+  // Two places only the circle goes to (never Alok) are what "someone you know
+  // loved this and you haven't been" is made from.
+  const CIRCLE_ONLY = [
+    { name: 'Taverna Greca', city: 'Edison', country: 'United States', cuisine: 'mediterranean', type: 'restaurant' },
+    { name: 'Hyderabad House', city: 'Iselin', country: 'United States', cuisine: 'indian-restaurant', type: 'restaurant' },
+  ];
+  const connected = HOUSEHOLDS.filter((h) => ['Priya', 'Ayaan', 'The Mehtas'].includes(h.name));
+  connected.forEach((house, i) => {
+    CIRCLE_ONLY.forEach((place, j) => {
+      for (let k = 0; k < 2 + ((i + j) % 3); k++) {
+        const e = makeEntry(house.id, addDays('2026-05-03', (k * 17) + (i * 5) + (j * 3)), place);
+        e.rating = (house.name === 'The Mehtas' && j === 1) ? 3 : 5;
+        entries.push(e);
+      }
+    });
+  });
+
+  const shares = [];
+  let shareN = 0;
+  const addShare = (entryId, by, to, day) => {
+    shareN += 1;
+    shares.push({ id: `share-${shareN}`, entry_id: entryId, trip_id: null, shared_by: by, shared_with: to, created_at: `${day}T20:00:00Z` });
+  };
+  const idOf = (name) => HOUSEHOLDS.find((h) => h.name === name).id;
+  entries.forEach((e) => {
+    if (connected.some((h) => h.id === e.owner_id) && chance(0.72)) addShare(e.id, e.owner_id, ME, e.ate_on);
+    if (e.owner_id === ME) {
+      if (e.reason || e.companion_names === 'Priya') addShare(e.id, ME, idOf('Priya'), e.ate_on);
+      if ((e.companion_family_ids || []).includes('f1') && chance(0.45)) addShare(e.id, ME, idOf('Ayaan'), e.ate_on);
+    }
+  });
+
   // ---- the wishlist: recommended by real people, near and far ----
   const WISHES = [
     { id: 'w-1', kind: 'place', title: 'Thai Basil', place_name: null, city: 'Edison',
@@ -231,6 +279,7 @@
     households: HOUSEHOLDS,
     places: PLACES,
     entries,
+    shares,
     trips: TRIPS.map((t) => ({ id: t.id, owner_id: t.owner, name: t.name, created_at: `${t.from}T00:00:00Z` })),
     wishes: WISHES.map((w) => ({
       id: w.id, owner_id: ME, kind: w.kind, title: w.title, place_name: w.place_name,

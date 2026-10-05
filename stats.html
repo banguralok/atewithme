@@ -15,22 +15,29 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=10">
+<link rel="stylesheet" href="css/style.css?v=11">
 </head>
 <body>
 
 <header class="nav" id="site-header"></header>
 
-<main class="entries-page">
-  <a href="entries.html" class="back-link"><span data-icon="chev-right" style="rotate:180deg"></span> My entries</a>
-
+<main class="entries-page stats-page">
   <div class="entries-header">
     <p class="eyebrow">your story so far</p>
     <h1>Your Food Story</h1>
-    <p class="section-sub" style="margin: 12px 0 0;">What your entries say about how you eat.</p>
   </div>
 
-  <div id="stats-content"></div>
+  <section class="kg" id="kg" aria-labelledby="kg-title"></section>
+
+  <section class="kg-insights" id="kg-insights" aria-labelledby="kg-insights-title" hidden>
+    <h2 id="kg-insights-title">What your graph noticed</h2>
+    <div id="kg-insights-body"></div>
+  </section>
+
+  <section id="stats-numbers" hidden>
+    <h2 class="stats-numbers-title">By the numbers</h2>
+    <div id="stats-content"></div>
+  </section>
 </main>
 
 <footer class="footer" id="site-footer"></footer>
@@ -42,16 +49,18 @@
 <script src="js/auth.js"></script>
 <script src="js/idle-timeout.js"></script>
 <script src="js/engagement.js"></script>
-<script src="js/icons.js?v=3"></script>
+<script src="js/icons.js?v=4"></script>
 <script src="js/partials.js?v=7"></script>
 <script src="js/platform.js"></script>
 <script src="js/track.js?v=1"></script>
 <script src="js/profile.js?v=4"></script>
 <script src="js/geo.js?v=3"></script>
-<script src="js/storage.js?v=6"></script>
+<script src="js/storage.js?v=7"></script>
 <script src="js/labels.js?v=2"></script>
 <script src="js/ai.js?v=4"></script>
-<script src="js/search.js?v=1"></script>
-<script src="js/stats.js"></script>
+<script src="js/search.js?v=2"></script>
+<script src="js/graph.js?v=1"></script>
+<script src="js/graph-view.js?v=1"></script>
+<script src="js/stats.js?v=2"></script>
 </body>
 </html>

@@ -229,13 +229,15 @@ const AteWithMeStorage = (() => {
     await supabaseClient.from('entries').delete().eq('id', id);
   }
 
-  async function listEntries() {
+  // `{ media: false }` skips signing photo URLs, for pages that only read the
+  // text of entries (Stats) and would otherwise wait on a signing round trip.
+  async function listEntries(opts) {
     const { data, error } = await supabaseClient
       .from('entries')
       .select('*')
       .order('updated_at', { ascending: false });
     if (error || !data) return [];
-    const urls = await signPaths(data.flatMap(mediaPaths));
+    const urls = (opts && opts.media === false) ? new Map() : await signPaths(data.flatMap(mediaPaths));
     return Promise.all(data.map((row) => mapRowToEntry(row, urls)));
   }
 
@@ -355,6 +357,43 @@ const AteWithMeStorage = (() => {
       .select('id, name, avatar');
     if (error || !data) return [];
     return data.filter((p) => p.id !== userId);
+  }
+
+  // Names (and avatars) for specific people, so a page that needs three of them
+  // doesn't download the whole directory.
+  async function getDirectoryEntries(ids) {
+    const wanted = Array.from(new Set((ids || []).filter(Boolean)));
+    if (!wanted.length) return [];
+    const { data, error } = await supabaseClient
+      .from('profile_directory')
+      .select('id, name, avatar')
+      .in('id', wanted);
+    return (error || !data) ? [] : data;
+  }
+
+  // Everything the signed-in person has shared out, as { entryId | tripId, userId }.
+  async function listMyShares() {
+    const userId = await currentUserId();
+    if (!userId) return [];
+    const { data, error } = await supabaseClient
+      .from('shares')
+      .select('entry_id, trip_id, shared_with')
+      .eq('shared_by', userId);
+    if (error || !data) return [];
+    return data.map((r) => ({ entryId: r.entry_id || null, tripId: r.trip_id || null, userId: r.shared_with }));
+  }
+
+  // When each entry shared WITH the signed-in person reached them — so "new since
+  // your last visit" can tell a meal someone shared today from one they logged last year.
+  async function listSharesToMe() {
+    const userId = await currentUserId();
+    if (!userId) return [];
+    const { data, error } = await supabaseClient
+      .from('shares')
+      .select('entry_id, created_at')
+      .eq('shared_with', userId);
+    if (error || !data) return [];
+    return data.filter((r) => r.entry_id).map((r) => ({ entryId: r.entry_id, createdAt: r.created_at }));
   }
 
   async function getShareUserIds(entryId) {
@@ -735,6 +774,9 @@ const AteWithMeStorage = (() => {
     getRankingOrder,
     setRankingOrder,
     listDirectory,
+    getDirectoryEntries,
+    listMyShares,
+    listSharesToMe,
     getShareUserIds,
     shareEntry,
     unshareEntry,
