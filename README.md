@@ -27,6 +27,14 @@ python3 scripts/dev-server.py            # the real app, talking to Supabase
 python3 scripts/dev-server.py 5173 --demo  # seeded demo data, no network — see dev/seed.js
 ```
 
+### The demo (kept on purpose — for showing people)
+
+`--demo` is also how 8w/me is shown to people for feedback: about 1,200 invented meals over three years, five households, shared meals between three of them, and a food graph with something to see. Nothing in it touches the real database, and it stays in the repo permanently — don't strip it before a deploy (the shipped pages never reference it; the dev server injects it on the way out, see the top of `scripts/dev-server.py`).
+
+- Open `http://localhost:5173` and the feed opens in its "pitch" state: **"6 new connections in your graph"**. Tap through to Stats for the graph.
+- Edits you make persist per browser tab. The **reset the demo** link in the bar at the bottom (or `__demoReset()` in the console) puts everything back — data, and the graph's "last looked" memory — so the next person sees it fresh.
+- `?demo=out` starts signed out (landing page, sign-in).
+
 You'll need your own Supabase project's URL and anon key filled into `js/supabase-config.js`, and the migrations in `supabase/` run in order (see the table in `ROADMAP.md` for which ones already have been, for the project this was built against).
 
 ## Mobile app
@@ -50,7 +58,7 @@ entry.html + js/capture.js   the one-screen capture editor (replaces the old nin
 css/style.css         the whole design system: cascade layers, light-dark() colour tokens
 supabase/             schema.sql + numbered migrations, run by hand in the Supabase SQL editor
 supabase/functions/   one Edge Function (Gemini AI proxy)
-dev/                  seeded demo-data harness for local development only, never deployed
+dev/                  seeded demo-data harness (see "The demo" above): injected by the dev server, never loaded by the shipped pages
 scripts/dev-server.py the local dev server (plain Python, no dependencies)
 android/              Capacitor-generated native Android project
 www/                  placeholder web root for the native build (the real content loads from a URL, see above)
