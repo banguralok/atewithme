@@ -24,14 +24,14 @@ No build step, no `npm install` needed for the website itself — it's just stat
 
 ```bash
 python3 scripts/dev-server.py            # the real app, talking to Supabase
-python3 scripts/dev-server.py 5173 --demo  # seeded demo data, no network — see dev/seed.js
+python3 scripts/dev-server.py 5174 --demo  # seeded demo data, no network — see dev/seed.js
 ```
 
 ### The demo (kept on purpose — for showing people)
 
 `--demo` is also how 8w/me is shown to people for feedback: about 1,200 invented meals over three years, five households, shared meals between three of them, and a food graph with something to see. Nothing in it touches the real database, and it stays in the repo permanently — don't strip it before a deploy (the shipped pages never reference it; the dev server injects it on the way out, see the top of `scripts/dev-server.py`).
 
-- Open `http://localhost:5173` and the feed opens in its "pitch" state: **"6 new connections in your graph"**. Tap through to Stats for the graph.
+- Open `http://localhost:5174` and the feed opens in its "pitch" state: **"6 new connections in your graph"**. Tap through to Stats for the graph.
 - Edits you make persist per browser tab. The **reset the demo** link in the bar at the bottom (or `__demoReset()` in the console) puts everything back — data, and the graph's "last looked" memory — so the next person sees it fresh.
 - `?demo=out` starts signed out (landing page, sign-in).
 
