@@ -4,13 +4,29 @@ function escapeHtmlView(str) {
   return div.innerHTML;
 }
 
+// The no-photo hero wears the dish's own colours and cuisine emoji, same as its feed card.
+function storyHue(entry) {
+  const HUES = [6, 16, 26, 36, 46, 58, 92, 128, 350];
+  let i = 7;
+  const seed = String(entry.cuisine || entry.food || 'x');
+  for (let k = 0; k < seed.length; k++) i = (i * 31 + seed.charCodeAt(k)) % 9973;
+  return HUES[i % HUES.length];
+}
+function storyEmoji(entry) {
+  const first = (cuisineLabel(entry.cuisine) || '').split(' ')[0];
+  return /\p{Extended_Pictographic}/u.test(first) ? first : '🍽️';
+}
+
+const SECTION_ICONS = { '📍': 'pin', '👥': 'people', '👩‍🍳': 'chef', '🎈': 'gift', '🥕': 'leaf', '🥤': 'cup', '💛': 'heart', '📝': 'pencil', '📸': 'camera', '🎬': 'camera', '📋': 'book' };
+
 function section(icon, label, innerHtml, editHref) {
   const editLink = editHref
-    ? `<a href="${editHref}" class="story-section-edit" aria-label="Edit ${label}">✏️</a>`
+    ? `<a href="${editHref}" class="story-section-edit" aria-label="Edit ${label}">${AteWithMeIcons.svg('pencil')}</a>`
     : '';
+  const glyph = SECTION_ICONS[icon] ? AteWithMeIcons.svg(SECTION_ICONS[icon]) : icon;
   return `
     <div class="story-section">
-      <div class="story-section-label">${icon} ${label}${editLink}</div>
+      <div class="story-section-label">${glyph} ${label}${editLink}</div>
       ${innerHtml}
     </div>
   `;
@@ -63,7 +79,7 @@ function buildStoryHtml(entry, ctx) {
     <div class="story-hero">
       ${heroPhoto
         ? `<img class="story-hero-photo" src="${heroPhoto.url}" alt="">`
-        : `<div class="story-hero-placeholder">🍽️</div>`}
+        : `<div class="story-hero-placeholder" style="--h: ${storyHue(entry)}">${storyEmoji(entry)}</div>`}
       <div class="story-hero-overlay">
         <h1>${escapeHtmlView(title)}</h1>
         <div class="story-badges">
@@ -102,7 +118,9 @@ function buildStoryHtml(entry, ctx) {
   `;
 
   const sections = [];
-  const stepHref = (page) => (isOwner ? `${page}?id=${encodeURIComponent(entry.id)}` : null);
+  // Each pencil opens the capture screen with that section's editor already open.
+  const SECTION_OF = { 'entry-where.html': 'where', 'entry-who.html': 'who', 'entry-made.html': 'made', 'entry-why.html': 'why', 'entry-ingredients.html': 'dish', 'entry-loved.html': 'verdict', 'entry-photos.html': 'media' };
+  const stepHref = (page) => (isOwner ? `entry.html?id=${encodeURIComponent(entry.id)}#${SECTION_OF[page] || ''}` : null);
 
   // A name taken off a restaurant's menu says so, and links to where it came
   // from. Without this the archive would quietly contain web-sourced facts

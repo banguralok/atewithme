@@ -2,23 +2,27 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
 <title>Your Patterns — 8w/me</title>
 <link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#F58A1F">
+<meta name="theme-color" content="#090604" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f0e4" media="(prefers-color-scheme: light)">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=9">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=10">
 </head>
 <body>
 
 <header class="nav" id="site-header"></header>
 
 <main class="entries-page">
-  <a href="entries.html" class="wizard-link-start" style="margin-bottom: 20px; display: inline-flex;">‹ Back to My Entries</a>
+  <a href="entries.html" class="back-link"><span data-icon="chev-right" style="rotate:180deg"></span> My entries</a>
 
   <div class="entries-header">
     <p class="eyebrow">the shape of how you eat</p>
@@ -34,7 +38,7 @@
     </div>
     <div class="filter-group" id="place-filter-group" style="display: none;">
       <span class="filter-label">Place</span>
-      <select class="role-select" id="place-filter"></select>
+      <select class="role-select" id="place-filter" aria-label="Place"></select>
     </div>
   </div>
 
@@ -51,13 +55,13 @@
     <div class="empty-state-icon"><span data-icon="chart" data-icon-class="icn-lg"></span></div>
     <h3>Nothing to see yet</h3>
     <p>Patterns need a few meals to find. Log some and come back.</p>
-    <a href="smart-entry.html" class="btn btn-primary"><span data-icon="sparkle"></span> Log a Meal</a>
+    <a href="entry.html" class="btn btn-primary"><span data-icon="plus"></span> Log a meal</a>
   </div>
 
   <section class="lens-panel" id="lens-rhythm">
     <div class="chart-card">
       <h2 class="chart-title">Your year, day by day</h2>
-      <p class="chart-sub">Darker means more logged that day. Grey means nothing was.</p>
+      <p class="chart-sub">The stronger the colour, the more you logged that day. Grey means nothing was.</p>
       <div id="calendar-heat"></div>
     </div>
 
@@ -89,7 +93,7 @@
   <section class="lens-panel" id="lens-years" hidden>
     <div class="chart-card">
       <h2 class="chart-title">Every year you've logged</h2>
-      <p class="chart-sub">One row per year, one cell per month. Darker months are busier ones.</p>
+      <p class="chart-sub">One row per year, one cell per month. Stronger colours are busier months.</p>
       <div id="year-grid"></div>
     </div>
 
@@ -134,13 +138,13 @@
 <script src="js/auth.js"></script>
 <script src="js/idle-timeout.js"></script>
 <script src="js/engagement.js"></script>
-<script src="js/icons.js?v=2"></script>
-<script src="js/partials.js?v=6"></script>
+<script src="js/icons.js?v=3"></script>
+<script src="js/partials.js?v=7"></script>
 <script src="js/platform.js"></script>
 <script src="js/track.js?v=1"></script>
 <script src="js/profile.js?v=4"></script>
 <script src="js/geo.js?v=3"></script>
-<script src="js/storage.js?v=5"></script>
+<script src="js/storage.js?v=6"></script>
 <script src="js/labels.js?v=2"></script>
 <script src="js/search.js?v=1"></script>
 <script src="js/nudges.js?v=1"></script>

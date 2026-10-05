@@ -45,7 +45,9 @@ npx cap run android          # requires Android Studio + SDK installed, and a co
 
 ```
 *.html, js/*.js       the web app (no build step — edit and reload)
-css/style.css         all styling; color/design tokens as CSS custom properties
+entry.html + js/capture.js   the one-screen capture editor (replaces the old nine step pages,
+                      which now just forward there, as do smart-entry.html and quick-log.html)
+css/style.css         the whole design system: cascade layers, light-dark() colour tokens
 supabase/             schema.sql + numbered migrations, run by hand in the Supabase SQL editor
 supabase/functions/   one Edge Function (Gemini AI proxy)
 dev/                  seeded demo-data harness for local development only, never deployed

@@ -1,16 +1,8 @@
-const CACHE_NAME = 'atewithme-v2';
+const CACHE_NAME = 'atewithme-v3';
 
 const APP_SHELL = [
   'index.html',
   'entry.html',
-  'entry-when.html',
-  'entry-where.html',
-  'entry-who.html',
-  'entry-made.html',
-  'entry-why.html',
-  'entry-ingredients.html',
-  'entry-loved.html',
-  'entry-photos.html',
   'entry-view.html',
   'entries.html',
   'stats.html',
@@ -20,15 +12,7 @@ const APP_SHELL = [
   'js/storage.js',
   'js/labels.js',
   'js/main.js',
-  'js/entry.js',
-  'js/entry-when.js',
-  'js/entry-where.js',
-  'js/entry-who.js',
-  'js/entry-made.js',
-  'js/entry-why.js',
-  'js/entry-ingredients.js',
-  'js/entry-loved.js',
-  'js/entry-photos.js',
+  'js/capture.js',
   'js/entry-view.js',
   'js/entries-list.js',
   'js/stats.js',
@@ -55,15 +39,19 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  // Only our own files. Fonts, the Supabase client and the like come straight from their hosts.
+  if (new URL(req.url).origin !== self.location.origin) return;
 
+  // Pages, scripts, styles, images: network first, remembered for offline.
   event.respondWith(
-    fetch(event.request)
+    fetch(req)
       .then((response) => {
         const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
+        caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
         return response;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(req))
   );
 });

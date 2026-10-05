@@ -138,7 +138,8 @@
       eat_again_frequency: null,
       personal_rank: null,
       reflection: reason ? 'One of those meals you remember the room for, not just the food.' : null,
-      photos: [],
+      // About a third of meals carry a photo; the demo storage stub turns the path into a picture.
+      photos: chance(0.34) ? [{ path: `demo/seed-${n}.jpg`, width: 800, height: 600, caption: null }] : [],
       videos: [],
       status: 'complete',
       ai_parsed: false,

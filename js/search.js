@@ -1,4 +1,5 @@
-// Search across meals, people and places — from anywhere in the app.
+// Command palette (⌘K / Ctrl+K, or the search button): search meals, people and
+// places, or jump to anywhere in the app — from every page.
 //
 // Two things make this more than the box that already lives on My Entries.
 // First it is present on every page, so a question that occurs to you while
@@ -122,112 +123,174 @@ const AteWithMeSearch = (() => {
     return meals.concat(people, places);
   }
 
-  function renderResults(results, query) {
-    currentResults = results;
-    activeIndex = -1;
+  // ---------- actions: things you can do, not things you've logged ----------
+  const ACTIONS = [
+    { label: 'New entry', sub: 'Log a meal', icon: 'plus', href: 'entry.html', words: 'add log create new meal' },
+    { label: 'My entries', sub: 'Your journal', icon: 'book', href: 'entries.html', words: 'journal feed home' },
+    { label: 'Stats', sub: 'Your food story in numbers', icon: 'chart', href: 'stats.html', words: 'statistics numbers story' },
+    { label: 'Patterns', sub: 'When, what & where you eat', icon: 'grid', href: 'patterns.html', words: 'heat map charts' },
+    { label: 'Rankings', sub: 'Hall of fame & favourites', icon: 'trophy', href: 'ranking.html', words: 'best top favourites' },
+    { label: 'Trips', sub: 'Meals grouped by journey', icon: 'suitcase', href: 'trips.html', words: 'travel holiday' },
+    { label: 'Want to try', sub: 'Places & dishes on your list', icon: 'bookmark', href: 'wishlist.html', words: 'wishlist saved' },
+    { label: 'Where to eat', sub: 'Ideas from people you trust', icon: 'compass', href: 'recommend.html', words: 'recommend restaurants' },
+    { label: 'Ask your journal', sub: 'Chat with everything you logged', icon: 'chat', href: 'ask.html', words: 'ai question chat' },
+    { label: 'Your year', sub: 'A year in review', icon: 'calendar', href: 'year.html', words: 'wrapped review annual' },
+    { label: 'Notifications', sub: 'Shares and nudges', icon: 'bell', href: 'notifications.html', words: 'alerts inbox' },
+    { label: 'Profile & privacy', sub: 'Name, family, privacy switches', icon: 'person', href: 'profile.html', words: 'settings account delete pause' },
+    { label: 'Switch theme', sub: 'Light or dark', icon: 'moon', run: () => { if (typeof AteWithMeTheme !== 'undefined') AteWithMeTheme.toggle(); }, words: 'dark light mode appearance' },
+    { label: 'Sign out', sub: 'End this session', icon: 'exit', run: () => { const b = document.getElementById('nav-sign-out'); if (b) b.click(); }, words: 'logout log out' },
+  ];
 
-    if (!query.trim()) {
-      panel.style.display = 'none';
-      panel.innerHTML = '';
+  // ---------- the dialog ----------
+  let dialog = null;
+  let list = null;
+  let optionEls = [];
+
+  function recentMeals() {
+    return (entries || []).slice(0, 4).map((e) => ({
+      group: 'Recent', icon: 'plate', label: e.food || 'Untitled entry',
+      sub: [e.placeName, e.ateOn ? formatDateLabel(e.ateOn) : null].filter(Boolean).join(' · '),
+      href: e.status === 'complete' ? `entry-view.html?id=${encodeURIComponent(e.id)}` : `entry.html?id=${encodeURIComponent(e.id)}`,
+    }));
+  }
+
+  function actionResults(query) {
+    const q = query.trim().toLowerCase();
+    return ACTIONS
+      .filter((a) => !q || `${a.label} ${a.sub} ${a.words || ''}`.toLowerCase().includes(q))
+      .map((a) => ({ group: 'Go to', icon: a.icon, label: a.label, sub: a.sub, href: a.href, run: a.run }));
+  }
+
+  function resultsFor(query) {
+    const q = query.trim();
+    if (!q) return recentMeals().concat(actionResults('').slice(0, 9));
+    return actionResults(q).slice(0, 5).concat(search(q));
+  }
+
+  function render(query) {
+    currentResults = resultsFor(query);
+    activeIndex = currentResults.length ? 0 : -1;
+
+    if (!currentResults.length) {
+      list.innerHTML = `<p class="palette-empty">Nothing matching “${escapeHtmlSearch(query)}”. Try a dish, a person or a place.</p>`;
+      optionEls = [];
       return;
     }
-
-    if (results.length === 0) {
-      panel.style.display = 'block';
-      panel.innerHTML = `<p class="site-search-empty">Nothing matching “${escapeHtmlSearch(query)}”. Try a dish, a person or a place.</p>`;
-      return;
-    }
-
     let html = '';
     let lastGroup = null;
-    results.forEach((r, i) => {
+    currentResults.forEach((r, i) => {
       if (r.group !== lastGroup) {
-        html += `<div class="site-search-group">${escapeHtmlSearch(r.group)}</div>`;
+        html += `<div class="palette-group" role="presentation">${escapeHtmlSearch(r.group)}</div>`;
         lastGroup = r.group;
       }
       html += `
-        <a class="site-search-hit" href="${r.href}" data-index="${i}">
-          <span class="site-search-hit-icon">${AteWithMeIcons.svg(r.icon)}</span>
-          <span class="site-search-hit-text">
+        <a class="palette-item" role="option" id="pal-opt-${i}" data-index="${i}" href="${r.href || '#'}" aria-selected="${i === 0}">
+          <span class="tile-ico">${AteWithMeIcons.svg(r.icon)}</span>
+          <span class="palette-text">
             <strong>${escapeHtmlSearch(r.label)}</strong>
             ${r.sub ? `<span>${escapeHtmlSearch(r.sub)}</span>` : ''}
           </span>
-        </a>
-      `;
+          <span class="palette-hint">${AteWithMeIcons.svg('chev-right')}</span>
+        </a>`;
     });
-    panel.style.display = 'block';
-    panel.innerHTML = html;
+    list.innerHTML = html;
+    optionEls = Array.from(list.querySelectorAll('.palette-item'));
+    input.setAttribute('aria-activedescendant', 'pal-opt-0');
   }
 
   function setActive(next) {
-    const hits = panel.querySelectorAll('.site-search-hit');
-    if (!hits.length) return;
-    activeIndex = (next + hits.length) % hits.length;
-    hits.forEach((el, i) => el.classList.toggle('active', i === activeIndex));
-    hits[activeIndex].scrollIntoView({ block: 'nearest' });
+    if (!optionEls.length) return;
+    activeIndex = (next + optionEls.length) % optionEls.length;
+    optionEls.forEach((el, i) => el.setAttribute('aria-selected', String(i === activeIndex)));
+    input.setAttribute('aria-activedescendant', optionEls[activeIndex].id);
+    optionEls[activeIndex].scrollIntoView({ block: 'nearest' });
   }
 
-  function attach() {
-    const host = document.getElementById('site-search');
-    if (!host) return;
-    // A page that doesn't load the storage layer can't search anything, so
-    // show nothing rather than a box that throws on the first keystroke.
-    if (typeof AteWithMeStorage === 'undefined' || typeof formatDateLabel === 'undefined') {
-      host.style.display = 'none';
-      return;
-    }
+  function choose(i) {
+    const r = currentResults[i];
+    if (!r) return;
+    if (r.run) { dialog.close(); r.run(); return; }
+    if (r.href) window.location.href = r.href;
+  }
 
-    host.innerHTML = `
-      <div class="site-search-inner">
-        <span class="site-search-icon">${AteWithMeIcons.svg('search')}</span>
-        <input type="search" id="site-search-input" class="site-search-input"
-          placeholder="Search meals, people and places..." autocomplete="off"
-          aria-label="Search meals, people and places">
-        <div class="site-search-panel" id="site-search-panel" style="display: none;"></div>
+  function build() {
+    dialog = document.createElement('dialog');
+    dialog.className = 'palette';
+    dialog.id = 'palette';
+    dialog.setAttribute('aria-label', 'Search and navigate');
+    dialog.innerHTML = `
+      <div class="palette-row">
+        ${AteWithMeIcons.svg('search')}
+        <input class="palette-input" id="palette-input" type="text" role="combobox" aria-expanded="true"
+          aria-controls="palette-list" aria-autocomplete="list" autocomplete="off" spellcheck="false"
+          placeholder="Search meals, people and places, or jump to…" aria-label="Search or jump to">
+        <kbd>Esc</kbd>
       </div>
-    `;
-
-    input = document.getElementById('site-search-input');
-    panel = document.getElementById('site-search-panel');
+      <div class="palette-list" id="palette-list" role="listbox"></div>
+      <div class="palette-foot">
+        <span><kbd>↑</kbd><kbd>↓</kbd> to move</span>
+        <span><kbd>↵</kbd> to open</span>
+        <span><kbd>Esc</kbd> to close</span>
+      </div>`;
+    document.body.appendChild(dialog);
+    input = dialog.querySelector('#palette-input');
+    list = dialog.querySelector('#palette-list');
 
     let debounce = null;
-    const run = () => {
-      const query = input.value;
-      ensureEntries().then(() => renderResults(search(query), query));
-    };
-
-    input.addEventListener('focus', () => { ensureEntries(); });
     input.addEventListener('input', () => {
       clearTimeout(debounce);
-      debounce = setTimeout(run, 120);
+      debounce = setTimeout(() => ensureEntries().then(() => render(input.value)), 90);
     });
-
     input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowDown') { e.preventDefault(); setActive(activeIndex + 1); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(activeIndex - 1); }
-      else if (e.key === 'Enter') {
-        const hits = panel.querySelectorAll('.site-search-hit');
-        if (activeIndex >= 0 && hits[activeIndex]) {
-          e.preventDefault();
-          window.location.href = hits[activeIndex].getAttribute('href');
-        }
-      } else if (e.key === 'Escape') {
-        input.value = '';
-        renderResults([], '');
-        input.blur();
-      }
+      else if (e.key === 'Enter') { e.preventDefault(); choose(activeIndex); }
     });
+    list.addEventListener('click', (e) => {
+      const el = e.target.closest('.palette-item');
+      if (!el) return;
+      const r = currentResults[Number(el.dataset.index)];
+      if (r && r.run) { e.preventDefault(); dialog.close(); r.run(); }
+    });
+    list.addEventListener('pointermove', (e) => {
+      const el = e.target.closest('.palette-item');
+      if (el && Number(el.dataset.index) !== activeIndex) setActive(Number(el.dataset.index));
+    });
+    // click on the backdrop (outside the dialog box) dismisses it
+    dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+  }
 
-    // A click inside the panel is a result being chosen; anywhere else means
-    // the person has moved on, so get out of their way.
+  function open() {
+    if (typeof AteWithMeStorage === 'undefined' || typeof formatDateLabel === 'undefined') return;
+    if (!dialog) build();
+    if (dialog.open) return;
+    dialog.showModal();
+    input.value = '';
+    render('');                       // actions straight away
+    ensureEntries().then(() => { if (dialog.open && !input.value) render(''); });   // then recents
+    input.focus();
+  }
+
+  function toggle() { if (dialog && dialog.open) dialog.close(); else open(); }
+
+  function attach() {
+    // A page that doesn't load the storage layer can't search anything.
+    if (typeof AteWithMeStorage === 'undefined' || typeof formatDateLabel === 'undefined') return;
     document.addEventListener('click', (e) => {
-      if (!host.contains(e.target)) {
-        panel.style.display = 'none';
-      }
+      if (e.target.closest('[data-open-palette]')) { e.preventDefault(); open(); }
+    });
+    document.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if ((e.metaKey || e.ctrlKey) && k === 'k') { e.preventDefault(); toggle(); return; }
+      const typing = /^(input|textarea|select)$/i.test((e.target.tagName || '')) || e.target.isContentEditable;
+      if (k === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); open(); }
     });
   }
 
   document.addEventListener('atewithme:ready', attach);
 
-  return { search, attach };
+  // stays available to other scripts (e.g. the Explore fallback)
+  const api = { search, attach, open };
+  window.AteWithMeSearch = api;
+  return api;
 })();

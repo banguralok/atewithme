@@ -44,9 +44,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // Ordinary visit while signed in: keep the landing page, retarget the CTAs.
-  const label = needsWelcome ? '👋 Finish Setting Up' : '🍽️ Open My Journal';
+  const label = needsWelcome ? 'Finish setting up' : 'Open my journal';
   document
-    .querySelectorAll('a.btn-primary[href="smart-entry.html"]')
+    .querySelectorAll('a[data-cta]')
     .forEach((cta) => {
       cta.setAttribute('href', destination);
       cta.textContent = label;

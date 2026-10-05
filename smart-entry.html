@@ -3,104 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Smart Entry — 8w/me</title>
-<link rel="icon" href="icons/icon-192.png">
-<link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#F58A1F">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=9">
+<meta name="color-scheme" content="light dark">
+<title>Opening — 8w/me</title>
+<meta name="robots" content="noindex">
+<script>
+// This page used to be one step of the nine-step form. Everything now lives on one
+// screen, so old links and bookmarks forward there (the box on that screen does what this page did).
+(function () {
+  var q = new URLSearchParams(location.search), id = q.get('id');
+  var target = 'entry.html' + (id ? '?id=' + encodeURIComponent(id) : '') + '';
+  location.replace(target);
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=entry.html"></noscript>
 </head>
-<body>
-
-<header class="nav" id="site-header"></header>
-
-<main class="wizard">
-  <div class="wizard-card" style="margin-top: 40px;">
-    <p class="wizard-kicker">just tell us about it</p>
-    <h1>✨ Smart Entry</h1>
-    <p class="wizard-help">
-      Describe your meal in a sentence or two — food, who was there, why, how it was — and we'll fill in as much of the form as we can. You'll still review and can fix anything before it's saved.
-    </p>
-
-    <div class="field-group">
-      <textarea
-        id="smart-entry-text"
-        class="text-area"
-        rows="4"
-        style="font-size: 1.05rem; min-height: 120px;"
-        placeholder="e.g. Had chicken biryani at the Dhaba with mom and grandma for grandma's birthday — loved it, would give it 5 stars"
-      ></textarea>
-      <span class="field-sublabel">The more you mention, the more we can fill in — but a short sentence works fine too.</span>
-      <div id="smart-entry-mic-wrap" style="display: none; margin-top: 10px;">
-        <button type="button" class="btn-geo" id="smart-entry-mic-btn">🎙 Say It Instead</button>
-        <span class="geo-status" id="smart-entry-mic-status"></span>
-      </div>
-    </div>
-
-    <div class="divider-label">and / or</div>
-
-    <div class="field-group">
-      <span class="field-sublabel" style="margin-top: 0;">📷 Attach a photo — we'll try to identify the dish (optional)</span>
-      <div class="photo-grid" id="smart-entry-photo-grid">
-        <button type="button" class="photo-tile-add" id="smart-entry-photo-add">
-          <span class="plus-icon" aria-hidden="true">＋</span>
-          <span>Add Photo</span>
-        </button>
-      </div>
-      <input type="file" id="smart-entry-photo-input" accept="image/*" style="display: none;">
-    </div>
-
-    <div class="geo-row">
-      <button type="button" class="btn-geo" id="smart-entry-geo-btn">📍 Tag My Location</button>
-      <span class="geo-status" id="smart-entry-geo-status"></span>
-    </div>
-
-    <p class="upload-status" id="smart-entry-status"></p>
-
-    <div class="wizard-actions" style="border-top: none; padding-top: 8px;" id="smart-entry-actions">
-      <a href="entry.html" class="wizard-link-start">📝 Use the Full Form Instead</a>
-      <div class="wizard-actions-right">
-        <button type="button" class="btn btn-primary btn-large" id="smart-entry-btn" disabled>✨ Fill It In For Me</button>
-      </div>
-    </div>
-
-    <div id="smart-entry-confirm" style="display: none;">
-      <div class="scrapbook-card" id="smart-entry-confirm-card" style="max-width: none; transform: none;"></div>
-      <div id="menu-lookup-smart" style="display: none; margin-top: 16px;"></div>
-      <div class="wizard-actions" style="border-top: none; padding-top: 18px;">
-        <button type="button" class="wizard-link-start" id="smart-entry-edit-btn" style="background: none; border: none; cursor: pointer; padding: 0; font-family: inherit;">✏️ Let Me Fine-Tune This</button>
-        <div class="wizard-actions-right">
-          <button type="button" class="btn btn-primary btn-large" id="smart-entry-confirm-btn">✅ Looks Good — Save</button>
-        </div>
-      </div>
-    </div>
-  </div>
-</main>
-
-<footer class="footer" id="site-footer"></footer>
-
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"></script>
-<script src="js/supabase-config.js"></script>
-<script src="js/vendor/capacitor-splash-screen.js"></script>
-<script src="js/splash.js"></script>
-<script src="js/auth.js"></script>
-<script src="js/idle-timeout.js"></script>
-<script src="js/engagement.js"></script>
-<script src="js/icons.js?v=2"></script>
-<script src="js/partials.js?v=6"></script>
-<script src="js/platform.js"></script>
-<script src="js/track.js?v=1"></script>
-<script src="js/storage.js?v=5"></script>
-<script src="js/labels.js?v=2"></script>
-<script src="js/profile.js?v=4"></script>
-<script src="js/geo.js?v=3"></script>
-<script src="js/ai.js?v=4"></script>
-<script src="js/search.js?v=1"></script>
-<script src="js/menu-lookup.js?v=1"></script>
-<script src="js/smart-entry.js?v=3"></script>
-</body>
+<body><p><a href="entry.html">Continue to 8w/me</a></p></body>
 </html>

@@ -1,27 +1,98 @@
-// The header is built from the visitor's actual session, not from whether
-// the page happens to be gated. A stranger on the landing page gets a brand
-// and a way in; a signed-in person gets the app nav — on every page.
-function buildSiteHeader(isSignedIn) {
-  // On a gated page we're already signed in, so send the brand link
-  // straight to My Entries. On the public landing page the brand should
-  // stay where it is rather than bouncing anyone out of the page.
-  const brandHref = (typeof requireAuth !== 'undefined') ? 'entries.html' : 'index.html';
+// Shared chrome: the floating top bar, the phone dock, the Explore menu, the
+// theme switch and the footer. Built from the visitor's real session, not from
+// whether the page happens to be gated — a stranger on the landing page gets a
+// brand and a way in; a signed-in person gets the app nav on every page.
 
-  const brand = `
-    <a class="brand" href="${brandHref}">
-      <img class="brand-icon" src="icons/header-icon.png" alt="8w/me">
+// ---------- theme ----------
+// The inline script in each page's <head> sets data-theme/data-pin before first
+// paint. This is the live half: the two-state switch (system ↔ the opposite,
+// pinned) and following the OS when it changes while nothing is pinned.
+const AteWithMeTheme = (() => {
+  const KEY = 'atewithme:theme';
+  const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+  const system = () => (mq && mq.matches ? 'dark' : 'light');
+  function pinned() {
+    try {
+      const v = localStorage.getItem(KEY);
+      return (v === 'light' || v === 'dark') ? v : null;
+    } catch (err) { return null; }
+  }
+  function label() {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.querySelectorAll('.theme-toggle').forEach((btn) => {
+      btn.setAttribute('aria-label', `Switch to ${next} theme`);
+      btn.setAttribute('title', `Switch to ${next} theme`);
+    });
+  }
+  function apply() {
+    const root = document.documentElement;
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    const pin = pinned();
+    if (pin) { root.dataset.pin = pin; if (meta) meta.content = pin; }
+    else { delete root.dataset.pin; if (meta) meta.content = 'light dark'; }
+    root.dataset.theme = pin || system();
+    label();
+  }
+  function toggle() {
+    try {
+      if (pinned()) localStorage.removeItem(KEY);
+      else localStorage.setItem(KEY, system() === 'dark' ? 'light' : 'dark');
+    } catch (err) { /* private mode: the switch just doesn't persist */ }
+    apply();
+  }
+  if (mq && mq.addEventListener) mq.addEventListener('change', apply);
+  return { apply, toggle, label };
+})();
+
+const EXPLORE_ITEMS = [
+  { href: 'stats.html', icon: 'chart', title: 'Stats', sub: 'Your food story in numbers' },
+  { href: 'patterns.html', icon: 'grid', title: 'Patterns', sub: 'When, what & where you eat' },
+  { href: 'ranking.html', icon: 'trophy', title: 'Rankings', sub: 'Hall of fame & favourites' },
+  { href: 'trips.html', icon: 'suitcase', title: 'Trips', sub: 'Meals grouped by journey' },
+  { href: 'wishlist.html', icon: 'bookmark', title: 'Want to try', sub: 'Places & dishes on your list' },
+  { href: 'recommend.html', icon: 'compass', title: 'Where to eat', sub: 'Ideas from people you trust' },
+  { href: 'ask.html', icon: 'chat', title: 'Ask your journal', sub: 'Chat with everything you logged' },
+  { href: 'year.html', icon: 'calendar', title: 'Your year', sub: 'A year in review' },
+];
+
+function themeToggleHtml() {
+  return `<button type="button" class="icon-btn theme-toggle" id="theme-toggle">
+    ${AteWithMeIcons.svg('sun', 'icn-sun')}${AteWithMeIcons.svg('moon', 'icn-moon')}
+  </button>`;
+}
+
+function brandHtml(href) {
+  return `
+    <a class="brand" href="${href}" aria-label="8w/me home">
+      <img class="brand-logo logo-light" src="icons/logo-sm.png" alt="8w/me" width="76" height="44">
+      <img class="brand-logo logo-dark" src="icons/logo-dark-sm.png" alt="" aria-hidden="true" width="76" height="44">
     </a>
   `;
+}
+
+function buildSiteHeader(isSignedIn) {
+  // On a gated page we're already signed in, so send the brand link
+  // straight to My Entries. On the public landing page it stays put.
+  const brandHref = (typeof requireAuth !== 'undefined') ? 'entries.html' : 'index.html';
+  const page = window.location.pathname.split('/').pop() || 'index.html';
+  const here = (...pages) => (pages.includes(page) ? ' aria-current="page"' : '');
 
   if (!isSignedIn) {
     // Logged out: no app links, because every one of them would only bounce
     // this visitor to a login screen they never asked for.
     return `
-      ${brand}
-      <nav class="nav-links">
-        <a href="login.html">Sign in</a>
-        <a class="nav-cta" href="login.html?redirect=${encodeURIComponent('smart-entry.html')}">${AteWithMeIcons.svg('sparkle')} Get Started</a>
+      ${brandHtml(brandHref)}
+      <nav class="nav-links" aria-label="Primary">
+        <a href="index.html#how">How it works</a>
+        <a href="index.html#features">Features</a>
+        <a href="index.html#privacy">Privacy</a>
       </nav>
+      <div class="nav-tools">
+        ${themeToggleHtml()}
+        <a class="btn btn-ghost btn-sm" href="login.html">Sign in</a>
+        <a class="btn btn-primary btn-sm" href="login.html?redirect=${encodeURIComponent('entry.html')}">Get started</a>
+      </div>
     `;
   }
 
@@ -31,22 +102,45 @@ function buildSiteHeader(isSignedIn) {
   // Shown only to an admin. The page itself is protected by the database,
   // not by this link being absent — hiding it just keeps the nav honest.
   const insightsLink = (profile && profile.isAdmin)
-    ? `<a href="insights.html" class="nav-quick">${AteWithMeIcons.svg('chart')} Insights</a>`
+    ? `<a href="insights.html"${here('insights.html')}>Insights</a>`
     : '';
 
   return `
-    ${brand}
-    <div id="site-search" class="site-search"></div>
-    <nav class="nav-links">
-      <a href="entries.html">${AteWithMeIcons.svg('book')} My Entries</a>
-      <a href="quick-log.html" class="nav-quick">${AteWithMeIcons.svg('bolt')} Quick Log</a>
-      <a href="entry.html" class="nav-quick">${AteWithMeIcons.svg('form')} Full Form</a>
+    ${brandHtml(brandHref)}
+    <button type="button" class="nav-search" data-open-palette aria-label="Search or jump to" aria-keyshortcuts="Control+K Meta+K">
+      ${AteWithMeIcons.svg('search')}
+      <span class="nav-search-text">Search meals, people, places…</span>
+      <kbd data-kbd>Ctrl K</kbd>
+    </button>
+    <nav class="nav-links" aria-label="Primary">
+      <a href="entries.html"${here('entries.html', 'entry-view.html')}>Entries</a>
+      <a href="stats.html"${here('stats.html')}>Stats</a>
+      <button type="button" class="nav-link" id="explore-btn" popovertarget="explore-pop" aria-haspopup="true">
+        Explore ${AteWithMeIcons.svg('chev-down')}
+      </button>
       ${insightsLink}
-      <a class="nav-cta" href="smart-entry.html">${AteWithMeIcons.svg('sparkle')} New Entry</a>
-      <a href="notifications.html" class="nav-bell" id="nav-bell" title="Notifications">${AteWithMeIcons.svg('bell')}<span class="nav-bell-badge" id="nav-bell-badge" style="display: none;"></span></a>
-      <a href="profile.html" class="nav-avatar" title="${profileLabel}">${avatar}</a>
-      <a href="#" id="nav-sign-out" title="Sign out">${AteWithMeIcons.svg('exit')}</a>
     </nav>
+    <div class="nav-tools">
+      ${themeToggleHtml()}
+      <a href="notifications.html" class="icon-btn nav-bell" id="nav-bell" aria-label="Notifications">
+        ${AteWithMeIcons.svg('bell')}<span class="nav-bell-badge" id="nav-bell-badge" style="display: none;"></span>
+      </a>
+      <a href="profile.html" class="nav-avatar" title="${profileLabel}" aria-label="${profileLabel} — profile">${avatar}</a>
+      <a class="btn btn-primary btn-sm nav-new" href="entry.html">${AteWithMeIcons.svg('plus')} New entry</a>
+      <button type="button" class="icon-btn nav-signout" id="nav-sign-out" title="Sign out" aria-label="Sign out">${AteWithMeIcons.svg('exit')}</button>
+    </div>
+  `;
+}
+
+function buildExplorePopover() {
+  return `
+    <div class="explore-grid">
+      ${EXPLORE_ITEMS.map((it) => `
+        <a class="explore-item" href="${it.href}">
+          <span class="tile-ico">${AteWithMeIcons.svg(it.icon)}</span>
+          <span><strong>${it.title}</strong><span>${it.sub}</span></span>
+        </a>`).join('')}
+    </div>
   `;
 }
 
@@ -60,9 +154,9 @@ function buildTabBar() {
     return `<a href="${href}" class="tab"${on}>${AteWithMeIcons.svg(icon)}<span>${label}</span></a>`;
   };
   return `
-    ${tab('entries.html', 'book', 'Entries')}
-    ${tab('quick-log.html', 'bolt', 'Quick log')}
-    <a href="smart-entry.html" class="tab tab-new" aria-label="New entry">${AteWithMeIcons.svg('plus')}</a>
+    ${tab('entries.html', 'book', 'Entries', ['entries.html', 'entry-view.html'])}
+    <button type="button" class="tab" popovertarget="explore-pop" id="dock-explore">${AteWithMeIcons.svg('compass')}<span>Explore</span></button>
+    <a href="entry.html" class="tab tab-new" aria-label="New entry">${AteWithMeIcons.svg('plus')}</a>
     ${tab('stats.html', 'chart', 'Stats', ['stats.html', 'patterns.html', 'ranking.html', 'year.html'])}
     ${tab('profile.html', 'person', 'You')}
   `;
@@ -107,14 +201,39 @@ document.addEventListener('DOMContentLoaded', async () => {
   const footer = document.getElementById('site-footer');
   if (header) {
     header.innerHTML = buildSiteHeader(isSignedIn);
-    if (isSignedIn && !document.getElementById('tab-bar')) {
-      const bar = document.createElement('nav');
-      bar.id = 'tab-bar';
-      bar.className = 'tab-bar';
-      bar.setAttribute('aria-label', 'Main');
-      bar.innerHTML = buildTabBar();
-      document.body.appendChild(bar);
+    document.querySelectorAll('[data-kbd]').forEach((el) => {
+      el.textContent = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘K' : 'Ctrl K';
+    });
+
+    if (isSignedIn) {
+      if (!document.getElementById('tab-bar')) {
+        const bar = document.createElement('nav');
+        bar.id = 'tab-bar';
+        bar.className = 'tab-bar';
+        bar.setAttribute('aria-label', 'Main');
+        bar.innerHTML = buildTabBar();
+        document.body.appendChild(bar);
+      }
+      if (!document.getElementById('explore-pop')) {
+        const pop = document.createElement('div');
+        pop.id = 'explore-pop';
+        pop.className = 'explore-pop';
+        pop.setAttribute('popover', '');
+        pop.innerHTML = buildExplorePopover();
+        document.body.appendChild(pop);
+      }
+      // Browsers without the Popover API: the palette lists every destination too.
+      if (!('popover' in HTMLElement.prototype)) {
+        document.querySelectorAll('[popovertarget="explore-pop"]').forEach((btn) => {
+          btn.addEventListener('click', () => { if (window.AteWithMeSearch) AteWithMeSearch.open(); });
+        });
+      }
     }
+
+    const themeBtn = document.getElementById('theme-toggle');
+    if (themeBtn) themeBtn.addEventListener('click', () => AteWithMeTheme.toggle());
+    AteWithMeTheme.label();
+
     const signOutBtn = document.getElementById('nav-sign-out');
     if (signOutBtn) {
       signOutBtn.addEventListener('click', async (e) => {
@@ -134,7 +253,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const badge = document.getElementById('nav-bell-badge');
         if (badge && count > 0) {
           badge.textContent = count > 9 ? '9+' : String(count);
-          badge.style.display = 'inline-flex';
+          badge.style.display = 'inline-block';
         }
       }).catch(() => {});
     }
