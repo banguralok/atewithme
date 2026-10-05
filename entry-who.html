@@ -3,120 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Who You Ate With — 8w/me</title>
-<link rel="icon" href="icons/icon-192.png">
-<link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#F58A1F">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=9">
+<meta name="color-scheme" content="light dark">
+<title>Opening — 8w/me</title>
+<meta name="robots" content="noindex">
+<script>
+// This page used to be one step of the nine-step form. Everything now lives on one
+// screen, so old links and bookmarks forward there (opens the “who” editor).
+(function () {
+  var q = new URLSearchParams(location.search), id = q.get('id');
+  var target = 'entry.html' + (id ? '?id=' + encodeURIComponent(id) : '') + '#who';
+  location.replace(target);
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=entry.html"></noscript>
 </head>
-<body>
-
-<header class="nav" id="site-header"></header>
-
-<main class="wizard">
-
-  <div class="wizard-progress">
-    <div class="wizard-progress-track">
-      <div class="wizard-progress-fill" style="width: 44%;"></div>
-    </div>
-    <span class="wizard-progress-label">Step 4 of 9</span>
-    <span class="autosave-badge" id="autosave-hint">💾 Saved</span>
-  </div>
-
-  <nav class="step-nav" id="step-nav"></nav>
-
-  <div class="wizard-card">
-    <p class="wizard-kicker">good company</p>
-    <h1>Who was with you? 👋</h1>
-    <p class="wizard-help">Even a solo snack deserves a mention. Pick as many as fit.</p>
-
-    <div class="field-group">
-      <div class="chip-grid" id="companion-chips">
-        <button type="button" class="chip" aria-pressed="false" data-value="solo">🧍 Just Me</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="family">👨‍👩‍👧‍👦 Family</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="friends">👫 Friends</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="someone-special">💑 Someone Special</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="classmates-coworkers">👥 Classmates / Coworkers</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="big-group">🎉 A Big Group</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="other">✏️ Someone Else</button>
-      </div>
-      <div class="field-group" id="companion-other-wrap" style="margin-top: 14px; display: none;">
-        <input
-          type="text"
-          id="companion-other"
-          class="text-input"
-          placeholder="Tell us a bit more..."
-          autocomplete="off"
-        >
-      </div>
-    </div>
-
-    <div class="wizard-section" id="section-family-picker">
-      <label class="field-label">Which family members?</label>
-      <span class="field-sublabel">Tap the ones who were there.</span>
-      <div class="chip-grid" id="family-picker-chips"></div>
-    </div>
-
-    <div class="wizard-section" id="section-names">
-      <button type="button" class="toggle-link" id="add-names-link">✏️ Name Them</button>
-      <button type="button" class="toggle-link" id="pick-contacts-link" style="display: none; margin-left: 14px;">📇 Pick from Contacts</button>
-      <div class="field-group" id="names-wrap" style="display: none; margin-top: 14px;">
-        <input
-          type="text"
-          id="companion-names"
-          class="text-input"
-          placeholder="e.g. Mom, Dad, and Priya"
-          autocomplete="off"
-        >
-        <span class="field-sublabel" style="margin-top: 10px;">Totally optional — just nice to remember later.</span>
-      </div>
-      <div class="field-group" id="tag-invite-wrap" style="display: none; margin-top: 14px;">
-        <span class="field-sublabel" id="tag-invite-label"></span>
-        <div id="tag-invite-list" style="margin-top: 8px; display: flex; flex-direction: column; gap: 8px;"></div>
-      </div>
-    </div>
-
-    <div class="wizard-actions">
-      <div class="wizard-actions-left">
-        <a href="index.html" class="wizard-link-start">🏠 Back to Start</a>
-        <button type="button" class="wizard-link-start" id="finish-later-btn" style="background:none;border:none;cursor:pointer;padding:0;font-family:inherit;">🏁 Finish Later</button>
-      </div>
-      <div class="wizard-actions-right">
-        <a href="#" class="btn btn-back" id="back-btn">‹ Back</a>
-        <button type="button" class="btn btn-primary" id="continue-btn" disabled>Save &amp; Continue →</button>
-      </div>
-    </div>
-
-    <p class="saved-toast" id="saved-toast">🎉 Saved! Taking you to the next part...</p>
-  </div>
-
-</main>
-
-<footer class="footer" id="site-footer"></footer>
-
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/supabase-config.js"></script>
-<script src="js/vendor/capacitor-splash-screen.js"></script>
-<script src="js/splash.js"></script>
-<script src="js/auth.js"></script>
-<script src="js/idle-timeout.js"></script>
-<script src="js/engagement.js"></script>
-<script src="js/icons.js?v=2"></script>
-<script src="js/partials.js?v=6"></script>
-<script src="js/platform.js"></script>
-<script src="js/track.js?v=1"></script>
-<script src="js/profile.js?v=4"></script>
-<script src="js/geo.js?v=3"></script>
-<script src="js/storage.js?v=5"></script>
-<script src="js/labels.js?v=2"></script>
-<script src="js/step-nav.js"></script>
-<script src="js/search.js?v=1"></script>
-<script src="js/contacts.js"></script>
-<script src="js/invite.js?v=1"></script>
-<script src="js/entry-who.js"></script>
-</body>
+<body><p><a href="entry.html">Continue to 8w/me</a></p></body>
 </html>

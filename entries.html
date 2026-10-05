@@ -2,56 +2,68 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
 <title>My Entries — 8w/me</title>
 <link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#F58A1F">
+<meta name="theme-color" content="#090604" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f0e4" media="(prefers-color-scheme: light)">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=9">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=10">
 </head>
 <body>
 
 <header class="nav" id="site-header"></header>
 
 <main class="entries-page">
-  <div class="entries-header">
-    <p class="eyebrow">your story so far</p>
-    <h1>My Entries</h1>
-    <p class="section-sub" style="margin: 12px 0 0;">Pick one up where you left off, or start something new.</p>
+
+  <header class="entries-header">
+    <p class="eyebrow" id="feed-kicker">Your journal</p>
+    <h1 id="feed-greeting">Good to see you</h1>
+    <p class="section-sub" id="feed-sub">Pick up where you left off, or log something new.</p>
+  </header>
+
+  <div class="feed-cards">
+    <div id="streak-strip" class="streak-strip" style="display: none;"></div>
+    <div id="year-banner" class="on-this-day" style="display: none;"></div>
+    <div id="occasions" class="on-this-day" style="display: none;"></div>
+    <div id="on-this-day" class="on-this-day" style="display: none;"></div>
   </div>
 
-  <div id="year-banner" class="on-this-day" style="display: none;"></div>
-
-  <div id="streak-strip" class="streak-strip" style="display: none;"></div>
-
-  <div id="occasions" class="on-this-day" style="display: none;"></div>
-
-  <div id="on-this-day" class="on-this-day" style="display: none;"></div>
-
   <div class="entries-toolbar">
-    <input type="search" id="search-input" class="text-input" placeholder="Search your entries...">
-    <div class="chip-grid" id="status-filter-chips">
+    <label class="search-field">
+      <span data-icon="search"></span>
+      <span class="sr-only">Search your entries</span>
+      <input type="search" id="search-input" class="text-input" placeholder="Search your entries…" autocomplete="off">
+    </label>
+    <div class="chip-grid" id="status-filter-chips" role="group" aria-label="Show">
       <button type="button" class="chip small selected" aria-pressed="true" data-value="all">All</button>
-      <button type="button" class="chip small" aria-pressed="false" data-value="complete">✓ Complete</button>
-      <button type="button" class="chip small" aria-pressed="false" data-value="draft">Draft</button>
+      <button type="button" class="chip small" aria-pressed="false" data-value="complete">Complete</button>
+      <button type="button" class="chip small" aria-pressed="false" data-value="draft">Drafts</button>
     </div>
   </div>
 
   <div class="entries-actions-row">
     <a href="stats.html" class="link-pill"><span data-icon="chart"></span> Stats</a>
+    <a href="patterns.html" class="link-pill"><span data-icon="grid"></span> Patterns</a>
     <a href="ranking.html" class="link-pill"><span data-icon="trophy"></span> Rankings</a>
     <a href="trips.html" class="link-pill"><span data-icon="suitcase"></span> Trips</a>
-    <a href="wishlist.html" class="link-pill"><span data-icon="bookmark"></span> Want to Try</a>
-    <a href="year.html" class="link-pill"><span data-icon="calendar"></span> Your Year</a>
-    <a href="patterns.html" class="link-pill"><span data-icon="chart"></span> Patterns</a>
-    <a href="recommend.html" class="link-pill"><span data-icon="pin"></span> Where To Eat</a>
-    <a href="ask.html" class="link-pill"><span data-icon="chat"></span> Ask Your Journal</a>
-    <button type="button" class="link-pill" id="export-btn"><span data-icon="download"></span> Export</button>
-    <button type="button" class="link-pill" id="import-btn"><span data-icon="upload"></span> Import</button>
+    <a href="wishlist.html" class="link-pill"><span data-icon="bookmark"></span> Want to try</a>
+    <a href="recommend.html" class="link-pill"><span data-icon="compass"></span> Where to eat</a>
+    <a href="ask.html" class="link-pill"><span data-icon="chat"></span> Ask your journal</a>
+    <a href="year.html" class="link-pill"><span data-icon="calendar"></span> Your year</a>
+    <button type="button" class="link-pill" id="more-btn" popovertarget="more-pop" aria-label="More actions"><span data-icon="more"></span> More</button>
+  </div>
+  <div id="more-pop" class="more-pop" popover>
+    <button type="button" id="surprise-me-btn"><span data-icon="dice"></span> Surprise me</button>
+    <button type="button" id="export-btn"><span data-icon="download"></span> Export my journal</button>
+    <button type="button" id="import-btn"><span data-icon="upload"></span> Import from a backup</button>
     <input type="file" id="import-file-input" accept=".json" style="display: none;">
   </div>
   <p class="upload-status" id="import-export-status"></p>
@@ -63,23 +75,21 @@
   <div id="dedupe-banner" class="dedupe-banner" style="display: none;"></div>
   <div id="people-dedupe-banner" class="dedupe-banner" style="display: none;"></div>
 
-  <button type="button" class="link-pill" id="surprise-me-btn" style="margin-bottom: 16px;">🎲 Surprise Me</button>
-
   <div id="entries-list" class="entries-list"></div>
 
   <div id="no-results-state" class="empty-state" style="display: none;">
     <div class="empty-state-icon"><span data-icon="search" data-icon-class="icn-lg"></span></div>
     <h3>No matches</h3>
     <p>Try a different search or filter.</p>
-    <button type="button" class="btn btn-back" id="smart-search-btn" style="margin-top: 12px;">✨ Try Smart Search</button>
+    <button type="button" class="btn btn-ghost" id="smart-search-btn" style="margin-top: 12px;">✨ Try smart search</button>
     <p class="upload-status" id="smart-search-status"></p>
   </div>
 
   <div id="empty-state" class="empty-state" style="display: none;">
     <div class="empty-state-icon"><span data-icon="plate" data-icon-class="icn-lg"></span></div>
     <h3>Nothing here yet</h3>
-    <p>Your first entry is just a tap away.</p>
-    <a href="smart-entry.html" class="btn btn-primary"><span data-icon="sparkle"></span> Start My First Entry</a>
+    <p>Type a sentence about your last meal and 8w/me fills in the rest.</p>
+    <a href="entry.html" class="btn btn-primary btn-large"><span data-icon="plus"></span> Log your first meal</a>
   </div>
 </main>
 
@@ -97,21 +107,21 @@
 <script src="js/auth.js"></script>
 <script src="js/idle-timeout.js"></script>
 <script src="js/engagement.js"></script>
-<script src="js/icons.js?v=2"></script>
-<script src="js/partials.js?v=6"></script>
+<script src="js/icons.js?v=3"></script>
+<script src="js/partials.js?v=7"></script>
 <script src="js/platform.js"></script>
 <script src="js/track.js?v=1"></script>
 <script src="js/profile.js?v=4"></script>
 <script src="js/geo.js?v=3"></script>
-<script src="js/storage.js?v=5"></script>
+<script src="js/storage.js?v=6"></script>
 <script src="js/labels.js?v=2"></script>
 <script src="js/ai.js?v=4"></script>
 <script src="js/duplicates.js"></script>
 <script src="js/occasions.js?v=2"></script>
 <script src="js/streak.js?v=2"></script>
 <script src="js/share-card.js?v=2"></script>
-<script src="js/search.js?v=1"></script>
+<script src="js/search.js?v=2"></script>
 <script src="js/year-review.js?v=1"></script>
-<script src="js/entries-list.js?v=6"></script>
+<script src="js/entries-list.js?v=7"></script>
 </body>
 </html>

@@ -139,7 +139,7 @@ const AteWithMeOccasions = (() => {
 
       const action = o.lastTime
         ? `<a class="link-pill" href="entry-view.html?id=${encodeURIComponent(o.lastTime.id)}">See it</a>`
-        : `<a class="link-pill" href="smart-entry.html">Plan it</a>`;
+        : `<a class="link-pill" href="entry.html">Plan it</a>`;
 
       return `
         <div class="on-this-day-card">

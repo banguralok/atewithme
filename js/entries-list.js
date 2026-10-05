@@ -16,23 +16,9 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
-const STEP_SEQUENCE = [
-  { page: 'entry.html', done: (e) => !!e.food },
-  { page: 'entry-when.html', done: (e) => !!e.ateOn },
-  { page: 'entry-where.html', done: (e) => !!e.placeName },
-  { page: 'entry-who.html', done: (e) => !!(e.companionTypes && e.companionTypes.length) },
-  { page: 'entry-made.html', done: (e) => !!e.madeBy },
-  { page: 'entry-why.html', done: (e) => !!e.reason },
-  { page: 'entry-ingredients.html', done: (e) => !!(e.ingredientsText || e.ingredientsLink || e.ingredientsFile) },
-  { page: 'entry-loved.html', done: (e) => !!(e.likedQualities && e.likedQualities.length) },
-  { page: 'entry-photos.html', done: (e) => e.status === 'complete' },
-];
-
-function resumePageFor(entry) {
-  for (const step of STEP_SEQUENCE) {
-    if (!step.done(entry)) return step.page;
-  }
-  return STEP_SEQUENCE[STEP_SEQUENCE.length - 1].page;
+// Drafts reopen in the one-screen capture editor, with everything already filled in.
+function resumePageFor() {
+  return 'entry.html';
 }
 
 const DEDUPE_DISMISSED_KEY = 'atewithme:dedupeDismissed';
@@ -373,56 +359,69 @@ document.addEventListener('atewithme:ready', async () => {
     noResultsEl.style.display = 'none';
 
     entries.forEach((entry) => {
-      const wrap = document.createElement('div');
-      wrap.className = 'entry-card';
-
+      const wrap = document.createElement('article');
       const title = entry.food || 'Untitled entry';
-      const mealLabel = mealTypeLabel(entry.mealType);
-      const cuisLabel = cuisineLabel(entry.cuisine);
+      const isComplete = entry.status === 'complete';
+      const isOwner = entry.ownerId === myId;
+      wrap.className = `entry-card${isComplete ? '' : ' is-draft'}`;
+
       const whenLabel = dateTimeSummaryLabel(entry);
       const placeLabel = placeSummaryLabel(entry);
       const companionLabel = companionSummaryLabel(entry);
-      const makerLabel = makerSummaryLabel(entry);
+      const mealLabel = mealTypeLabel(entry.mealType);
+      const cuisLabel = cuisineLabel(entry.cuisine);
       const reasonLabelText = reasonSummaryLabel(entry);
-      const ingredientsLabel = ingredientsSummaryLabel(entry);
-      const likedLabel = likedQualitiesSummaryLabel(entry);
-      const starsLabel = ratingStarsLabel(entry.rating);
-      const rankLabelText = rankLabel(entry.personalRank);
-      const mediaLabel = mediaSummaryLabel(entry);
-      const isComplete = entry.status === 'complete';
+      const stars = ratingStarsLabel(entry.rating);
+      const sharedBy = isOwner ? '' : `Shared by ${directoryById.get(entry.ownerId) || 'someone'}`;
       const linkPage = isComplete ? 'entry-view.html' : resumePageFor(entry);
-      const isOwner = entry.ownerId === myId;
-      const sharedByLabel = isOwner ? '' : `👥 Shared by ${directoryById.get(entry.ownerId) || 'someone'}`;
+
+      // The line under the title: where, and with whom — never a wall of chips.
+      const whereBits = [placeLabel, companionLabel].filter(Boolean);
+
+      // Chips: the few that say the most. Everything else is a quiet "+N".
+      const chips = [];
+      if (stars) chips.push(`<span class="entry-rating" aria-label="Rated ${entry.rating} out of 5">${escapeHtml(stars)}</span>`);
+      if (mealLabel) chips.push(`<span class="entry-tag">${escapeHtml(mealLabel)}</span>`);
+      if (cuisLabel) chips.push(`<span class="entry-tag">${escapeHtml(cuisLabel)}</span>`);
+      if (reasonLabelText) chips.push(`<span class="entry-tag">${escapeHtml(reasonLabelText)}</span>`);
+      if (sharedBy) chips.push(`<span class="entry-tag shared-by-badge">${AteWithMeIcons.svg('people')} ${escapeHtml(sharedBy)}</span>`);
+      const extras = [
+        makerSummaryLabel(entry), ingredientsSummaryLabel(entry), likedQualitiesSummaryLabel(entry),
+        rankLabel(entry.personalRank), mediaSummaryLabel(entry),
+      ].filter(Boolean).length;
+      if (extras) chips.push(`<span class="entry-more">+${extras} more</span>`);
+      if (!isComplete) chips.push(`<span class="entry-continue">Continue →</span>`);
+
+      // Photo if there is one; otherwise a plate tinted by what it was.
+      const photo = entry.photos && entry.photos[0] && entry.photos[0].url;
+      const plateEmoji = ((cuisLabel || '').split(' ')[0] || '').match(/\p{Extended_Pictographic}/u) ? cuisLabel.split(' ')[0] : '🍽️';
+      // Appetising hues only: reds, oranges, golds, greens — picked by what it was.
+      const HUES = [6, 16, 26, 36, 46, 58, 92, 128, 350];
+      let hueIndex = 7;
+      const hueSeed = String(entry.cuisine || entry.food || 'x');
+      for (let i = 0; i < hueSeed.length; i++) hueIndex = (hueIndex * 31 + hueSeed.charCodeAt(i)) % 9973;
+      const hue = HUES[hueIndex % HUES.length];
+      const photoCount = (entry.photos || []).length;
+      const media = photo
+        ? `<img src="${escapeHtml(photo)}" alt="" loading="lazy" decoding="async">${photoCount > 1 ? `<span class="entry-photo-count">${photoCount}</span>` : ''}`
+        : `<div class="entry-plate" aria-hidden="true">${plateEmoji}</div>`;
 
       wrap.innerHTML = `
         <a class="entry-card-link" href="${linkPage}?id=${encodeURIComponent(entry.id)}">
+          <div class="entry-media" style="--h: ${hue}">${media}</div>
           <div class="entry-card-main">
-            <h3>${escapeHtml(title)}</h3>
-            <div class="entry-card-tags">
-              ${whenLabel ? `<span class="entry-tag">🕰️ ${escapeHtml(whenLabel)}</span>` : ''}
-              ${placeLabel ? `<span class="entry-tag">📍 ${escapeHtml(placeLabel)}</span>` : ''}
-              ${companionLabel ? `<span class="entry-tag">${escapeHtml(companionLabel)}</span>` : ''}
-              ${makerLabel ? `<span class="entry-tag">${escapeHtml(makerLabel)}</span>` : ''}
-              ${reasonLabelText ? `<span class="entry-tag">${escapeHtml(reasonLabelText)}</span>` : ''}
-              ${ingredientsLabel ? `<span class="entry-tag">${escapeHtml(ingredientsLabel)}</span>` : ''}
-              ${starsLabel ? `<span class="entry-tag">${escapeHtml(starsLabel)}</span>` : ''}
-              ${rankLabelText ? `<span class="entry-tag">${escapeHtml(rankLabelText)}</span>` : ''}
-              ${likedLabel ? `<span class="entry-tag">${escapeHtml(likedLabel)}</span>` : ''}
-              ${mediaLabel ? `<span class="entry-tag">${escapeHtml(mediaLabel)}</span>` : ''}
-              ${mealLabel ? `<span class="entry-tag">${mealLabel}</span>` : ''}
-              ${cuisLabel ? `<span class="entry-tag">${cuisLabel}</span>` : ''}
-              ${sharedByLabel ? `<span class="entry-tag shared-by-badge">${escapeHtml(sharedByLabel)}</span>` : ''}
+            <div class="entry-card-top">
+              <span class="entry-when">${escapeHtml(whenLabel || relativeTime(entry.updatedAt))}</span>
+              ${isComplete ? '' : '<span class="entry-status">draft</span>'}
             </div>
-          </div>
-          <div class="entry-card-meta">
-            <span class="entry-status${isComplete ? ' complete' : ''}">${isComplete ? '✓ complete' : 'draft'}</span>
-            <span class="entry-updated">Updated ${relativeTime(entry.updatedAt)}</span>
-            <span class="entry-continue">${isComplete ? '📖 View Story →' : 'Continue →'}</span>
+            <h3>${escapeHtml(title)}</h3>
+            ${whereBits.length ? `<p class="entry-where">${escapeHtml(whereBits.join(' · '))}</p>` : ''}
+            ${chips.length ? `<div class="entry-card-tags">${chips.join('')}</div>` : ''}
           </div>
         </a>
         <div class="entry-card-actions">
-          ${isComplete ? `<button type="button" class="entry-icon-btn" title="Log this again" aria-label="Log &quot;${escapeHtml(title)}&quot; again" data-again="${escapeHtml(entry.id)}">🔁</button>` : ''}
-          ${isOwner ? `<button type="button" class="entry-icon-btn" title="Delete this entry" aria-label="Delete &quot;${escapeHtml(title)}&quot;" data-id="${escapeHtml(entry.id)}">🗑️</button>` : ''}
+          ${isComplete ? `<button type="button" class="entry-icon-btn" title="Log this again" aria-label="Log &quot;${escapeHtml(title)}&quot; again" data-again="${escapeHtml(entry.id)}">${AteWithMeIcons.svg('repeat')}</button>` : ''}
+          ${isOwner ? `<button type="button" class="entry-icon-btn danger" title="Delete this entry" aria-label="Delete &quot;${escapeHtml(title)}&quot;" data-id="${escapeHtml(entry.id)}">${AteWithMeIcons.svg('trash')}</button>` : ''}
         </div>
       `;
 
@@ -586,7 +585,39 @@ document.addEventListener('atewithme:ready', async () => {
     reader.readAsText(file);
   });
 
+  // A greeting that knows the time of day and whose journal this is.
+  (function greet() {
+    const h = new Date().getHours();
+    const part = h < 5 ? 'Late night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : h < 22 ? 'Good evening' : 'Late night';
+    const profile = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
+    const name = profile && profile.name ? profile.name.split(' ')[0] : '';
+    const g = document.getElementById('feed-greeting');
+    if (g) g.textContent = name ? `${part}, ${name}` : part;
+  })();
+
+  // The "More" menu opens under its button.
+  const morePop = document.getElementById('more-pop');
+  const moreBtn = document.getElementById('more-btn');
+  if (morePop && moreBtn) {
+    morePop.addEventListener('beforetoggle', (e) => {
+      if (e.newState !== 'open') return;
+      const r = moreBtn.getBoundingClientRect();
+      morePop.style.top = `${Math.round(r.bottom + 8)}px`;
+      morePop.style.left = `${Math.round(Math.min(r.left, window.innerWidth - 240))}px`;
+    });
+    morePop.addEventListener('click', (e) => {
+      if (e.target.closest('button')) { try { morePop.hidePopover(); } catch (err) { /* older browsers */ } }
+    });
+  }
+
   renderActiveFilter();
   await refreshEntriesCache();
   render();
+
+  // After the cards exist: how many meals, in the subtitle.
+  const sub = document.getElementById('feed-sub');
+  if (sub && allEntriesCache.length) {
+    const mine = allEntriesCache.filter((e) => e.ownerId === myId && e.status === 'complete').length;
+    if (mine) sub.textContent = `${mine} meal${mine === 1 ? '' : 's'} remembered. Pick one up, or log something new.`;
+  }
 });

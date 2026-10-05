@@ -102,6 +102,9 @@ const AteWithMeStorage = (() => {
         results.push({ path: photo.path, width: photo.width, height: photo.height, size: photo.size, caption });
       } else if (photo.dataUrl) {
         const path = await uploadMedia(entryId, photo.dataUrl, 'photo.jpg');
+        // Remember where it landed on the caller's object too, so the next save
+        // of the same entry reuses the file instead of uploading it again.
+        photo.path = path;
         results.push({ path, width: photo.width, height: photo.height, size: photo.size, caption });
       }
     }
@@ -117,6 +120,7 @@ const AteWithMeStorage = (() => {
         results.push({ kind: 'file', name: video.name, type: video.type, size: video.size, path: video.path });
       } else if (video.dataUrl) {
         const path = await uploadMedia(entryId, video.dataUrl, video.name || 'video');
+        video.path = path;
         results.push({ kind: 'file', name: video.name, type: video.type, size: video.size, path });
       }
     }
@@ -128,46 +132,69 @@ const AteWithMeStorage = (() => {
     if (file.path) return { name: file.name, type: file.type, size: file.size, path: file.path };
     if (file.dataUrl) {
       const path = await uploadMedia(entryId, file.dataUrl, file.name || 'file');
+      file.path = path;
       return { name: file.name, type: file.type, size: file.size, path };
     }
     return null;
   }
 
-  async function resolvePhotosForDisplay(photos) {
-    const results = [];
-    for (const photo of photos || []) {
-      results.push({ ...photo, url: await resolveSignedUrl(photo.path) });
+  // Signing one URL per round trip made a journal with photos crawl; one call
+  // for the whole batch is the difference between instant and a spinner.
+  async function signPaths(paths) {
+    const unique = Array.from(new Set((paths || []).filter(Boolean)));
+    const urls = new Map();
+    if (!unique.length) return urls;
+    const bucket = supabaseClient.storage.from(PHOTOS_BUCKET);
+    if (typeof bucket.createSignedUrls === 'function') {
+      try {
+        const { data, error } = await bucket.createSignedUrls(unique, 3600);
+        if (!error && Array.isArray(data)) {
+          data.forEach((d) => { if (d && d.path && d.signedUrl) urls.set(d.path, d.signedUrl); });
+        }
+      } catch (err) { /* fall back to one at a time below */ }
     }
-    return results;
+    await Promise.all(unique.filter((p) => !urls.has(p)).map(async (p) => {
+      const url = await resolveSignedUrl(p);
+      if (url) urls.set(p, url);
+    }));
+    return urls;
   }
 
-  async function resolveVideosForDisplay(videos) {
-    const results = [];
-    for (const video of videos || []) {
-      if (video.kind === 'link') {
-        results.push(video);
-      } else {
-        results.push({ ...video, url: await resolveSignedUrl(video.path) });
-      }
-    }
-    return results;
+  function mediaPaths(row) {
+    const paths = [];
+    (row.photos || []).forEach((p) => p && p.path && paths.push(p.path));
+    (row.videos || []).forEach((v) => v && v.kind !== 'link' && v.path && paths.push(v.path));
+    if (row.ingredients_file && row.ingredients_file.path) paths.push(row.ingredients_file.path);
+    return paths;
   }
 
-  async function resolveIngredientsFileForDisplay(file) {
-    if (!file) return null;
-    return { ...file, url: await resolveSignedUrl(file.path) };
+  const withUrl = (item, urls) => ({ ...item, url: urls.get(item.path) || null });
+
+  function resolvePhotosForDisplay(photos, urls) {
+    return (photos || []).map((photo) => withUrl(photo, urls));
+  }
+
+  function resolveVideosForDisplay(videos, urls) {
+    return (videos || []).map((video) => (video.kind === 'link' ? video : withUrl(video, urls)));
+  }
+
+  function resolveIngredientsFileForDisplay(file, urls) {
+    return file ? withUrl(file, urls) : null;
   }
 
   // ---------- row <-> entry mapping ----------
 
-  async function mapRowToEntry(row) {
+  // `urls` is optional: list views sign every row's media in one batch and pass
+  // it in; a single-entry fetch just signs its own.
+  async function mapRowToEntry(row, urls) {
+    const signed = urls || await signPaths(mediaPaths(row));
     const entry = { id: row.id, ownerId: row.owner_id };
     FIELD_MAP.forEach(([camel, snake]) => {
       entry[camel] = row[snake] !== undefined ? row[snake] : null;
     });
-    entry.photos = await resolvePhotosForDisplay(row.photos);
-    entry.videos = await resolveVideosForDisplay(row.videos);
-    entry.ingredientsFile = await resolveIngredientsFileForDisplay(row.ingredients_file);
+    entry.photos = resolvePhotosForDisplay(row.photos, signed);
+    entry.videos = resolveVideosForDisplay(row.videos, signed);
+    entry.ingredientsFile = resolveIngredientsFileForDisplay(row.ingredients_file, signed);
     return entry;
   }
 
@@ -208,7 +235,8 @@ const AteWithMeStorage = (() => {
       .select('*')
       .order('updated_at', { ascending: false });
     if (error || !data) return [];
-    return Promise.all(data.map(mapRowToEntry));
+    const urls = await signPaths(data.flatMap(mediaPaths));
+    return Promise.all(data.map((row) => mapRowToEntry(row, urls)));
   }
 
   // ---------- export / import ----------

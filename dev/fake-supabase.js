@@ -43,6 +43,19 @@
     entry_signatures: [],
   };
 
+  // Writes survive a page load (per browser tab), so a flow that saves and then
+  // navigates — capture → story, delete → list — can be exercised for real.
+  // Close the tab, or call window.__demoReset(), to get the seed back.
+  const PERSIST_KEY = '__atewithme_demo';
+  try {
+    const saved = sessionStorage.getItem(PERSIST_KEY);
+    if (saved) Object.assign(TABLES, JSON.parse(saved));
+  } catch (err) { /* private mode: just no persistence */ }
+  function persist() {
+    try { sessionStorage.setItem(PERSIST_KEY, JSON.stringify(TABLES)); } catch (err) { /* quota: fine */ }
+  }
+  window.__demoReset = () => { try { sessionStorage.removeItem(PERSIST_KEY); } catch (err) { /* */ } window.location.reload(); };
+
   // Row Level Security, imitated: the app should only ever see its own rows
   // plus anything explicitly shared. Without this the demo would show one
   // household five families' meals and every "is this scoped right" test
@@ -95,6 +108,7 @@
           created_at: new Date().toISOString(),
         }, r));
         TABLES[table] = (TABLES[table] || []).concat(pending);
+        persist();
         return api;
       },
       upsert(payload) {
@@ -107,6 +121,7 @@
           else list.push(r);
         });
         pending = rows;
+        persist();
         return api;
       },
       update(payload) { mode = 'update'; pending = payload; return api; },
@@ -130,12 +145,14 @@
         if (mode === 'update') {
           const hit = list.filter((r) => matches(r, filters));
           hit.forEach((r) => Object.assign(r, pending));
+          persist();
           return hit;
         }
         if (mode === 'delete') {
           const keep = list.filter((r) => !matches(r, filters));
           const removed = list.filter((r) => matches(r, filters));
           TABLES[table] = keep;
+          persist();
           return removed;
         }
         if (mode === 'insert' || mode === 'upsert') return pending || [];
@@ -223,7 +240,21 @@
     admin_set_role: () => 'power',
   };
 
-  let session = { user: { id: ME, email: 'alok@example.com' }, access_token: 'demo' };
+  // A stand-in for a signed Storage URL: a tinted plate with a dish on it.
+  function demoPhoto(path) {
+    let h = 0;
+    for (const c of String(path)) h = (h * 31 + c.charCodeAt(0)) % 360;
+    const dishes = ['🍛', '🍝', '🍜', '🥗', '🍣', '🌮', '🍕', '🥘', '🍰', '🥙'];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><defs><radialGradient id="g" cx=".3" cy=".25" r=".95"><stop offset="0" stop-color="hsl(${h} 88% 66%)"/><stop offset="1" stop-color="hsl(${(h + 34) % 360} 70% 26%)"/></radialGradient></defs><rect width="800" height="600" fill="url(#g)"/><text x="400" y="370" font-size="250" text-anchor="middle">${dishes[h % dishes.length]}</text></svg>`;
+    return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+  }
+
+  // ?demo=out starts signed out (for the login page and the logged-out nav); ?demo=in is the default.
+  const demoParam = new URLSearchParams(window.location.search).get('demo');
+  try { if (demoParam === 'out') sessionStorage.setItem('__atewithme_demo_out', '1'); if (demoParam === 'in') sessionStorage.removeItem('__atewithme_demo_out'); } catch (err) { /* */ }
+  let signedOut = false;
+  try { signedOut = sessionStorage.getItem('__atewithme_demo_out') === '1'; } catch (err) { /* */ }
+  let session = signedOut ? null : { user: { id: ME, email: 'alok@example.com' }, access_token: 'demo' };
 
   window.supabase = {
     createClient() {
@@ -251,7 +282,8 @@
         },
         storage: {
           from: () => ({
-            createSignedUrl: () => Promise.resolve({ data: { signedUrl: '' }, error: null }),
+            createSignedUrl: (path) => Promise.resolve({ data: { signedUrl: demoPhoto(path) }, error: null }),
+            createSignedUrls: (paths) => Promise.resolve({ data: paths.map((path) => ({ path, signedUrl: demoPhoto(path), error: null })), error: null }),
             upload: () => Promise.resolve({ data: {}, error: null }),
           }),
         },
@@ -310,6 +342,25 @@
                 },
                 error: null,
               });
+            }
+            // Smart fill: a tiny rule-based stand-in for the real extraction, so the whole
+            // type-a-sentence flow can be exercised offline. Demo only; it guesses from keywords.
+            if (!grounded && /You extract structured data/i.test(prompt)) {
+              const m = /Description: "([\s\S]*?)"\s*$/.exec(prompt);
+              const text = (m ? m[1] : '').trim();
+              const out = {};
+              const atM = /\bat ([A-Z][\w' ]+?)(?= with\b|,| for\b| —| -|\.|$)/.exec(text);
+              const withM = /\bwith ([A-Za-z' ]+?)(?= for\b|,| —| -|\.|$)/.exec(text);
+              out.food = text.split(/ at | with |,| — | - /i)[0].trim() || null;
+              if (atM) { out.placeName = atM[1].trim(); out.placeType = 'restaurant'; out.madeBy = 'chef-restaurant'; }
+              if (withM) { out.companionTypes = /mom|dad|family|wife|husband|kids|son|daughter/i.test(withM[1]) ? ['family'] : ['friends']; out.companionNames = withM[1].trim(); }
+              if (/birthday/i.test(text)) out.reason = 'birthday';
+              if (/anniversary/i.test(text)) out.reason = 'anniversary';
+              if (/five stars|5 stars|loved it/i.test(text)) { out.rating = 5; out.wouldEatAgain = 'yes'; }
+              if (/dinner/i.test(text)) out.mealType = 'dinner'; else if (/lunch/i.test(text)) out.mealType = 'lunch'; else if (/breakfast/i.test(text)) out.mealType = 'breakfast';
+              if (/biryani|curry|dosa|paneer/i.test(text)) out.cuisine = 'indian-restaurant';
+              if (/yesterday/i.test(text)) { const d = new Date(); d.setDate(d.getDate() - 1); out.ateOn = d.toISOString().slice(0, 10); }
+              return Promise.resolve({ data: { ok: true, body: { candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] } }, error: null });
             }
             return Promise.resolve({
               data: { ok: true, body: { candidates: [{ content: { parts: [{ text: '{}' }] } }] } },

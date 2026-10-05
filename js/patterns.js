@@ -128,7 +128,7 @@ const AteWithMePatterns = (() => {
     wrap.className = 'chart-table-wrap';
     wrap.innerHTML = `
       <button type="button" class="toggle-link chart-table-btn">Show the numbers</button>
-      <div class="insights-table-wrap chart-table" style="display: none;">
+      <div class="insights-table-wrap chart-table" tabindex="0" style="display: none;">
         <table class="insights-table">
           <thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
           <tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>
@@ -323,6 +323,7 @@ const AteWithMePatterns = (() => {
         const cell = document.createElement('span');
         cell.className = `rhythm-cell heat-${heatLevel(count)}`;
         cell.tabIndex = 0;
+        cell.setAttribute('role', 'img');
         const readable = timeOfDayLabel(bucket).replace(/^[^ ]+ /, '');
         cell.setAttribute('aria-label', `${dayName}, ${readable}: ${count}`);
         bindTip(cell, `${dayName} · ${readable} — ${count} ${count === 1 ? 'meal' : 'meals'}`);
@@ -396,6 +397,7 @@ const AteWithMePatterns = (() => {
         seg.className = `stack-seg ${seriesClass(sk)}`;
         seg.style.flexGrow = String(value);
         seg.tabIndex = 0;
+        seg.setAttribute('role', 'img');
         seg.setAttribute('aria-label', `${seriesLabel(sk)}, ${MONTH_SHORT[Number(m) - 1]} ${y}: ${value}`);
         bindTip(seg, `${MONTH_SHORT[Number(m) - 1]} ${y} · ${seriesLabel(sk)} — ${value}`);
         stack.appendChild(seg);
@@ -424,7 +426,7 @@ const AteWithMePatterns = (() => {
   // ---------- across the years ----------
 
   // Small multiples: one row per year, twelve month cells. Magnitude again,
-  // so the same one-hue ramp — a reader who learned "darker is busier" on the
+  // so the same one-hue ramp — a reader who learned "stronger is busier" on the
   // calendar does not have to learn a second language here.
   function renderYearGrid(hostId, entries) {
     const host = document.getElementById(hostId);
@@ -534,6 +536,7 @@ const AteWithMePatterns = (() => {
         seg.className = `stack-seg ${cls}`;
         seg.style.flexGrow = String(d[key]);
         seg.tabIndex = 0;
+        seg.setAttribute('role', 'img');
         seg.setAttribute('aria-label', `${name}, ${d.year}: ${d[key]}`);
         bindTip(seg, `${d.year} · ${name} — ${d[key]} of ${d.total}`);
         stack.appendChild(seg);

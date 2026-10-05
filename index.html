@@ -2,34 +2,39 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>8w/me — Your Food Story</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
+<title>8w/me — Every meal has a story</title>
+<meta name="description" content="8w/me (Ate With Me) is a free, private food journal. Say it in a sentence, snap a photo, and it fills in the rest.">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#F58A1F">
+<meta name="theme-color" content="#090604" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f0e4" media="(prefers-color-scheme: light)">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=9">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css?v=10">
 </head>
-<body>
+<body class="is-landing">
 
-<div class="brand-intro" id="brand-intro">
+<div class="brand-intro" id="brand-intro" aria-hidden="true">
   <div class="brand-intro-art">
-    <img class="bi-layer bi-reveal" src="icons/header-icon.png" alt="" aria-hidden="true">
+    <img class="bi-layer logo-light" src="icons/logo.png" alt="">
+    <img class="bi-layer logo-dark" src="icons/logo-dark.png" alt="">
   </div>
 </div>
 <script>
-// A one-time "the logo forms" moment on first open per session — never
+// A one-time "the logo arrives" moment on first open per session — never
 // replayed on the same visit's later page views, and skipped entirely on
-// repeat sessions. Runs inline, before paint, so a returning-this-session
-// visitor never sees a flash of it before it gets removed.
+// repeat sessions. Runs inline, before paint.
 (function () {
   var el = document.getElementById('brand-intro');
   var alreadyShown = true;
   try { alreadyShown = !!sessionStorage.getItem('bb_intro_shown'); sessionStorage.setItem('bb_intro_shown', '1'); } catch (e) {}
-  if (alreadyShown) { el.remove(); return; }
+  if (alreadyShown || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) { el.remove(); return; }
   el.addEventListener('animationend', function (e) {
     if (e.animationName === 'bi-overlay-out') el.remove();
   });
@@ -38,162 +43,174 @@
 
 <header class="nav" id="site-header"></header>
 
-<main>
+<main class="landing">
 
-  <section class="hero">
-    <div class="hero-text">
-      <p class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span> Ate With Me · free for everyone</p>
-      <h1>Every meal <em class="highlight">has a story.</em> Let's write yours.</h1>
-      <p class="hero-sub">
-        What you ate, who made it, who sat across from you, and why you loved it.
-        8w/me is a food journal for the meals worth remembering — no calorie counting, no pressure, no ads.
+  <!-- HERO -->
+  <section class="lp-hero">
+    <div class="lp-hero-copy">
+      <p class="lp-pill"><span class="pulse-dot" aria-hidden="true"></span> Free for everyone · Private by default · No ads</p>
+      <h1 class="lp-title">Every meal has a story. <span class="grad-text">Keep yours.</span></h1>
+      <p class="lp-lead">
+        8w/me is the food journal for the meals worth remembering. Say it in a sentence,
+        snap a photo, and it fills in the rest&nbsp;— the place, the people, the occasion.
       </p>
-      <div class="hero-actions">
-        <a href="smart-entry.html" class="btn btn-primary btn-large">Start my first entry</a>
-        <a href="#how-it-works" class="btn btn-ghost btn-large">See how it works</a>
+      <div class="lp-cta">
+        <a class="btn btn-primary btn-large" href="entry.html" data-cta>Start my journal</a>
+        <a class="btn btn-ghost btn-large" href="#how">See how it works</a>
       </div>
-      <ul class="trust-row">
-        <li>Free, always</li>
-        <li>Private by default</li>
-        <li>No ads</li>
+      <ul class="lp-proof">
+        <li>No calorie counting</li>
+        <li>No pressure to log daily</li>
+        <li>Delete your account any time</li>
       </ul>
     </div>
-    <div class="hero-art" aria-hidden="true">
-      <div class="phone">
-        <div class="phone-notch"></div>
-        <div class="phone-screen">
-          <p class="phone-kicker">Sunday dinner</p>
-          <div class="phone-photo"><span>🍛</span></div>
-          <h4>Butter Chicken at Rasoi</h4>
-          <p class="phone-stars">★★★★★ <span>Princeton, NJ</span></p>
-          <div class="phone-tags"><span>With Mom</span><span>Her birthday</span><span>Indian</span></div>
-          <p class="phone-quote">"It tasted like the restaurant we used to go to when I was a kid."</p>
+
+    <div class="lp-hero-art" aria-hidden="true">
+      <div class="lp-glow"></div>
+      <div class="demo">
+        <div class="demo-top">
+          <span class="demo-dots"><i></i><i></i><i></i></span>
+          <span class="demo-title">New entry</span>
+          <span class="demo-auto"><span data-icon="sparkle"></span> Smart fill</span>
         </div>
-        <div class="phone-chip phone-chip-a">📍 Where</div>
-        <div class="phone-chip phone-chip-b">👩 Who was there</div>
-        <div class="phone-chip phone-chip-c">💛 Why it mattered</div>
-      </div>
-    </div>
-  </section>
-
-  <section class="transformation" id="transformation">
-    <h2>The same dinner, before and after</h2>
-    <p class="section-sub">A photo and a caption become a memory worth keeping.</p>
-    <div class="transformation-row">
-      <div class="transformation-before">
-        <div class="before-photo" aria-hidden="true">📷</div>
-        <p class="before-caption">"Dinner with Mom"</p>
-      </div>
-      <div class="transformation-arrow" aria-hidden="true">→</div>
-      <div class="scrapbook-card">
-        <span class="scrapbook-photo" aria-hidden="true">🍛</span>
-        <h3>Sunday Dinner at Rasoi</h3>
-        <p class="scrapbook-dish">Butter Chicken · ★★★★★</p>
-        <div class="scrapbook-tags">
-          <span>📍 Princeton, NJ</span>
-          <span>👩 With Mom</span>
-          <span>🎂 Her Birthday</span>
+        <div class="demo-input">
+          <span class="demo-typed">Biryani at Dhaba with Mom — her birthday, loved it, five stars</span><i class="demo-caret"></i>
         </div>
-        <p class="scrapbook-quote">"Mom said this reminded her of the restaurant we used to visit when I was a kid."</p>
+        <div class="demo-tiles">
+          <div class="demo-tile d1"><span data-icon="clock"></span><small>When</small><b>Tonight · Dinner</b></div>
+          <div class="demo-tile d2"><span data-icon="pin"></span><small>Where</small><b>Dhaba</b></div>
+          <div class="demo-tile d3"><span data-icon="people"></span><small>Who</small><b>Mom</b></div>
+          <div class="demo-tile d4"><span data-icon="gift"></span><small>Occasion</small><b>Birthday</b></div>
+          <div class="demo-tile d5 wide"><span data-icon="heart"></span><small>Verdict</small><b class="demo-stars">★★★★★ <em>Perfect</em></b></div>
+        </div>
+        <div class="demo-save"><span>Save entry</span><span data-icon="check"></span></div>
+      </div>
+      <span class="float-chip fc1"><span data-icon="pin"></span> Dhaba</span>
+      <span class="float-chip fc2"><span data-icon="heart"></span> Mom's birthday</span>
+      <span class="float-chip fc3">★ 5.0</span>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS -->
+  <section class="lp-section" id="how">
+    <p class="eyebrow">How it works</p>
+    <h2 class="lp-h2">From plate to memory in <span class="grad-text">three moves.</span></h2>
+    <div class="lp-steps">
+      <article class="lp-step">
+        <span class="lp-num">01</span>
+        <h3>Say it</h3>
+        <p>Type a sentence, speak it, or drop in a photo. One box, no forms.</p>
+      </article>
+      <article class="lp-step">
+        <span class="lp-num">02</span>
+        <h3>We fill it in</h3>
+        <p>Dish, place, people, occasion, rating — pulled from what you said. You approve everything before it's saved.</p>
+      </article>
+      <article class="lp-step">
+        <span class="lp-num">03</span>
+        <h3>It comes back</h3>
+        <p>On this day, your patterns, where to eat next — your journal works for you long after the meal.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- BENTO -->
+  <section class="lp-section" id="features">
+    <p class="eyebrow">What's inside</p>
+    <h2 class="lp-h2">A journal that remembers <span class="grad-text">with you.</span></h2>
+
+    <div class="bento">
+      <article class="bento-tile b-capture">
+        <div class="bento-copy">
+          <h3>Capture in seconds</h3>
+          <p>The nine questions are still there — when, where, who, who cooked, why, what's in it, what you loved, photos — but they live on one screen, filled in for you, and every one is optional.</p>
+        </div>
+        <div class="bento-vis" aria-hidden="true">
+          <span class="mini-chip"><span data-icon="clock"></span> Tonight · Dinner</span>
+          <span class="mini-chip"><span data-icon="pin"></span> Dhaba</span>
+          <span class="mini-chip"><span data-icon="people"></span> Mom</span>
+          <span class="mini-chip"><span data-icon="chef"></span> Dhaba kitchen</span>
+          <span class="mini-chip"><span data-icon="gift"></span> Birthday</span>
+          <span class="mini-chip hot"><span data-icon="sparkle"></span> Filled in for you</span>
+        </div>
+      </article>
+
+      <article class="bento-tile b-otd">
+        <div class="bento-vis otd-vis" aria-hidden="true">
+          <div class="otd-card">
+            <span class="otd-plate">🍛</span>
+            <span><small>1 year ago today</small><b>Butter Chicken</b><i>★★★★☆ · Rasoi</i></span>
+          </div>
+        </div>
+        <div class="bento-copy">
+          <h3>On this day</h3>
+          <p>The meal you had a year ago, resurfaced when it means the most.</p>
+        </div>
+      </article>
+
+      <article class="bento-tile b-where">
+        <div class="bento-copy">
+          <h3>Where should we eat?</h3>
+          <p>Three honest tiers that never blend: your circle, anonymous community picks, and a guess off the web.</p>
+        </div>
+        <div class="bento-vis tiers" aria-hidden="true">
+          <span class="tier t1"><b>Your circle</b><i>rated by people you know</i></span>
+          <span class="tier t2"><b>Community</b><i>3+ households agree</i></span>
+          <span class="tier t3"><b>Web guess</b><i>clearly labelled</i></span>
+        </div>
+      </article>
+
+      <article class="bento-tile b-patterns">
+        <div class="bento-vis heat" id="lp-heat" aria-hidden="true"></div>
+        <div class="bento-copy">
+          <h3>Your patterns</h3>
+          <p>A year of meals as a heat map. Click any day to see what you ate.</p>
+        </div>
+      </article>
+
+      <article class="bento-tile b-ask">
+        <div class="bento-vis chat-vis" aria-hidden="true">
+          <span class="bub me">When did we last have Mom's biryani?</span>
+          <span class="bub ai">Sept 3, at home — you rated it five stars.</span>
+        </div>
+        <div class="bento-copy">
+          <h3>Ask your journal</h3>
+          <p>Chat with everything you've logged, in plain words.</p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- PRIVACY -->
+  <section class="lp-section lp-privacy" id="privacy">
+    <div class="privacy-card">
+      <p class="eyebrow">Your meals stay yours</p>
+      <h2 class="lp-h2">Private by default.<br><span class="grad-text">Shared on purpose.</span></h2>
+      <div class="privacy-grid">
+        <div class="privacy-item">
+          <span class="tile-ico"><span data-icon="lock"></span></span>
+          <h3>Only you, until you say so</h3>
+          <p>Nobody can see your entries or photos unless you share them — enforced in the database itself, not just in the app.</p>
+        </div>
+        <div class="privacy-item">
+          <span class="tile-ico"><span data-icon="share"></span></span>
+          <h3>One meal at a time</h3>
+          <p>Pick the people you ate with and send them a single memory. Take it back whenever you like.</p>
+        </div>
+        <div class="privacy-item">
+          <span class="tile-ico"><span data-icon="heart"></span></span>
+          <h3>Free, with nothing to sell</h3>
+          <p>No subscription, no paid tier, no ads. Pause or delete your account any time.</p>
+        </div>
       </div>
     </div>
   </section>
 
-  <section class="how-it-works" id="how-it-works">
-    <h2>It's as easy as eating</h2>
-    <p class="section-sub">Three steps. No forms that feel like homework.</p>
-    <div class="steps">
-      <div class="step">
-        <div class="step-num">1</div>
-        <div class="step-icon">🍽️</div>
-        <h3>You eat something</h3>
-        <p>A snack, a feast, a lucky bite off someone's plate — anything counts.</p>
-      </div>
-      <div class="step">
-        <div class="step-num">2</div>
-        <div class="step-icon">✍️</div>
-        <h3>You jot it down</h3>
-        <p>Quick and simple — add as much or as little as you want.</p>
-      </div>
-      <div class="step">
-        <div class="step-num">3</div>
-        <div class="step-icon">📖</div>
-        <h3>It becomes your story</h3>
-        <p>Every entry adds to your own flavor-filled scrapbook.</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="whats-inside" id="whats-inside">
-    <h2>What you can capture</h2>
-    <p class="section-sub">Every entry can hold as much of the story as you like.</p>
-    <div class="cards">
-      <div class="card">
-        <div class="card-icon">🍛</div>
-        <h3>What you ate</h3>
-        <p>The dish, the drink, the dessert — whatever it was.</p>
-      </div>
-      <div class="card">
-        <div class="card-icon">⏰</div>
-        <h3>When you ate it</h3>
-        <p>Breakfast rush, midnight snack, or a lazy Sunday lunch.</p>
-      </div>
-      <div class="card">
-        <div class="card-icon">👨‍👩‍👧‍👦</div>
-        <h3>Who you ate with</h3>
-        <p>Family, friends, or a quiet table just for you.</p>
-      </div>
-      <div class="card">
-        <div class="card-icon">👩‍🍳</div>
-        <h3>Who made it</h3>
-        <p>Mom's kitchen, a favorite restaurant, or your own hands.</p>
-      </div>
-      <div class="card">
-        <div class="card-icon">🎉</div>
-        <h3>Why it was made</h3>
-        <p>A birthday, a random Tuesday, or just because you asked nicely.</p>
-      </div>
-      <div class="card">
-        <div class="card-icon">🥕</div>
-        <h3>What went into it</h3>
-        <p>The ingredients and little touches that made it, it.</p>
-      </div>
-      <div class="card">
-        <div class="card-icon">💛</div>
-        <h3>Why you loved it</h3>
-        <p>The taste, the smell, the memory — your own words.</p>
-      </div>
-      <div class="card">
-        <div class="card-icon">📸</div>
-        <h3>A few pictures</h3>
-        <p>Because some meals deserve to be remembered in color.</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="privacy-band" id="privacy">
-    <p class="eyebrow eyebrow-light">your meals stay yours</p>
-    <h2>Private by default.<br>Shared on purpose.</h2>
-    <div class="privacy-grid">
-      <div class="privacy-item">
-        <h3>Only you, until you say so</h3>
-        <p>Nobody can see your entries or photos unless you share them. That rule is enforced in the database itself, not just in the app.</p>
-      </div>
-      <div class="privacy-item">
-        <h3>Share one meal at a time</h3>
-        <p>Pick the people you ate with and send them a single memory. Take it back whenever you like.</p>
-      </div>
-      <div class="privacy-item">
-        <h3>Free, with nothing to sell</h3>
-        <p>No subscription, no paid tier, no ads. Pause or delete your account any time.</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="get-started" id="get-started">
-    <h2>Ready for your first entry?</h2>
-    <p class="section-sub">Start with tonight's dinner, or the best meal you ever remember.</p>
-    <a href="smart-entry.html" class="btn btn-primary btn-large">Start my first entry</a>
+  <!-- FINAL CTA -->
+  <section class="lp-section lp-final" id="get-started">
+    <h2 class="lp-display">Your next meal is <span class="grad-text">worth remembering.</span></h2>
+    <p class="section-sub">Start with tonight's dinner — or the best meal you ever had.</p>
+    <a class="btn btn-primary btn-large" href="entry.html" data-cta>Start my journal — it's free</a>
   </section>
 
 </main>
@@ -204,11 +221,11 @@
 <script src="js/supabase-config.js"></script>
 <script src="js/vendor/capacitor-splash-screen.js"></script>
 <script src="js/splash.js"></script>
-<script src="js/icons.js?v=2"></script>
-<script src="js/partials.js?v=6"></script>
+<script src="js/icons.js?v=3"></script>
+<script src="js/partials.js?v=7"></script>
 <script src="js/profile.js?v=4"></script>
 <script src="js/geo.js?v=3"></script>
-<script src="js/main.js?v=2"></script>
-<script src="js/index-gate.js?v=2"></script>
+<script src="js/main.js?v=3"></script>
+<script src="js/index-gate.js?v=3"></script>
 </body>
 </html>

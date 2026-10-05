@@ -3,81 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Quick Log — 8w/me</title>
-<link rel="icon" href="icons/icon-192.png">
-<link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#F58A1F">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=9">
+<meta name="color-scheme" content="light dark">
+<title>Opening — 8w/me</title>
+<meta name="robots" content="noindex">
+<script>
+// This page used to be one step of the nine-step form. Everything now lives on one
+// screen, so old links and bookmarks forward there (the box on that screen does what this page did).
+(function () {
+  var q = new URLSearchParams(location.search), id = q.get('id');
+  var target = 'entry.html' + (id ? '?id=' + encodeURIComponent(id) : '') + '';
+  location.replace(target);
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=entry.html"></noscript>
 </head>
-<body>
-
-<header class="nav" id="site-header"></header>
-
-<main class="wizard">
-  <div class="wizard-card" style="margin-top: 40px;">
-    <p class="wizard-kicker">for when there's no time to lose</p>
-    <h1>⚡ Quick Log</h1>
-    <p class="wizard-help">Just the food. We'll quietly fill in the rest — you can always add more later.</p>
-
-    <div class="field-group">
-      <input
-        type="text"
-        id="quick-food-name"
-        class="text-input"
-        placeholder="What did you eat or drink?"
-        autocomplete="off"
-        style="font-size: 1.2rem; padding: 20px 22px;"
-      >
-    </div>
-
-    <div class="quick-capture-preview" id="capture-preview">
-      <div class="quick-capture-row">
-        <span class="quick-capture-icon">🕰️</span>
-        <span id="capture-when">—</span>
-      </div>
-      <div class="quick-capture-row">
-        <span class="quick-capture-icon">📍</span>
-        <span id="capture-where">Finding your location...</span>
-      </div>
-      <div class="quick-capture-row" id="capture-context-row" style="display: none;">
-        <span class="quick-capture-icon">✨</span>
-        <span id="capture-context"></span>
-      </div>
-    </div>
-
-    <div class="wizard-actions" style="border-top: none; padding-top: 8px;">
-      <a href="entry.html" class="wizard-link-start">📝 Use the Full Form Instead</a>
-      <div class="wizard-actions-right">
-        <button type="button" class="btn btn-primary btn-large" id="log-it-btn" disabled>⚡ Log It</button>
-      </div>
-    </div>
-
-    <p class="saved-toast" id="saved-toast">🎉 Logged! Add more details anytime from My Entries.</p>
-  </div>
-</main>
-
-<footer class="footer" id="site-footer"></footer>
-
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="js/supabase-config.js"></script>
-<script src="js/vendor/capacitor-splash-screen.js"></script>
-<script src="js/splash.js"></script>
-<script src="js/auth.js"></script>
-<script src="js/idle-timeout.js"></script>
-<script src="js/engagement.js"></script>
-<script src="js/icons.js?v=2"></script>
-<script src="js/partials.js?v=6"></script>
-<script src="js/platform.js"></script>
-<script src="js/track.js?v=1"></script>
-<script src="js/storage.js?v=5"></script>
-<script src="js/labels.js?v=2"></script>
-<script src="js/profile.js?v=4"></script>
-<script src="js/geo.js?v=3"></script>
-<script src="js/search.js?v=1"></script>
-<script src="js/quick-log.js?v=3"></script>
-</body>
+<body><p><a href="entry.html">Continue to 8w/me</a></p></body>
 </html>

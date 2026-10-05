@@ -49,7 +49,7 @@ document.addEventListener('atewithme:ready', async () => {
       card.innerHTML = `
         <div>${NUDGE_ICONS[n.type]} ${escapeHtmlNotif(n.message)}</div>
         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-          <a href="smart-entry.html" class="btn btn-primary">✨ New Entry</a>
+          <a href="entry.html" class="btn btn-primary">New entry</a>
           <button type="button" class="btn btn-back" data-dismiss>Not now</button>
         </div>
       `;
