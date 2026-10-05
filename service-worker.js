@@ -17,6 +17,8 @@ const APP_SHELL = [
   'js/entries-list.js',
   'js/stats.js',
   'js/graph.js',
+  'js/graph-data.js',
+  'js/graph-nudge.js',
   'js/graph-view.js',
   'js/ranking.js',
   'manifest.json',

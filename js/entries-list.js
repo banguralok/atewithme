@@ -248,6 +248,10 @@ document.addEventListener('atewithme:ready', async () => {
     if (typeof checkForCrossUserDuplicates === 'function') {
       checkForCrossUserDuplicates(allEntriesCache).catch(() => {});
     }
+    // "N new connections in your graph". Fire and forget: the list is already on screen.
+    if (typeof AteWithMeGraphNudge !== 'undefined') {
+      AteWithMeGraphNudge.render('graph-nudge', allEntriesCache, myId).catch(() => {});
+    }
   }
 
   // A person can be attached to a meal three ways — as a saved family member,

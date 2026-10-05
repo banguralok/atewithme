@@ -1990,6 +1990,27 @@
     .kg-panel { block-size: auto; }
   }
 
+  /* ---------- the feed's nudge toward the graph ---------- */
+  .feed-cards > .graph-nudge { grid-column: 1 / -1; }
+  .graph-nudge-card {
+    position: relative; display: flex; align-items: center; gap: 14px; padding: 14px 14px 14px 16px; border-radius: var(--r-lg);
+    background: linear-gradient(135deg, color-mix(in oklab, var(--cat-5) 15%, transparent), var(--surface) 72%);
+    border: 1px solid color-mix(in oklab, var(--cat-5) 32%, var(--line)); box-shadow: var(--hi), var(--sh-1); color: var(--text);
+    -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  }
+  .gn-mark { display: grid; place-items: center; flex: none; inline-size: 50px; block-size: 50px; border-radius: 16px; color: var(--text); background: var(--surface-hi); border: 1px solid var(--line); }
+  .gn-copy { flex: 1; min-inline-size: 0; }
+  .gn-title { margin: 0; font: 650 1.02rem var(--font-display); letter-spacing: -.02em; }
+  .gn-sub { margin: 2px 0 0; font-size: .86rem; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gn-x { flex: none; }
+  @media (max-width: 560px) {
+    .graph-nudge-card { flex-wrap: wrap; }
+    .gn-copy { flex-basis: calc(100% - 130px); }
+    .gn-x { order: 2; margin-inline-start: auto; }
+    .gn-cta { order: 3; flex-basis: 100%; }
+    .gn-sub { white-space: normal; }
+  }
+
   @keyframes kg-sheet { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
   @keyframes kg-flow { to { stroke-dashoffset: -24; } }
   @keyframes kg-pulse { 0% { transform: scale(1); opacity: .95; } 100% { transform: scale(1.7); opacity: 0; } }

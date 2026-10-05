@@ -263,6 +263,18 @@ const AteWithMeGraph = (() => {
       pool.forEach((n) => { if (chosen.size < caps.person) chosen.add(n); });
       keptNodes.push(...pool.filter((n) => chosen.has(n)));
     });
+    // Whatever is new since the caller last looked gets a seat even past the caps
+    // (up to six, four on a phone), so every "new connection" the feed or Stats
+    // counts can actually be found, ringed, on the graph on that same screen. People first.
+    const since = ctx.lastVisit || null;
+    if (since) {
+      const have = new Set(keptNodes.map((n) => n.id));
+      const priority = { person: 0, place: 1, dish: 2, cuisine: 3, taste: 4 };
+      [...reg.values()].filter((n) => !have.has(n.id) && n.bornMs > since)
+        .sort((a, b) => priority[a.type] - priority[b.type] || rank(a, b))
+        .slice(0, ctx.compact ? 4 : 6)
+        .forEach((n) => keptNodes.push(n));
+    }
     const kept = new Set(keptNodes.map((n) => n.id));
 
     // ---- links among them ----
@@ -309,6 +321,7 @@ const AteWithMeGraph = (() => {
     const model = {
       scope, now, ctx, reg, kept, entryRefs, entryById, entries,
       nodes: keptNodes,
+      newIds: new Set(since ? keptNodes.filter((n) => n.bornMs > since).map((n) => n.id) : []),
       edges,
       you: { id: 'you', type: 'you', label: 'You', avatar: ctx.meAvatar || null },
       avgAll: ratedAll.length ? ratedAll.reduce((s, e) => s + Number(e.rating), 0) / ratedAll.length : null,

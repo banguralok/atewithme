@@ -54,7 +54,19 @@
   function persist() {
     try { sessionStorage.setItem(PERSIST_KEY, JSON.stringify(TABLES)); } catch (err) { /* quota: fine */ }
   }
-  window.__demoReset = () => { try { sessionStorage.removeItem(PERSIST_KEY); } catch (err) { /* */ } window.location.reload(); };
+  // The food graph remembers, per browser, when it was last looked at and when its feed
+  // nudge was dismissed. A demo should open in the pitch state — the feed saying "3 new
+  // connections in your graph" — so the first load seeds a "last looked" date from a while
+  // back (once; real use afterwards moves it), and a reset puts it back.
+  const GRAPH_KEYS = [`atewithme:graph-visit:${ME}`, `atewithme:graph-nudge-dismissed:${ME}`];
+  function seedGraphMemory() {
+    try { if (!localStorage.getItem(GRAPH_KEYS[0])) localStorage.setItem(GRAPH_KEYS[0], String(Date.parse('2026-05-01T00:00:00Z'))); } catch (err) { /* */ }
+  }
+  seedGraphMemory();
+  window.__demoReset = () => {
+    try { sessionStorage.removeItem(PERSIST_KEY); GRAPH_KEYS.forEach((k) => localStorage.removeItem(k)); } catch (err) { /* */ }
+    window.location.reload();
+  };
 
   // Row Level Security, imitated: the app should only ever see its own rows
   // plus anything explicitly shared. Without this the demo would show one
@@ -374,7 +386,8 @@
 
   const badge = () => {
     const el = document.createElement('div');
-    el.textContent = 'DEMO DATA — not your real journal';
+    el.innerHTML = 'DEMO DATA — not your real journal · <a href="#" id="demo-reset" style="color:#ffd9a8;text-decoration:underline">reset the demo</a>';
+    el.querySelector('#demo-reset').addEventListener('click', (e) => { e.preventDefault(); window.__demoReset(); });
     el.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:999;background:#4a352a;color:#fff8ef;'
       + 'font:700 12px Nunito,sans-serif;text-align:center;padding:5px;letter-spacing:.05em;';
     document.body.appendChild(el);

@@ -240,7 +240,7 @@ const AteWithMeGraphView = (() => {
       return {
         meId: opts.meId, meName: opts.meName, meAvatar: opts.meAvatar, family: opts.family,
         names: opts.names, outShares: opts.outShares, sharedAt: opts.sharedAt,
-        scope: S.scope, compact: S.W < 560, now: new Date(),
+        scope: S.scope, compact: S.W < 560, now: new Date(), lastVisit: opts.lastVisit || null,
       };
     }
 
@@ -258,8 +258,7 @@ const AteWithMeGraphView = (() => {
       S.model = G.build(opts.entries, ctxFor());
       const M = S.model;
       // "New since you last looked": things whose first meal was logged (or first shared with you) after the last visit.
-      S.newIds = new Set();
-      if (opts.lastVisit) M.nodes.forEach((n) => { if (M.reg.get(n.id).bornMs > opts.lastVisit) S.newIds.add(n.id); });
+      S.newIds = M.newIds;
       S.sim = makeSim(M, S.W, S.H, seedPositions);
       S.sim.settle(seedPositions ? 150 : 340, seedPositions ? 0.45 : 1);
 

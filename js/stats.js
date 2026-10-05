@@ -118,30 +118,12 @@ async function mountFoodGraph(all, meId) {
   const section = document.getElementById('kg-insights');
   const body = document.getElementById('kg-insights-body');
   const profile = (typeof AteWithMeProfile !== 'undefined' && AteWithMeProfile.get()) || {};
-  const isMine = (e) => !e.ownerId || e.ownerId === meId;
-  const mine = all.filter(isMine);
+  const { outShares, sharedAt, names } = await AteWithMeGraphData.loadContext(all, meId);
 
-  const [outRows, inRows] = await Promise.all([AteWithMeStorage.listMyShares(), AteWithMeStorage.listSharesToMe()]);
-  const outShares = new Map();
-  const addOut = (entryId, userId) => {
-    if (!outShares.has(entryId)) outShares.set(entryId, []);
-    if (!outShares.get(entryId).includes(userId)) outShares.get(entryId).push(userId);
-  };
-  outRows.forEach((r) => {
-    if (r.entryId) addOut(r.entryId, r.userId);
-    else if (r.tripId) mine.filter((e) => e.tripId === r.tripId).forEach((e) => addOut(e.id, r.userId));
-  });
-  const sharedAt = new Map(inRows.map((r) => [r.entryId, r.createdAt]));
-
-  const ids = new Set(all.filter((e) => !isMine(e)).map((e) => e.ownerId));
-  outShares.forEach((users) => users.forEach((u) => ids.add(u)));
-  const directory = await AteWithMeStorage.getDirectoryEntries([...ids]);
-  const names = new Map(directory.map((d) => [d.id, { name: d.name, avatar: d.avatar }]));
-
-  const visitKey = `atewithme:graph-visit:${meId}`;
-  let lastVisit = null;
-  try { lastVisit = Number(localStorage.getItem(visitKey)) || null; } catch (err) { /* private mode: just no "new" badge */ }
-  setTimeout(() => { try { localStorage.setItem(visitKey, String(Date.now())); } catch (err) { /* */ } }, 3000);
+  // "New since your last visit" is measured from here; the visit itself is
+  // recorded a few seconds in, so a page opened and instantly closed doesn't count.
+  const lastVisit = AteWithMeGraphData.getLastVisit(meId);
+  setTimeout(() => AteWithMeGraphData.markVisit(meId), 3000);
 
   let view = null;
   view = AteWithMeGraphView.mount(root, {
