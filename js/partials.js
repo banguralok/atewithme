@@ -50,6 +50,24 @@ function buildSiteHeader(isSignedIn) {
   `;
 }
 
+// Phone layout: the header's links collapse and these five sit at the bottom
+// of the screen instead, within thumb reach (CSS shows it only on narrow
+// screens). The centre button is the main action: a new entry.
+function buildTabBar() {
+  const path = window.location.pathname.split('/').pop() || 'index.html';
+  const tab = (href, icon, label, match) => {
+    const on = (match || [href]).includes(path) ? ' aria-current="page"' : '';
+    return `<a href="${href}" class="tab"${on}>${AteWithMeIcons.svg(icon)}<span>${label}</span></a>`;
+  };
+  return `
+    ${tab('entries.html', 'book', 'Entries')}
+    ${tab('quick-log.html', 'bolt', 'Quick log')}
+    <a href="smart-entry.html" class="tab tab-new" aria-label="New entry">${AteWithMeIcons.svg('plus')}</a>
+    ${tab('stats.html', 'chart', 'Stats', ['stats.html', 'patterns.html', 'ranking.html', 'year.html'])}
+    ${tab('profile.html', 'person', 'You')}
+  `;
+}
+
 const SITE_FOOTER = `
 <p>Made with 💛 for everyone who loves to eat.</p>
 `;
@@ -89,6 +107,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   const footer = document.getElementById('site-footer');
   if (header) {
     header.innerHTML = buildSiteHeader(isSignedIn);
+    if (isSignedIn && !document.getElementById('tab-bar')) {
+      const bar = document.createElement('nav');
+      bar.id = 'tab-bar';
+      bar.className = 'tab-bar';
+      bar.setAttribute('aria-label', 'Main');
+      bar.innerHTML = buildTabBar();
+      document.body.appendChild(bar);
+    }
     const signOutBtn = document.getElementById('nav-sign-out');
     if (signOutBtn) {
       signOutBtn.addEventListener('click', async (e) => {

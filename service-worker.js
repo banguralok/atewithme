@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atewithme-v1';
+const CACHE_NAME = 'atewithme-v2';
 
 const APP_SHELL = [
   'index.html',
