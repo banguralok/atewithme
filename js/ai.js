@@ -49,6 +49,8 @@ const AteWithMeAI = (() => {
       '',
       'Rules:',
       '- Only fill in fields that are clearly stated or strongly implied. Leave anything uncertain as null — never invent details.',
+      '- "food" is only the dish itself, in one to five words — like "Shakarpara" or "Butter chicken with naan". Never a sentence: leave out who made it, where, when, and how it tasted, because those have their own fields.',
+      '- "reflection" is what the person said about how it tasted or felt, or why it was special, kept close to their own words. Leave it null if they only named the food.',
       '- Resolve relative dates ("yesterday", "last night", "this morning") into an exact YYYY-MM-DD date using today\'s date above.',
       '- If a field has an "Other" variant (e.g. cuisineOther), only use it when the value doesn\'t fit the fixed options, describing it in a couple of words.',
       '- For mentionedFamily, list any of the known family members above who were said to be present, using their exact name/relationship as listed.',

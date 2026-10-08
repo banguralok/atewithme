@@ -55,21 +55,36 @@ const AteWithMeShare = (() => {
     ctx.restore();
   }
 
-  function wrapText(ctx, text, x, y, maxWidth, lineHeight) {
-    const words = String(text).split(' ');
+  function wrapLines(ctx, text, maxWidth) {
+    const words = String(text).split(/\s+/).filter(Boolean);
+    const lines = [];
     let line = '';
     for (let i = 0; i < words.length; i++) {
-      const testLine = line + words[i] + ' ';
+      const testLine = line ? `${line} ${words[i]}` : words[i];
       if (ctx.measureText(testLine).width > maxWidth && line) {
-        ctx.fillText(line, x, y);
-        line = words[i] + ' ';
-        y += lineHeight;
+        lines.push(line);
+        line = words[i];
       } else {
         line = testLine;
       }
     }
-    ctx.fillText(line, x, y);
-    return y + lineHeight;
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  // Draws wrapped text and returns the y just below it. With maxLines, a text
+  // that would run longer is cut off with an ellipsis instead of spilling over
+  // whatever is drawn beneath it.
+  function wrapText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
+    let lines = wrapLines(ctx, text, maxWidth);
+    if (maxLines && lines.length > maxLines) {
+      lines = lines.slice(0, maxLines);
+      let last = lines[maxLines - 1];
+      while (last && ctx.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1).trimEnd();
+      lines[maxLines - 1] = `${last}…`;
+    }
+    lines.forEach((line, i) => ctx.fillText(line, x, y + i * lineHeight));
+    return y + lines.length * lineHeight;
   }
 
   // Never rejects: a photo that fails to load resolves to null and is simply
@@ -182,10 +197,22 @@ const AteWithMeShare = (() => {
         y += 20;
       }
 
+      // The title decides how tall the card's text block is, so the facts are
+      // placed from where the title actually ended — never from a fixed offset.
+      // A long title steps down in size and, past three lines, ends in "…".
+      const title = entry.food || 'A Food Memory';
+      const maxTextWidth = W - PAD * 2;
       ctx.fillStyle = INK;
-      ctx.font = '700 52px Georgia, serif';
-      wrapText(ctx, entry.food || 'A Food Memory', PAD, y + 10, W - PAD * 2, 58);
-      y += 90;
+      let titleSize = 52;
+      let titleLine = 58;
+      ctx.font = `700 ${titleSize}px Georgia, serif`;
+      if (wrapLines(ctx, title, maxTextWidth).length > 2) {
+        titleSize = 40;
+        titleLine = 48;
+        ctx.font = `700 ${titleSize}px Georgia, serif`;
+      }
+      const titleEnd = wrapText(ctx, title, PAD, y + 10, maxTextWidth, titleLine, 3);
+      y = titleEnd - titleLine + 80;
 
       ctx.font = '400 26px Georgia, serif';
       ctx.fillStyle = INK_SOFT;
@@ -206,9 +233,13 @@ const AteWithMeShare = (() => {
 
       if (entry.reflection) {
         y += 20;
-        ctx.font = 'italic 400 26px Georgia, serif';
-        ctx.fillStyle = INK;
-        y = wrapText(ctx, `"${entry.reflection}"`, PAD, y, W - PAD * 2, 36);
+        // Only as many lines as fit above the footer.
+        const room = Math.min(6, Math.floor(((H - 90) - y) / 36));
+        if (room >= 1) {
+          ctx.font = 'italic 400 26px Georgia, serif';
+          ctx.fillStyle = INK;
+          y = wrapText(ctx, `"${entry.reflection}"`, PAD, y, W - PAD * 2, 36, room);
+        }
       }
 
       drawFooter(ctx);

@@ -24,7 +24,7 @@ document.addEventListener('atewithme:ready', async () => {
   const words = (s) => String(s || '').trim().split(/\s+/).filter(Boolean).length;
 
   const el = {
-    text: $('cap-text'), box: $('cap-box'), photos: $('cap-photos'),
+    text: $('cap-text'), feel: $('cap-feel'), box: $('cap-box'), photos: $('cap-photos'),
     photoBtn: $('cap-photo-btn'), photoInput: $('cap-photo-input'),
     micBtn: $('cap-mic-btn'), micLabel: $('cap-mic-label'),
     fill: $('cap-fill-btn'), fillLabel: $('cap-fill-label'), hint: $('cap-hint'),
@@ -316,6 +316,19 @@ document.addEventListener('atewithme:ready', async () => {
     updateSaveState();
     scheduleSave();
   });
+
+  // The feeling lives in its own field so it never has to be squeezed into the
+  // dish name. Same data as the "What made it great?" sheet (entry.reflection).
+  el.feel.addEventListener('input', () => {
+    entry.reflection = el.feel.value.trim() ? el.feel.value : null;
+    touch('reflection');
+    renderPreview();
+    renderTiles();
+    scheduleSave();
+  });
+  function syncFeel() {
+    if (document.activeElement !== el.feel) el.feel.value = entry.reflection || '';
+  }
 
   el.text.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
@@ -767,7 +780,7 @@ document.addEventListener('atewithme:ready', async () => {
     return { render };
   }
 
-  function afterSheetChange(rerender = true) { renderPreview(); updateSaveState(); scheduleSave(); if (rerender) renderTiles(); }
+  function afterSheetChange(rerender = true) { renderPreview(); updateSaveState(); syncFeel(); scheduleSave(); if (rerender) renderTiles(); }
 
   // ---------- WHEN ----------
   makeSheet('when', 'When', 'When did you eat it?', `
@@ -1203,6 +1216,37 @@ document.addEventListener('atewithme:ready', async () => {
     el.barMsg.textContent = ready ? (editing ? 'Changes autosave as you go.' : 'Autosaves as you go.') : 'Name the dish to save — a word is enough.';
   }
 
+  // The dish name is what the app matches against earlier entries ("have I had
+  // this before?"), counts, and prints as the headline of a shared card — so a
+  // finished entry never keeps a whole sentence there. A story typed into the
+  // dish box is split by smart fill; if that can't produce a short name, the
+  // sentence is kept as the feeling and the person is asked for the dish.
+  const STORY_WORDS = 8;
+  async function ensureShortDishName() {
+    if (words(entry.food) < STORY_WORDS) return true;
+    const story = entry.food.trim();
+    el.saveBtn.disabled = true; el.draftBtn.disabled = true;
+    if (!usedSmartFill) {
+      say('That reads like a story — pulling out the dish and what made it good…');
+      await smartFill();
+    }
+    el.saveBtn.disabled = false; el.draftBtn.disabled = false;
+    if (words(entry.food) < STORY_WORDS) return true;
+
+    el.box.classList.remove('is-shake'); void el.box.offsetWidth; el.box.classList.add('is-shake');
+    if (!entry.reflection) {
+      entry.reflection = story; touch('reflection');
+      entry.food = '';
+      renderAll();
+      scheduleSave();
+      say('Your words are kept as the note below — now name the dish in a word or two, like "Shakarpara".', 'error');
+    } else {
+      say('That is long for a dish name — trim it to just the dish, like "Shakarpara". Your note below stays as it is.', 'error');
+    }
+    el.text.focus();
+    return false;
+  }
+
   async function finish() {
     if (!entry.food.trim()) {
       el.box.classList.remove('is-shake'); void el.box.offsetWidth; el.box.classList.add('is-shake');
@@ -1210,6 +1254,7 @@ document.addEventListener('atewithme:ready', async () => {
       el.text.focus();
       return;
     }
+    if (!(await ensureShortDishName())) return;
     el.saveBtn.disabled = true; el.draftBtn.disabled = true;
     const wasNew = storedStatus !== 'complete';
     const ok = await save({ final: true });
@@ -1239,6 +1284,7 @@ document.addEventListener('atewithme:ready', async () => {
 
   function renderAll() {
     el.text.value = entry.food;
+    syncFeel();
     autosizeFallback();
     renderPhotos(); renderTiles(); renderPreview(); syncFill(); updateSaveState();
     // keep any open sheet in step
