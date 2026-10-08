@@ -132,18 +132,48 @@ const AteWithMeGraphView = (() => {
   // left, below, above); a label that would land on another label or node simply
   // stays hidden until you hover or select. Nothing overlaps, nothing is lost.
 
-  function placeLabels(items, W, H) {
+  // The replay's stops. Monthly once the journal spans three months; before that
+  // a month-by-month replay would have one or two stops, so it steps by week (or
+  // by day for a journal under two weeks old) and a new journal can replay too.
+  function buildSteps(first, now) {
+    const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const monthly = [];
+    let y = first.getFullYear(); let m = first.getMonth();
+    while (y < now.getFullYear() || (y === now.getFullYear() && m <= now.getMonth())) {
+      const end = new Date(y, m + 1, 0);
+      monthly.push({ label: end.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }), cutoff: iso(end) });
+      m += 1; if (m > 11) { m = 0; y += 1; }
+    }
+    if (monthly.length >= 3) return monthly;
+
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const spanDays = Math.max(0, Math.round((today - first) / 86400000));
+    const unit = spanDays >= 14 ? 7 : 1;
+    const steps = [];
+    for (let t = unit - 1; ; t += unit) {
+      const end = new Date(first.getFullYear(), first.getMonth(), first.getDate() + t);
+      steps.push({ label: end.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }), cutoff: iso(end) });
+      if (end >= today || steps.length > 40) break;
+    }
+    return steps;
+  }
+
+  // k is the current zoom. A label keeps the same size on screen however far in
+  // you are, so in graph units it takes up 1/k of the space — zooming into a
+  // crowded corner is what lets the labels hidden at k = 1 find room.
+  function placeLabels(items, W, H, k = 1) {
     const boxes = items.map((i) => ({ id: i.id, x0: i.x - i.r, y0: i.y - i.r, x1: i.x + i.r, y1: i.y + i.r }));
     const hit = (b, own) => boxes.some((o) => o.id !== own && b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
     const out = new Map();
     items.slice().sort((a, b) => b.prio - a.prio).forEach((i) => {
-      const w = i.text.length * 6.5 + 6;
-      const h = 15;
+      const w = (i.text.length * 6.5 + 6) / k;
+      const h = 15 / k;
+      const g1 = 4 / k; const g2 = 7 / k; const g3 = 2 / k; const g4 = 14 / k; const g5 = 6 / k;
       const opts = [
-        { x0: i.x + i.r + 4, y0: i.y - h / 2, anchor: 'start', tx: i.x + i.r + 7, ty: i.y + 4 },
-        { x0: i.x - i.r - 4 - w, y0: i.y - h / 2, anchor: 'end', tx: i.x - i.r - 7, ty: i.y + 4 },
-        { x0: i.x - w / 2, y0: i.y + i.r + 2, anchor: 'middle', tx: i.x, ty: i.y + i.r + 14 },
-        { x0: i.x - w / 2, y0: i.y - i.r - 2 - h, anchor: 'middle', tx: i.x, ty: i.y - i.r - 6 },
+        { x0: i.x + i.r + g1, y0: i.y - h / 2, anchor: 'start', tx: i.x + i.r + g2, ty: i.y + g1 },
+        { x0: i.x - i.r - g1 - w, y0: i.y - h / 2, anchor: 'end', tx: i.x - i.r - g2, ty: i.y + g1 },
+        { x0: i.x - w / 2, y0: i.y + i.r + g3, anchor: 'middle', tx: i.x, ty: i.y + i.r + g4 },
+        { x0: i.x - w / 2, y0: i.y - i.r - g3 - h, anchor: 'middle', tx: i.x, ty: i.y - i.r - g5 },
       ];
       for (const o of opts) {
         const b = { x0: o.x0, y0: o.y0, x1: o.x0 + w, y1: o.y0 + h };
@@ -169,6 +199,7 @@ const AteWithMeGraphView = (() => {
       layers: { person: true, place: true, dish: true, cuisine: true, taste: true },
       selected: null, hover: null, model: null, sim: null, W: 0, H: 0, vis: new Map(),
       cutoff: null, step: 0, steps: [], playing: null, newIds: new Set(), drag: null, raf: 0,
+      z: { k: 1, x: 0, y: 0 },
     };
     const E = { nodes: new Map(), edges: new Map() };
 
@@ -193,14 +224,21 @@ const AteWithMeGraphView = (() => {
           <svg id="kg-svg" role="group" aria-labelledby="kg-title kg-desc" focusable="false">
             <defs>${['person', 'place', 'dish', 'cuisine', 'taste', 'you'].map((t) => `<radialGradient id="kg-g-${t}"><stop offset="0" style="stop-color:var(--kg-${t});stop-opacity:var(--kg-glow)"/><stop offset="1" style="stop-color:var(--kg-${t});stop-opacity:0"/></radialGradient>`).join('')}</defs>
             <g class="kg-world" id="kg-world">
-              <g id="kg-orbits" aria-hidden="true"></g>
-              <g id="kg-edges" aria-hidden="true"></g>
-              <g id="kg-nodes"></g>
-              <g id="kg-labels" aria-hidden="true"></g>
+              <g class="kg-zoom-g" id="kg-zoomg">
+                <g id="kg-orbits" aria-hidden="true"></g>
+                <g id="kg-edges" aria-hidden="true"></g>
+                <g id="kg-nodes"></g>
+                <g id="kg-labels" aria-hidden="true"></g>
+              </g>
             </g>
           </svg>
+          <div class="kg-zoom" role="group" aria-label="Zoom the graph">
+            <button type="button" class="kg-zoom-btn" data-zoom="in" aria-label="Zoom in" title="Zoom in (+)">+</button>
+            <button type="button" class="kg-zoom-btn" data-zoom="out" aria-label="Zoom out" title="Zoom out (−)">−</button>
+            <button type="button" class="kg-zoom-btn kg-zoom-fit" data-zoom="reset" aria-label="Reset zoom" title="Fit everything (0)" hidden>Fit</button>
+          </div>
           <p class="kg-empty" id="kg-empty" hidden></p>
-          <p class="kg-hint" id="kg-hint">Tap a node · drag to rearrange</p>
+          <p class="kg-hint" id="kg-hint">Tap a node · drag to rearrange · pinch to zoom</p>
           <p class="sr-only" id="kg-desc"></p>
           <p class="sr-only" id="kg-live" role="status" aria-live="polite"></p>
         </div>
@@ -224,6 +262,7 @@ const AteWithMeGraphView = (() => {
     const stage = $('#kg-stage');
     const svg = $('#kg-svg');
     const world = $('#kg-world');
+    const zoomG = $('#kg-zoomg');
     const gOrbits = $('#kg-orbits');
     const gEdges = $('#kg-edges');
     const gNodes = $('#kg-nodes');
@@ -233,6 +272,64 @@ const AteWithMeGraphView = (() => {
     if ((typeof AteWithMeIcons !== 'undefined')) AteWithMeIcons.hydrate(root);
 
     const overlayMode = () => !(window.matchMedia && window.matchMedia('(min-width: 980px)').matches);
+
+    // ---------- zoom ----------
+    // The graph is laid out once at 1×. Zooming only moves the camera — a scale
+    // and a shift on one inner group — so nothing is re-simulated and every node
+    // keeps its place. Below 1× the picture simply sits smaller in the middle.
+    const MIN_K = 0.6;
+    const MAX_K = 4;
+    function clampZoom() {
+      const z = S.z;
+      z.k = clamp(z.k, MIN_K, MAX_K);
+      if (z.k <= 1) { z.x = (S.W - S.W * z.k) / 2; z.y = (S.H - S.H * z.k) / 2; return; }
+      z.x = clamp(z.x, S.W - S.W * z.k, 0);
+      z.y = clamp(z.y, S.H - S.H * z.k, 0);
+    }
+    function applyZoomStyle(animate) {
+      const z = S.z;
+      clampZoom();
+      if (animate && !reduceMotion()) {
+        stage.classList.add('is-zoom-anim');
+        clearTimeout(applyZoomStyle.t);
+        applyZoomStyle.t = setTimeout(() => stage.classList.remove('is-zoom-anim'), 280);
+      }
+      zoomG.style.transform = `translate(${z.x.toFixed(1)}px, ${z.y.toFixed(1)}px) scale(${z.k.toFixed(3)})`;
+      svg.style.setProperty('--kg-z', z.k.toFixed(3));
+      stage.classList.toggle('is-zoomed', z.k > 1.001);
+      const fit = root.querySelector('[data-zoom="reset"]');
+      if (fit) fit.hidden = Math.abs(z.k - 1) < 0.001;
+      const zin = root.querySelector('[data-zoom="in"]');
+      if (zin) zin.disabled = z.k >= MAX_K - 0.001;
+      const zout = root.querySelector('[data-zoom="out"]');
+      if (zout) zout.disabled = z.k <= MIN_K + 0.001;
+    }
+    function applyZoom(animate) {
+      applyZoomStyle(animate);
+      layoutLabels();
+    }
+    // cx, cy are in graph-box pixels: the point that should stay under the cursor / fingers.
+    function zoomAt(factor, cx, cy, animate) {
+      const z = S.z;
+      const k2 = clamp(z.k * factor, MIN_K, MAX_K);
+      if (Math.abs(k2 - z.k) < 0.0005) return;
+      const f = k2 / z.k;
+      z.x = cx - (cx - z.x) * f;
+      z.y = cy - (cy - z.y) * f;
+      z.k = k2;
+      applyZoom(animate);
+    }
+    function resetZoom(animate) {
+      S.z.k = 1; S.z.x = 0; S.z.y = 0;
+      applyZoom(animate);
+    }
+    function centerOn(id) {
+      const rec = E.nodes.get(id);
+      if (!rec || S.z.k <= 1) return;
+      S.z.x = S.W / 2 - rec.x * S.z.k;
+      S.z.y = S.H / 2 - rec.y * S.z.k;
+      applyZoom(true);
+    }
 
     // ---------- build + draw ----------
 
@@ -255,6 +352,8 @@ const AteWithMeGraphView = (() => {
 
     function rebuild(seedPositions) {
       stopPlay();
+      S.z = { k: 1, x: 0, y: 0 };
+      applyZoomStyle();
       S.model = G.build(opts.entries, ctxFor());
       const M = S.model;
       // "New since you last looked": things whose first meal was logged (or first shared with you) after the last visit.
@@ -262,18 +361,11 @@ const AteWithMeGraphView = (() => {
       S.sim = makeSim(M, S.W, S.H, seedPositions);
       S.sim.settle(seedPositions ? 150 : 340, seedPositions ? 0.45 : 1);
 
-      // timeline: one stop per month from the first meal, ending on "today"
+      // timeline: one stop per month from the first meal, ending on "today" —
+      // or per week / per day while the journal is still young (see buildSteps)
       S.steps = [];
       const first = M.range.from && G.parseDay(M.range.from);
-      if (first) {
-        const now = new Date();
-        let y = first.getFullYear(); let m = first.getMonth();
-        while (y < now.getFullYear() || (y === now.getFullYear() && m <= now.getMonth())) {
-          const end = new Date(y, m + 1, 0);
-          S.steps.push({ label: end.toLocaleDateString(undefined, { month: 'short', year: 'numeric' }), cutoff: `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}` });
-          m += 1; if (m > 11) { m = 0; y += 1; }
-        }
-      }
+      if (first) S.steps = buildSteps(first, new Date());
       range.max = String(Math.max(0, S.steps.length - 1));
       range.value = range.max;
       S.cutoff = null;
@@ -335,7 +427,7 @@ const AteWithMeGraphView = (() => {
           if (!rec.off) {
             label.setAttribute('text-anchor', 'middle');
             label.setAttribute('x', rec.x.toFixed(1));
-            label.setAttribute('y', (rec.y + rec.sn.r + 14).toFixed(1));
+            label.setAttribute('y', (rec.y + rec.sn.r + 14 / S.z.k).toFixed(1));
           }
           label.classList.add('is-hover');
         };
@@ -471,7 +563,7 @@ const AteWithMeGraphView = (() => {
           prio: (id === 'you' ? 1e6 : 0) + (id === S.selected ? 5e5 : 0) + (rel && rel.has(id) ? 1e5 : 0) + count, forced,
         });
       });
-      const out = placeLabels(items, S.W, S.H);
+      const out = placeLabels(items, S.W, S.H, S.z.k);
       E.nodes.forEach((rec, id) => {
         const o = out.get(id);
         rec.off = o || null;
@@ -591,6 +683,7 @@ const AteWithMeGraphView = (() => {
       }
       S.selected = null;
       select(id);
+      centerOn(id);
       stage.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center' });
     }
 
@@ -602,15 +695,16 @@ const AteWithMeGraphView = (() => {
       const rec = E.nodes.get(id);
       if (!sn || !rec) return;
       const rect = svg.getBoundingClientRect();
-      S.drag = { id, sx: ev.clientX, sy: ev.clientY, moved: false, rect, ox: sn.x - (ev.clientX - rect.left), oy: sn.y - (ev.clientY - rect.top), pid: ev.pointerId };
+      const k = S.z.k;
+      S.drag = { id, k, sx: ev.clientX, sy: ev.clientY, moved: false, rect, ox: sn.x - (ev.clientX - rect.left) / k, oy: sn.y - (ev.clientY - rect.top) / k, pid: ev.pointerId };
       try { rec.g.setPointerCapture(ev.pointerId); } catch (err) { /* synthetic pointer */ }
       const move = (e) => {
         const d = S.drag;
         if (!d || e.pointerId !== d.pid) return;
         if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5) return;
         if (!d.moved) { d.moved = true; sn.fixed = true; stage.classList.add('is-dragging', 'has-touched'); runLive(); }
-        sn.x = clamp(d.ox + (e.clientX - d.rect.left), sn.r + 6, S.W - sn.r - 6);
-        sn.y = clamp(d.oy + (e.clientY - d.rect.top), sn.r + 6, S.H - sn.r - 6);
+        sn.x = clamp(d.ox + (e.clientX - d.rect.left) / d.k, sn.r + 6, S.W - sn.r - 6);
+        sn.y = clamp(d.oy + (e.clientY - d.rect.top) / d.k, sn.r + 6, S.H - sn.r - 6);
         S.live = 40;
       };
       const up = (e) => {
@@ -662,7 +756,7 @@ const AteWithMeGraphView = (() => {
       $('#kg-level').innerHTML = `
         <span class="kg-level-name"><span data-icon="sparkle"></span> ${esc(L.name)}</span>
         <span class="kg-level-bar" aria-hidden="true"><i style="inline-size:${Math.round(L.progress * 100)}%"></i></span>
-        <span class="kg-level-note">${L.next ? `${L.toNext} more things to reach ${esc(L.next)}` : 'The whole galaxy, mapped'}</span>`;
+        <span class="kg-level-note">${L.next ? `${L.toNext} more things to reach ${esc(L.next)}` : 'The whole universe, mapped'}</span>`;
       if ((typeof AteWithMeIcons !== 'undefined')) AteWithMeIcons.hydrate($('#kg-level'));
 
       const nu = $('#kg-new');
@@ -823,6 +917,12 @@ const AteWithMeGraphView = (() => {
     root.addEventListener('click', (ev) => {
       const t = ev.target.closest('button, a');
       if (!t || !root.contains(t)) return;
+      if (t.dataset.zoom) {
+        if (t.dataset.zoom === 'in') zoomAt(1.5, S.W / 2, S.H / 2, true);
+        else if (t.dataset.zoom === 'out') zoomAt(1 / 1.5, S.W / 2, S.H / 2, true);
+        else resetZoom(true);
+        return;
+      }
       if (t.dataset.scope) {
         if (S.scope === t.dataset.scope) return;
         S.scope = t.dataset.scope;
@@ -858,6 +958,74 @@ const AteWithMeGraphView = (() => {
     root.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') clearSelection(); });
     // clicking empty space clears the selection
     svg.addEventListener('pointerdown', (ev) => { if (ev.target === svg || ev.target.closest('#kg-orbits')) clearSelection(); });
+
+    // + / − / 0 while focus is in the graph
+    stage.addEventListener('keydown', (ev) => {
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if (ev.key === '+' || ev.key === '=') { ev.preventDefault(); zoomAt(1.5, S.W / 2, S.H / 2, true); }
+      else if (ev.key === '-' || ev.key === '_') { ev.preventDefault(); zoomAt(1 / 1.5, S.W / 2, S.H / 2, true); }
+      else if (ev.key === '0') { ev.preventDefault(); resetZoom(true); }
+    });
+
+    // Ctrl/⌘ + scroll (which is also how a trackpad pinch arrives) zooms toward the
+    // cursor. A plain scroll is left alone so the page keeps scrolling past the graph.
+    svg.addEventListener('wheel', (ev) => {
+      if (!(ev.ctrlKey || ev.metaKey)) return;
+      ev.preventDefault();
+      const r = svg.getBoundingClientRect();
+      // A mouse-wheel notch reports ±100 and a trackpad pinch reports a few units a
+      // frame; capping each event keeps a notch to roughly one step instead of a leap.
+      zoomAt(Math.exp(-clamp(ev.deltaY, -60, 60) * 0.0065), ev.clientX - r.left, ev.clientY - r.top);
+    }, { passive: false });
+
+    // Two fingers pinch; one finger (or the mouse) on the empty background pans once
+    // zoomed in. Nodes keep their own drag, so a gesture has to start on empty space.
+    const touches = new Map();
+    let gesture = null;
+    const stagePoint = (ev) => { const r = svg.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+    const gestureFrom = () => {
+      const pts = [...touches.values()];
+      if (pts.length >= 2) {
+        const [a, b] = pts;
+        return { mode: 'pinch', d0: Math.hypot(b.x - a.x, b.y - a.y) || 1, c0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, z0: { ...S.z } };
+      }
+      if (pts.length === 1 && S.z.k > 1) return { mode: 'pan', p0: pts[0], z0: { ...S.z } };
+      return null;
+    };
+    svg.addEventListener('pointerdown', (ev) => {
+      if (ev.target.closest('.kg-node')) return;
+      touches.set(ev.pointerId, stagePoint(ev));
+      try { svg.setPointerCapture(ev.pointerId); } catch (err) { /* synthetic pointer */ }
+      gesture = gestureFrom();
+      if (gesture) stage.classList.add('is-panning');
+    });
+    svg.addEventListener('pointermove', (ev) => {
+      if (!touches.has(ev.pointerId)) return;
+      touches.set(ev.pointerId, stagePoint(ev));
+      if (!gesture) return;
+      const pts = [...touches.values()];
+      if (gesture.mode === 'pinch' && pts.length >= 2) {
+        const [a, b] = pts;
+        const k2 = clamp(gesture.z0.k * (Math.hypot(b.x - a.x, b.y - a.y) / gesture.d0), MIN_K, MAX_K);
+        const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const wx = (gesture.c0.x - gesture.z0.x) / gesture.z0.k;
+        const wy = (gesture.c0.y - gesture.z0.y) / gesture.z0.k;
+        S.z.k = k2; S.z.x = c.x - wx * k2; S.z.y = c.y - wy * k2;
+        applyZoom();
+      } else if (gesture.mode === 'pan' && pts.length === 1) {
+        S.z.x = gesture.z0.x + (pts[0].x - gesture.p0.x);
+        S.z.y = gesture.z0.y + (pts[0].y - gesture.p0.y);
+        applyZoomStyle();
+      }
+    });
+    const endTouch = (ev) => {
+      if (!touches.delete(ev.pointerId)) return;
+      gesture = gestureFrom();
+      if (!gesture) stage.classList.remove('is-panning');
+      if (S.z.k > 1 || S.z.k < 1) layoutLabels();
+    };
+    svg.addEventListener('pointerup', endTouch);
+    svg.addEventListener('pointercancel', endTouch);
     stage.addEventListener('pointerdown', () => stage.classList.add('has-touched'), { once: true });
 
     // keep the picture right when the box changes size (rotate a phone, resize a window)

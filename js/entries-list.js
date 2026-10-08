@@ -208,6 +208,13 @@ document.addEventListener('atewithme:ready', async () => {
   const occasionFilter = urlParams.get('occasion');
   const monthFilter = urlParams.get('month');
   if (urlParams.get('q')) searchInput.value = urlParams.get('q');
+  // 20 to a page: the list is as long as your journal, and nobody should have to
+  // scroll a year of meals to reach an old one. The page lives in the URL so a
+  // refresh, or Back from an entry, lands where you were.
+  const PAGE_SIZE = 20;
+  const pagerEl = document.getElementById('entries-pager');
+  let page = Math.max(1, parseInt(urlParams.get('page'), 10) || 1);
+  let lastFilterSig = null;
   let hiddenIds = new Set();
   let pendingDelete = null;
   let smartSearchIds = null;
@@ -337,6 +344,15 @@ document.addEventListener('atewithme:ready', async () => {
     const entries = allEntries.filter((e) => matchesFilters(e, query));
 
     listEl.innerHTML = '';
+    pagerEl.hidden = true;
+
+    // A new search or filter starts over at page 1; deleting or undoing keeps your place.
+    const sig = [query, statusFilter, smartSearchIds ? `smart:${smartSearchForQuery}` : ''].join('|');
+    if (lastFilterSig !== null && sig !== lastFilterSig) page = 1;
+    lastFilterSig = sig;
+    const pages = Math.max(1, Math.ceil(entries.length / PAGE_SIZE));
+    page = Math.min(Math.max(1, page), pages);
+    const pageEntries = entries.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
     const smartActive = !!(smartSearchIds && smartSearchForQuery === query && query);
     smartSearchActiveNote.style.display = smartActive && entries.length > 0 ? 'block' : 'none';
@@ -362,7 +378,7 @@ document.addEventListener('atewithme:ready', async () => {
     listEl.style.display = 'flex';
     noResultsEl.style.display = 'none';
 
-    entries.forEach((entry) => {
+    pageEntries.forEach((entry) => {
       const wrap = document.createElement('article');
       const title = entry.food || 'Untitled entry';
       const isComplete = entry.status === 'complete';
@@ -448,6 +464,62 @@ document.addEventListener('atewithme:ready', async () => {
         const newId = await AteWithMeStorage.duplicateForLogAgain(source);
         window.location.href = `entry.html?id=${encodeURIComponent(newId)}`;
       });
+    });
+
+    renderPager(entries.length, pages);
+    syncPageUrl();
+  }
+
+  // 1 … 4 5 6 … 12: always the first, the last, and the pages around this one.
+  function pageWindow(current, total) {
+    const keep = [...new Set([1, total, current - 1, current, current + 1])]
+      .filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
+    const out = [];
+    keep.forEach((n, i) => { if (i && n - keep[i - 1] > 1) out.push('…'); out.push(n); });
+    return out;
+  }
+
+  function renderPager(total, pages) {
+    if (pages <= 1) { pagerEl.hidden = true; pagerEl.innerHTML = ''; return; }
+    const from = (page - 1) * PAGE_SIZE + 1;
+    const to = Math.min(total, page * PAGE_SIZE);
+    const nums = pageWindow(page, pages).map((n) => (n === '…'
+      ? '<span class="pager-gap" aria-hidden="true">…</span>'
+      : `<button type="button" class="pager-num" data-page="${n}" aria-label="Page ${n}"${n === page ? ' aria-current="page"' : ''}>${n}</button>`)).join('');
+    pagerEl.innerHTML = `
+      <p class="pager-info" aria-live="polite">Showing ${from === to ? from : `${from}–${to}`} of ${total}</p>
+      <div class="pager-controls">
+        <button type="button" class="pager-btn" data-page="${page - 1}"${page === 1 ? ' disabled' : ''}>‹ Prev</button>
+        ${nums}
+        <button type="button" class="pager-btn" data-page="${page + 1}"${page === pages ? ' disabled' : ''}>Next ›</button>
+      </div>`;
+    pagerEl.hidden = false;
+  }
+
+  function syncPageUrl() {
+    const u = new URL(window.location.href);
+    if (page > 1) u.searchParams.set('page', String(page)); else u.searchParams.delete('page');
+    if (u.toString() !== window.location.href) window.history.replaceState({}, '', u.toString());
+  }
+
+  pagerEl.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-page]');
+    if (!b || b.disabled) return;
+    page = Number(b.dataset.page);
+    render();
+    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    listEl.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+  });
+
+  // A way back up once you have scrolled a while.
+  const toTop = document.getElementById('to-top');
+  if (toTop) {
+    const sync = () => { toTop.hidden = window.scrollY < 900; };
+    window.addEventListener('scroll', sync, { passive: true });
+    sync();
+    toTop.addEventListener('click', () => {
+      const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
     });
   }
 

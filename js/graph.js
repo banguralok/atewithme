@@ -31,6 +31,11 @@ const AteWithMeGraph = (() => {
     { name: 'Web', min: 25 },
     { name: 'Constellation', min: 50 },
     { name: 'Galaxy', min: 100 },
+    // Past Galaxy there is still somewhere to go — a long-time journal keeps a goal
+    // in front of it instead of a full bar and nothing left to earn.
+    { name: 'Galaxy Cluster', min: 200 },
+    { name: 'Supercluster', min: 400 },
+    { name: 'Universe', min: 800 },
   ];
 
   const RELATION_LABEL = {
