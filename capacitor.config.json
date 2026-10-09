@@ -3,7 +3,7 @@
   "appName": "8w/me",
   "webDir": "www",
   "server": {
-    "url": "https://atewithme3.netlify.app",
+    "url": "https://atewithme.netlify.app",
     "cleartext": false
   },
   "plugins": {
