@@ -44,6 +44,23 @@ document.addEventListener('atewithme:ready', async () => {
       continue;
     }
 
+    if (n.type === 'reaction') {
+      card.innerHTML = `
+        <div>${escapeHtmlNotif(n.message)}</div>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+          <a href="entry-view.html?id=${encodeURIComponent(n.entryId)}" class="btn btn-primary">See it</a>
+          <button type="button" class="btn btn-back" data-dismiss>Got it</button>
+        </div>
+      `;
+      card.querySelector('[data-dismiss]').addEventListener('click', async () => {
+        await AteWithMeStorage.updateNotificationStatus(n.id, 'dismissed');
+        card.remove();
+        maybeShowEmpty();
+      });
+      listEl.appendChild(card);
+      continue;
+    }
+
     const NUDGE_ICONS = { nudge_new_user: '📖', nudge_week: '🍽️', nudge_month: '💭' };
     if (NUDGE_ICONS[n.type]) {
       card.innerHTML = `

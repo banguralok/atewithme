@@ -901,6 +901,48 @@
   .to-top:hover { border-color: var(--accent); color: var(--accent); }
   @media (max-width: 860px) { .to-top { inset-inline-end: 16px; inset-block-end: calc(104px + env(safe-area-inset-bottom)); } }
 
+  /* reactions: a one-tap reply on a shared meal, and who replied on yours */
+  .reactions-slot:empty { display: none; }
+  .react-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-block: 20px 4px; }
+  .react-prompt { margin-inline-end: 4px; font: 600 .72rem var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
+  .react-btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--surface); color: var(--text);
+    font: 600 .92rem var(--font-body); cursor: pointer;
+    transition: border-color .2s, background .2s, transform .15s var(--ease);
+  }
+  .react-btn:hover { border-color: var(--accent); }
+  .react-btn:active { transform: scale(.96); }
+  .react-btn:focus-visible, .react-qbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .react-btn[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 16%, var(--surface)); }
+  .react-emoji { font-size: 1.3rem; line-height: 1; display: inline-block; }
+  .is-popping .react-emoji, .react-qbtn.is-popping { animation: react-pop .46s var(--ease); }
+  @keyframes react-pop { 0% { transform: scale(1); } 40% { transform: scale(1.6) rotate(-8deg); } 100% { transform: scale(1); } }
+  .react-note { min-block-size: 1.4em; margin: 6px 2px 0; font-size: .85rem; color: var(--text-2); }
+  .react-note.error { color: var(--danger); }
+  .react-strip {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-block: 18px 4px; padding: 12px 14px;
+    border-radius: var(--r-md); border: 1px solid var(--line); background: var(--well);
+  }
+  .react-strip-title { margin-inline-end: 4px; font: 600 .72rem var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
+  .react-person { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: .88rem; font-weight: 600; }
+  /* on the feed */
+  .entry-card-reactrow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 0 16px 10px calc(104px + 28px); margin-block-start: -4px; }
+  .entry-card-reactrow .react-prompt { margin-inline-end: 2px; }
+  @media (max-width: 560px) { .entry-card-reactrow { padding-inline-start: calc(84px + 22px); } }
+  .react-quick { display: inline-flex; gap: 2px; }
+  .react-qbtn {
+    inline-size: 38px; block-size: 38px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+    background: transparent; font-size: 1.15rem; line-height: 1; cursor: pointer;
+    opacity: .85; transition: opacity .2s, background .2s, transform .15s var(--ease);
+  }
+  .react-qbtn:hover { opacity: 1; background: var(--well); }
+  .react-qbtn:active { transform: scale(.9); }
+  .react-qbtn[aria-pressed="true"] { opacity: 1; background: color-mix(in oklab, var(--accent) 22%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .react-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; background: color-mix(in oklab, var(--accent) 13%, transparent); font-size: .8rem; font-weight: 700; }
+  .react-flash { font-size: .78rem; color: var(--danger); align-self: center; }
+  .insights-sub { margin-inline-start: 8px; font: 500 .7rem var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
+
   /* ---------- pills & badges ---------- */
   .pill, .entry-tag, .story-static-chip, .story-badge, .idea-tag, .entry-status, .role-admin-badge {
     display: inline-flex; align-items: center; gap: 6px;
@@ -2081,6 +2123,7 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .kg-world, .kg-zoom-g, .kg-in, .kg-edge, .kg-label { transition: none; }
+    .is-popping .react-emoji, .react-qbtn.is-popping { animation: none; }
     .kg-panel.is-open { animation: none; }
   }
 }
