@@ -301,16 +301,32 @@
       first_entry: '2024-01-03', last_entry: '2026-09-11',
       days_opened: 40, days_opened_without_logging: 17, pct_pure_remember: 43, last_seen: '2026-09-11',
     })),
-    admin_sharing: () => [
-      { what: 'share_tapped', kind: 'entry', times: 14, people: 4 },
-      { what: 'share_tapped', kind: 'trip', times: 2, people: 1 },
-      { what: 'share_dismissed', kind: 'entry', times: 5, people: 3 },
-      { what: 'entry_shared', kind: 'entry', times: 9, people: 3 },
-      { what: 'trip_shared', kind: 'trip', times: 1, people: 1 },
-      { what: 'reaction_love', kind: 'entry', times: 7, people: 3 },
-      { what: 'reaction_yum', kind: 'entry', times: 5, people: 2 },
-      { what: 'reaction_want', kind: 'entry', times: 2, people: 2 },
-    ],
+    // A believable month, plus whatever is done during the demo itself: tap Share,
+    // close the share menu, react to a meal — then open Insights and the numbers moved.
+    admin_sharing: () => {
+      const rows = new Map([
+        ['share_tapped|entry', { what: 'share_tapped', kind: 'entry', times: 14, people: 4 }],
+        ['share_tapped|trip', { what: 'share_tapped', kind: 'trip', times: 2, people: 1 }],
+        ['share_dismissed|entry', { what: 'share_dismissed', kind: 'entry', times: 5, people: 3 }],
+        ['entry_shared|entry', { what: 'entry_shared', kind: 'entry', times: 9, people: 3 }],
+        ['trip_shared|trip', { what: 'trip_shared', kind: 'trip', times: 1, people: 1 }],
+        ['reaction_love|entry', { what: 'reaction_love', kind: 'entry', times: 7, people: 3 }],
+        ['reaction_yum|entry', { what: 'reaction_yum', kind: 'entry', times: 5, people: 2 }],
+        ['reaction_want|entry', { what: 'reaction_want', kind: 'entry', times: 2, people: 2 }],
+      ]);
+      const bump = (what, kind) => {
+        const key = `${what}|${kind}`;
+        if (!rows.has(key)) rows.set(key, { what, kind, times: 0, people: 1 });
+        rows.get(key).times += 1;
+      };
+      const SHARE = /^(share_tapped|share_dismissed|entry_shared|trip_shared|year_shared)$/;
+      (TABLES.events || []).forEach((e) => {
+        if (!SHARE.test(e.name)) return;
+        bump(e.name, e.name === 'trip_shared' ? 'trip' : e.name === 'year_shared' ? 'year' : ((e.props && e.props.kind) || 'entry'));
+      });
+      (TABLES.reactions || []).forEach((r) => { if (!String(r.id).startsWith('demo-reaction-')) bump(`reaction_${r.kind}`, 'entry'); });
+      return Array.from(rows.values()).sort((a, b) => (a.what + a.kind).localeCompare(b.what + b.kind));
+    },
     admin_weekly: () => [{ week: '2026-09-07', people_opened: 4, sessions: 11, entries: 6 }],
     admin_pages: () => [{ page: 'entries.html', views: 210, people: 5 }],
     admin_list_roles: () => seed.households.map((h, i) => ({

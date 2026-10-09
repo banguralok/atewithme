@@ -33,6 +33,8 @@ python3 scripts/dev-server.py 5174 --demo  # seeded demo data, no network — se
 
 - Open `http://localhost:5174` and the feed opens in its "pitch" state: **"6 new connections in your graph"**. Tap through to Stats for the graph.
 - Edits you make persist per browser tab. The **reset the demo** link in the bar at the bottom (or `__demoReset()` in the console) puts everything back — data, and the graph's "last looked" memory — so the next person sees it fresh.
+- Everything recent is in it, so it can be shown as it now is: reactions already given on the host's meals (❤️ 1 😋 1 chips on the feed, a **Reactions** strip on the entry) and one-tap reactions on the meals shared with them; a bell with two unread notifications (a reaction, and a meal shared with them), a read one still in the list, and an **Archive** of older ones; the graph's zoom, levels and replay; the paged entries list; and Insights → "Is Share being used?", whose numbers move as you tap Share, close the share menu or react.
+- What the demo cannot show: it has no database, so the *database* parts — the rules about who may react or see what, and the triggers that write a notification when someone reacts or shares — are not exercised. Those notifications are seeded, not produced, and smart fill is a stub (it returns nothing, so a long sentence in the dish box ends at "name the dish" rather than being split).
 - `?demo=out` starts signed out (landing page, sign-in). Signing out in the demo really signs you out (sign back in with anything typed); `?demo=in` returns to the signed-in start; `?demo=idle` turns off the demo's "never idle-sign-out" shortcut so the real 15-minute behaviour can be tested.
 
 You'll need your own Supabase project's URL and anon key filled into `js/supabase-config.js`, and the migrations in `supabase/` run in order (see the table in `ROADMAP.md` for which ones already have been, for the project this was built against).
@@ -47,7 +49,7 @@ npx cap sync android
 npx cap run android          # requires Android Studio + SDK installed, and a connected device/emulator
 ```
 
-`capacitor.config.json` controls where the app loads its content from. During development this pointed at a local dev server via live-reload; the deployed app points `server.url` at the real Netlify site instead, so it works standalone without a laptop in the loop. iOS support (`ios/`) follows the same pattern once Android reaches a shareable state — see `ROADMAP.md`'s "In progress" section for exactly where this stands.
+`capacitor.config.json` controls where the app loads its content from. During development this pointed at a local dev server via live-reload; the deployed app points `server.url` at the real Netlify site instead (currently `https://atewithme.netlify.app`), so it works standalone without a laptop in the loop. That address is copied *into* the app when it is built (`npx cap sync android`), so changing it means rebuilding and reinstalling — an app installed with an old address keeps it. iOS support (`ios/`) follows the same pattern once Android reaches a shareable state — see `ROADMAP.md`'s "In progress" section for exactly where this stands.
 
 ## Project layout
 
