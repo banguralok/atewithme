@@ -577,14 +577,15 @@ const AteWithMeStorage = (() => {
     return (error || !data) ? undefined : { id: data.id, kind };
   }
 
-  // Looking at an entry is how a reaction notification gets answered, so it
-  // stops lighting the bell once the owner has been to see it.
-  async function markReactionNotificationsSeen(entryId) {
+  // Looking at an entry is how the notifications about it get answered — a
+  // reaction to your own meal, or someone sharing one with you — so they stop
+  // lighting the bell once you have been to see it.
+  async function markEntryNotificationsSeen(entryId) {
     const { error } = await supabaseClient
       .from('notifications')
       .update({ status: 'actioned' })
       .eq('entry_id', entryId)
-      .eq('type', 'reaction')
+      .in('type', ['reaction', 'shared_with_you'])
       .eq('status', 'pending');
     return !error;
   }
@@ -843,7 +844,7 @@ const AteWithMeStorage = (() => {
     updateNotificationStatus,
     listReactions,
     toggleReaction,
-    markReactionNotificationsSeen,
+    markEntryNotificationsSeen,
     listTrips,
     getTrip,
     createTrip,

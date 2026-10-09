@@ -78,6 +78,9 @@ const AteWithMeReactions = (() => {
     await load([entry.id]);
     if (o.isOwner) mountOwner(slot, entry, o);
     else mountRecipient(slot, entry, o, me);
+    // Having looked is the answer to "X reacted" and to "X shared this with you",
+    // so the bell can settle.
+    AteWithMeStorage.markEntryNotificationsSeen(entry.id);
   }
 
   function mountRecipient(slot, entry, o, me) {
@@ -128,8 +131,6 @@ const AteWithMeReactions = (() => {
           return `<span class="react-person"><span aria-hidden="true">${k.emoji}</span> ${esc(p.name || 'Someone')}<span class="sr-only"> — ${esc(k.label)}</span></span>`;
         }).join('')}
       </div>`;
-    // Having looked is the answer to the notification, so the bell can settle.
-    AteWithMeStorage.markReactionNotificationsSeen(entry.id);
   }
 
   // ---------- the feed ----------
