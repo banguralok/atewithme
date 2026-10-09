@@ -384,6 +384,9 @@ document.addEventListener('atewithme:ready', async () => {
       const isComplete = entry.status === 'complete';
       const isOwner = entry.ownerId === myId;
       wrap.className = `entry-card${isComplete ? '' : ' is-draft'}`;
+      wrap.dataset.entryId = entry.id;
+      wrap.dataset.owner = isOwner ? '1' : '0';
+      wrap.dataset.complete = isComplete ? '1' : '0';
 
       const whenLabel = dateTimeSummaryLabel(entry);
       const placeLabel = placeSummaryLabel(entry);
@@ -468,6 +471,7 @@ document.addEventListener('atewithme:ready', async () => {
 
     renderPager(entries.length, pages);
     syncPageUrl();
+    if (typeof AteWithMeReactions !== 'undefined') AteWithMeReactions.decorateFeed(listEl);
   }
 
   // 1 … 4 5 6 … 12: always the first, the last, and the pages around this one.
@@ -501,6 +505,8 @@ document.addEventListener('atewithme:ready', async () => {
     if (page > 1) u.searchParams.set('page', String(page)); else u.searchParams.delete('page');
     if (u.toString() !== window.location.href) window.history.replaceState({}, '', u.toString());
   }
+
+  if (typeof AteWithMeReactions !== 'undefined') AteWithMeReactions.attachFeed(listEl);
 
   pagerEl.addEventListener('click', (e) => {
     const b = e.target.closest('[data-page]');

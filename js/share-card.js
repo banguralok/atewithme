@@ -16,6 +16,15 @@ const AteWithMeShare = (() => {
   const INK = '#4a352a';
   const INK_SOFT = '#7a6559';
   const BRAND = '#f0672c';
+  // Where a friend who sees a shared card can find the app. Printed on the card
+  // itself as well as sent as text, because apps like Instagram keep only the picture.
+  const SITE_URL = 'https://atewithme.netlify.app';
+  const SITE_LABEL = 'atewithme.netlify.app';
+
+  function track(name, props) {
+    if (typeof AteWithMeTrack !== 'undefined') AteWithMeTrack.event(name, props);
+  }
+  const kindOf = (eventName) => String(eventName).replace(/_shared$/, '');
 
   function makeContext() {
     const canvas = document.createElement('canvas');
@@ -116,14 +125,14 @@ const AteWithMeShare = (() => {
 
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
-        await navigator.share({ files: [file], title, text });
-        if (typeof AteWithMeTrack !== 'undefined') {
-          AteWithMeTrack.event(eventName, { via: 'share_sheet' });
-        }
+        await navigator.share({ files: [file], title, text: `${text}\n${SITE_URL}` });
+        track(eventName, { via: 'share_sheet' });
         return;
       } catch (err) {
-        // A dismissed share sheet is a decision, not a failure.
-        if (err && err.name === 'AbortError') return;
+        // A dismissed share sheet is a decision, not a failure — but it is worth
+        // counting: a tap that ends here is the difference between "people want
+        // to share" and "people actually do".
+        if (err && err.name === 'AbortError') { track('share_dismissed', { kind: kindOf(eventName) }); return; }
         // Anything else: fall through to the download below.
       }
     }
@@ -136,9 +145,7 @@ const AteWithMeShare = (() => {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    if (typeof AteWithMeTrack !== 'undefined') {
-      AteWithMeTrack.event(eventName, { via: 'download' });
-    }
+    track(eventName, { via: 'download' });
   }
 
   // Finds where the text block should start when there is no photo to anchor
@@ -177,9 +184,15 @@ const AteWithMeShare = (() => {
   }
 
   function drawFooter(ctx) {
+    ctx.save();
     ctx.font = '700 24px Nunito, sans-serif';
     ctx.fillStyle = BRAND;
     ctx.fillText('🍜 8w/me', PAD, H - 40);
+    ctx.font = '600 22px Nunito, sans-serif';
+    ctx.fillStyle = INK_SOFT;
+    ctx.textAlign = 'right';
+    ctx.fillText(SITE_LABEL, W - PAD, H - 40);
+    ctx.restore();
   }
 
   // ---------- one entry ----------
@@ -248,6 +261,7 @@ const AteWithMeShare = (() => {
   }
 
   async function shareEntry(entry) {
+    track('share_tapped', { kind: 'entry' });
     const url = entry.photos && entry.photos[0] && entry.photos[0].url;
     const images = url ? await loadImages([url]) : [];
     render(
@@ -376,6 +390,7 @@ const AteWithMeShare = (() => {
   }
 
   async function shareTrip(trip, entries) {
+    track('share_tapped', { kind: 'trip' });
     const urls = entries
       .map((e) => e.photos && e.photos[0] && e.photos[0].url)
       .filter(Boolean)
@@ -435,6 +450,7 @@ const AteWithMeShare = (() => {
   }
 
   async function shareYear(stats) {
+    track('share_tapped', { kind: 'year' });
     const urls = (stats.photos || []).map((p) => p.url).filter(Boolean).slice(0, 4);
     const images = urls.length ? await loadImages(urls) : [];
     render(

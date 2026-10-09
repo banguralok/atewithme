@@ -226,7 +226,7 @@ function buildStoryHtml(entry, ctx) {
     sections.push(section('🎬', 'Videos', rows, stepHref('entry-photos.html')));
   }
 
-  return heroHtml + actionsHtml + sections.join('');
+  return heroHtml + '<div class="reactions-slot" id="reactions-slot"></div>' + actionsHtml + sections.join('');
 }
 
 document.addEventListener('atewithme:ready', async () => {
@@ -255,6 +255,10 @@ document.addEventListener('atewithme:ready', async () => {
   const ownerName = isOwner ? null : (directory.find((p) => p.id === entry.ownerId) || {}).name;
 
   container.innerHTML = buildStoryHtml(entry, { isOwner, directory, shareUserIds, ownerName, invites });
+
+  if (typeof AteWithMeReactions !== 'undefined') {
+    AteWithMeReactions.mountEntry(document.getElementById('reactions-slot'), entry, { isOwner, ownerName, directory });
+  }
 
   document.getElementById('log-again-btn').addEventListener('click', async () => {
     const newId = await AteWithMeStorage.duplicateForLogAgain(entry);

@@ -106,6 +106,42 @@ document.addEventListener('atewithme:ready', async () => {
     `;
   }).join('') || '<p class="insights-empty">Nothing recorded yet.</p>';
 
+  // ---------- is Share being used? ----------
+  // Loaded on its own: this report arrives with migration 021, and the rest of
+  // the page should keep working for anyone who has not run it yet.
+  const SHARING_LABEL = {
+    share_tapped: 'Tapped Share', share_dismissed: 'Closed it without sending',
+    entry_shared: 'Sent it', trip_shared: 'Sent it', year_shared: 'Sent it',
+    reaction_love: '❤️ Loved it', reaction_yum: '😋 Looks delicious', reaction_want: '🤤 Want to try',
+  };
+  const SHARING_KIND = { entry: 'A meal', trip: 'A trip', year: 'A year' };
+  const sharingNote = document.getElementById('insights-sharing-note');
+  try {
+    const rows = await rpc('admin_sharing');
+    const sum = (test) => rows.filter(test).reduce((n, r) => n + (Number(r.times) || 0), 0);
+    const tapped = sum((r) => r.what === 'share_tapped');
+    const sent = sum((r) => /_shared$/.test(r.what));
+    const closed = sum((r) => r.what === 'share_dismissed');
+    const reactions = sum((r) => /^reaction_/.test(r.what));
+    document.getElementById('insights-sharing-tiles').innerHTML = [
+      tile(tapped, 'Share taps'),
+      tile(sent, 'Cards sent'),
+      tile(tapped ? `${Math.round((sent / tapped) * 100)}%` : '—', 'Taps that ended in a send'),
+      tile(closed, 'Closed without sending'),
+      tile(reactions, 'Reactions given'),
+    ].join('');
+    document.getElementById('insights-sharing').innerHTML = table(
+      ['What', 'On', 'Times', 'People'],
+      rows.map((r) => [SHARING_LABEL[r.what] || r.what, SHARING_KIND[r.kind] || r.kind, r.times, r.people])
+    );
+    sharingNote.textContent = tapped === 0
+      ? 'Nobody has tapped Share yet. If it stays near zero, a direct Instagram connection is not worth building.'
+      : 'Taps are counted when someone presses Share, so the gap between taps and sends is people who changed their mind.';
+  } catch (err) {
+    document.getElementById('insights-sharing').innerHTML = '';
+    sharingNote.textContent = 'To see this, run supabase/migrations/021_reactions.sql in the Supabase SQL editor.';
+  }
+
   // ---------- per person ----------
   document.getElementById('insights-people').innerHTML = table(
     ['Person', 'Entries', 'First', 'Last', 'Days opened', 'Came back, logged nothing', '% pure remember', 'Last seen'],

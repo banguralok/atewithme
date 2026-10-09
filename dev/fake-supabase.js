@@ -39,6 +39,7 @@
     wishlist: seed.wishes.slice(),
     shares: (seed.shares || []).slice(),
     notifications: [],
+    reactions: [],
     events: [],
     entry_signatures: [],
   };
@@ -81,6 +82,29 @@
     try { sessionStorage.removeItem(PERSIST_KEY); GRAPH_KEYS.forEach((k) => localStorage.removeItem(k)); } catch (err) { /* */ }
     window.location.reload();
   };
+
+  // A few people have reacted to Alok's latest meals, so the owner's side of
+  // reactions (the strip on an entry, the chips on the feed, the notification)
+  // has something to show.
+  (function seedReactions() {
+    if (TABLES.reactions.some((r) => r.id === 'demo-reaction-0')) return;   // already seeded (state survives a reload)
+    const latest = seed.entries
+      .filter((e) => e.owner_id === ME && e.status === 'complete')
+      .sort((a, b) => String(b.ate_on).localeCompare(String(a.ate_on)))
+      .slice(0, 3);
+    const [priya, ayaan, mehtas] = seed.households.slice(1);
+    [[latest[0], priya, 'love'], [latest[0], ayaan, 'yum'], [latest[1], mehtas, 'want'], [latest[2], priya, 'yum']]
+      .forEach(([entry, who, kind], i) => {
+        if (!entry || !who) return;
+        TABLES.reactions.push({ id: `demo-reaction-${i}`, entry_id: entry.id, user_id: who.id, kind, created_at: new Date().toISOString() });
+      });
+    if (latest[0] && priya) {
+      TABLES.notifications.push({
+        id: 'demo-reaction-note', user_id: ME, type: 'reaction', entry_id: latest[0].id, other_user_id: priya.id,
+        message: `❤️ ${priya.name} loved your ${latest[0].food}`, status: 'pending', created_at: new Date().toISOString(),
+      });
+    }
+  })();
 
   // Row Level Security, imitated: the app should only ever see its own rows
   // plus anything explicitly shared. Without this the demo would show one
@@ -256,6 +280,16 @@
       first_entry: '2024-01-03', last_entry: '2026-09-11',
       days_opened: 40, days_opened_without_logging: 17, pct_pure_remember: 43, last_seen: '2026-09-11',
     })),
+    admin_sharing: () => [
+      { what: 'share_tapped', kind: 'entry', times: 14, people: 4 },
+      { what: 'share_tapped', kind: 'trip', times: 2, people: 1 },
+      { what: 'share_dismissed', kind: 'entry', times: 5, people: 3 },
+      { what: 'entry_shared', kind: 'entry', times: 9, people: 3 },
+      { what: 'trip_shared', kind: 'trip', times: 1, people: 1 },
+      { what: 'reaction_love', kind: 'entry', times: 7, people: 3 },
+      { what: 'reaction_yum', kind: 'entry', times: 5, people: 2 },
+      { what: 'reaction_want', kind: 'entry', times: 2, people: 2 },
+    ],
     admin_weekly: () => [{ week: '2026-09-07', people_opened: 4, sessions: 11, entries: 6 }],
     admin_pages: () => [{ page: 'entries.html', views: 210, people: 5 }],
     admin_list_roles: () => seed.households.map((h, i) => ({

@@ -538,6 +538,57 @@ const AteWithMeStorage = (() => {
     return !error;
   }
 
+  // ---------- reactions ----------
+  // One per person per entry (supabase/migrations/021_reactions.sql). Row-level
+  // security decides what comes back: your own reactions on entries shared with
+  // you, and everyone's on entries you wrote — never the other recipients'.
+
+  async function listReactions(entryIds) {
+    const ids = (entryIds || []).filter(Boolean);
+    if (!ids.length) return [];
+    const { data, error } = await supabaseClient
+      .from('reactions')
+      .select('id, entry_id, user_id, kind, created_at')
+      .in('entry_id', ids);
+    if (error || !data) return [];
+    return data.map((r) => ({ id: r.id, entryId: r.entry_id, userId: r.user_id, kind: r.kind, createdAt: r.created_at }));
+  }
+
+  // Sets, switches, or — if it is the same kind again — takes back the signed-in
+  // person's reaction. `current` is their existing row ({ id, kind }) or null.
+  // Resolves to { id, kind } for what is now in force, null if it was taken back,
+  // and undefined if it didn't go through.
+  async function toggleReaction(entryId, kind, current) {
+    const userId = await currentUserId();
+    if (!userId) return undefined;
+    if (current && current.kind === kind) {
+      const { error } = await supabaseClient.from('reactions').delete().eq('id', current.id);
+      return error ? undefined : null;
+    }
+    if (current) {
+      const { error } = await supabaseClient.from('reactions').update({ kind }).eq('id', current.id);
+      return error ? undefined : { id: current.id, kind };
+    }
+    const { data, error } = await supabaseClient
+      .from('reactions')
+      .insert({ entry_id: entryId, user_id: userId, kind })
+      .select('id')
+      .single();
+    return (error || !data) ? undefined : { id: data.id, kind };
+  }
+
+  // Looking at an entry is how a reaction notification gets answered, so it
+  // stops lighting the bell once the owner has been to see it.
+  async function markReactionNotificationsSeen(entryId) {
+    const { error } = await supabaseClient
+      .from('notifications')
+      .update({ status: 'actioned' })
+      .eq('entry_id', entryId)
+      .eq('type', 'reaction')
+      .eq('status', 'pending');
+    return !error;
+  }
+
   // ---------- trips ----------
 
   function mapTripRow(row) {
@@ -790,6 +841,9 @@ const AteWithMeStorage = (() => {
     getNotifications,
     countPendingNotifications,
     updateNotificationStatus,
+    listReactions,
+    toggleReaction,
+    markReactionNotificationsSeen,
     listTrips,
     getTrip,
     createTrip,
