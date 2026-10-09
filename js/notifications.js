@@ -1,140 +1,237 @@
+// The notifications page.
+//
+// Everything from the last 30 days stays in the list whether it has been read or
+// not — a notification is not consumed by looking at it, because the person
+// reading it may not have the time, or the intention, to act on it just then and
+// should be able to come back. "Read" only changes how it looks and whether it
+// lights the bell; it can be marked unread again. After 30 days a notification
+// moves to the archive at the bottom. Nothing is deleted.
+//
+// Status in the database: 'pending' = unread; 'actioned' (opened the entry it
+// is about) and 'dismissed' (marked read) both = read.
+
 function escapeHtmlNotif(str) {
   const div = document.createElement('div');
   div.textContent = str || '';
   return div.innerHTML;
 }
 
+// "3 h ago" — enough to tell this morning's from last week's.
+function notifAgo(iso) {
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return '';
+  const mins = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.round(hours / 24);
+  if (days === 1) return 'yesterday';
+  if (days < 14) return `${days} days ago`;
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
 document.addEventListener('atewithme:ready', async () => {
-  const listEl = document.getElementById('notifications-list');
-  const emptyEl = document.getElementById('notifications-empty');
+  const $ = (id) => document.getElementById(id);
+  const listEl = $('notifications-list');
+  const emptyEl = $('notifications-empty');
+  const toolbarEl = $('notif-toolbar');
+  const unreadCountEl = $('notif-unread-count');
+  const markAllBtn = $('notif-mark-all');
+  const filterEmptyEl = $('notif-filter-empty');
+  const archiveEl = $('notif-archive');
+  const archiveSummaryEl = $('notif-archive-summary');
+  const archiveListEl = $('notif-archive-list');
 
-  function maybeShowEmpty() {
-    if (listEl.children.length === 0) {
-      listEl.style.display = 'none';
-      emptyEl.style.display = 'block';
-    }
+  const WINDOW_DAYS = AteWithMeStorage.NOTIFICATION_WINDOW_DAYS;
+  const cutoff = Date.now() - WINDOW_DAYS * 86400000;
+
+  const everything = await AteWithMeStorage.getNotifications();
+  const recent = everything.filter((n) => new Date(n.createdAt).getTime() >= cutoff);
+  const archived = everything.filter((n) => new Date(n.createdAt).getTime() < cutoff);
+
+  const isUnread = (n) => n.status === 'pending';
+  const isDuplicate = (n) => n.type === 'possible_duplicate' || n.type === 'possible_duplicate_unshared';
+  const cards = new Map();   // notification id -> its element
+  let filter = 'all';
+
+  const INFO_ICON = { missing_details: 'ℹ️', nudge_new_user: '📖', nudge_week: '🍽️', nudge_month: '💭' };
+
+  // The bell in the header was drawn before this page knew what it had changed.
+  function syncBell() {
+    const badge = $('nav-bell-badge');
+    if (!badge) return;
+    const n = recent.filter(isUnread).length;
+    badge.textContent = n > 9 ? '9+' : String(n);
+    badge.style.display = n > 0 ? 'inline-flex' : 'none';
   }
 
-  const notifications = (await AteWithMeStorage.getNotifications()).filter((n) => n.status === 'pending');
+  function syncChrome() {
+    const unread = recent.filter((n) => isUnread(n) && cards.has(n.id)).length;
+    const anything = cards.size > 0;
+    toolbarEl.hidden = !anything;
+    unreadCountEl.textContent = unread ? String(unread) : '';
+    markAllBtn.hidden = !recent.some((n) => isUnread(n) && !isDuplicate(n) && cards.has(n.id));
+    listEl.style.display = anything ? 'flex' : 'none';
+    emptyEl.style.display = anything ? 'none' : 'block';
 
-  if (notifications.length === 0) {
-    listEl.style.display = 'none';
-    emptyEl.style.display = 'block';
-    return;
+    let shown = 0;
+    cards.forEach((el, id) => {
+      const n = recent.find((x) => x.id === id);
+      const hide = filter === 'unread' && n && !isUnread(n);
+      el.style.display = hide ? 'none' : '';
+      if (!hide) shown += 1;
+    });
+    filterEmptyEl.hidden = !(anything && shown === 0);
+    syncBell();
   }
 
-  listEl.style.display = 'flex';
-  emptyEl.style.display = 'none';
+  async function setStatus(n, status) {
+    const ok = await AteWithMeStorage.updateNotificationStatus(n.id, status);
+    if (!ok) return false;
+    n.status = status;
+    return true;
+  }
 
-  for (const n of notifications) {
+  async function redraw(n) {
+    const old = cards.get(n.id);
+    const fresh = await buildCard(n);
+    if (!old) return;
+    if (fresh) { old.replaceWith(fresh); cards.set(n.id, fresh); }
+    else { old.remove(); cards.delete(n.id); }
+    syncChrome();
+    const focus = fresh && fresh.querySelector('[data-toggle], a, button');
+    if (focus) focus.focus({ preventScroll: true });
+  }
+
+  async function buildCard(n) {
+    const unread = isUnread(n);
     const card = document.createElement('div');
-    card.className = 'dedupe-group-card';
+    card.className = `dedupe-group-card notif-card ${unread ? 'is-unread' : 'is-read'}`;
+    card.dataset.id = n.id;
 
-    if (n.type === 'missing_details') {
-      card.innerHTML = `
-        <div>ℹ️ ${escapeHtmlNotif(n.message)}</div>
-        <div><button type="button" class="btn btn-back" data-dismiss>Got it</button></div>
-      `;
-      card.querySelector('[data-dismiss]').addEventListener('click', async () => {
-        await AteWithMeStorage.updateNotificationStatus(n.id, 'dismissed');
-        card.remove();
-        maybeShowEmpty();
-      });
-      listEl.appendChild(card);
-      continue;
-    }
+    const goClass = unread ? 'btn btn-primary' : 'btn btn-back';
+    const meta = `<p class="notif-meta">${unread ? '<span class="notif-dot" aria-hidden="true"></span>New · ' : ''}${escapeHtmlNotif(notifAgo(n.createdAt))}</p>`;
+    const toggle = `<button type="button" class="btn btn-back" data-toggle>${unread ? 'Mark as read' : 'Mark as unread'}</button>`;
+
+    let body = '';
+    let primary = '';
 
     if (n.type === 'reaction' || n.type === 'shared_with_you') {
-      card.innerHTML = `
-        <div>${escapeHtmlNotif(n.message)}</div>
-        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-          <a href="entry-view.html?id=${encodeURIComponent(n.entryId)}" class="btn btn-primary">See it</a>
-          <button type="button" class="btn btn-back" data-dismiss>Got it</button>
-        </div>
-      `;
-      card.querySelector('[data-dismiss]').addEventListener('click', async () => {
-        await AteWithMeStorage.updateNotificationStatus(n.id, 'dismissed');
-        card.remove();
-        maybeShowEmpty();
-      });
-      listEl.appendChild(card);
-      continue;
-    }
-
-    const NUDGE_ICONS = { nudge_new_user: '📖', nudge_week: '🍽️', nudge_month: '💭' };
-    if (NUDGE_ICONS[n.type]) {
-      card.innerHTML = `
-        <div>${NUDGE_ICONS[n.type]} ${escapeHtmlNotif(n.message)}</div>
-        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-          <a href="entry.html" class="btn btn-primary">New entry</a>
-          <button type="button" class="btn btn-back" data-dismiss>Not now</button>
-        </div>
-      `;
-      card.querySelector('[data-dismiss]').addEventListener('click', async () => {
-        await AteWithMeStorage.updateNotificationStatus(n.id, 'dismissed');
-        card.remove();
-        maybeShowEmpty();
-      });
-      listEl.appendChild(card);
-      continue;
-    }
-
-    const mine = await AteWithMeStorage.getEntry(n.entryId);
-    const theirSig = await AteWithMeStorage.getEntrySignature(n.otherEntryId);
-    if (!mine || !theirSig) continue; // resolved already elsewhere
-
-    const iAmOlder = new Date(mine.createdAt) <= new Date(theirSig.created_at);
-    const whenLabel = mine.ateOn ? formatDateLabel(mine.ateOn) : '';
-
-    if (iAmOlder) {
-      card.innerHTML = `
-        <div><strong>${escapeHtmlNotif(mine.food || 'Untitled entry')}</strong> at ${escapeHtmlNotif(mine.placeName || '')}${whenLabel ? ` — ${escapeHtmlNotif(whenLabel)}` : ''}</div>
-        <div>${escapeHtmlNotif(n.message)}</div>
-        <p class="stat-empty-note">Yours looks like the original — the other person has been notified about theirs.</p>
-        <div><button type="button" class="btn btn-back" data-not-dup>Not a duplicate</button></div>
-      `;
-      card.querySelector('[data-not-dup]').addEventListener('click', async () => {
-        await AteWithMeStorage.updateNotificationStatus(n.id, 'dismissed');
-        card.remove();
-        maybeShowEmpty();
-      });
+      body = `<div>${escapeHtmlNotif(n.message)}</div>`;
+      if (n.entryId) primary = `<a href="entry-view.html?id=${encodeURIComponent(n.entryId)}" class="${goClass}">See it</a>`;
+    } else if (INFO_ICON[n.type]) {
+      body = `<div>${INFO_ICON[n.type]} ${escapeHtmlNotif(n.message)}</div>`;
+      if (n.type.startsWith('nudge_')) primary = `<a href="entry.html" class="${goClass}">New entry</a>`;
     } else {
-      card.innerHTML = `
-        <div><strong>${escapeHtmlNotif(mine.food || 'Untitled entry')}</strong> at ${escapeHtmlNotif(mine.placeName || '')}${whenLabel ? ` — ${escapeHtmlNotif(whenLabel)}` : ''}</div>
-        <div>${escapeHtmlNotif(n.message)}</div>
-        <p class="stat-empty-note">The other entry was logged first — it'll stay as the record of this meal.</p>
-        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-          <button type="button" class="btn btn-primary" data-remove>🗑️ Remove My Entry</button>
-          <button type="button" class="btn btn-back" data-not-dup>Not a duplicate</button>
-        </div>
-        <p class="upload-status" data-status></p>
-      `;
-      const statusEl = card.querySelector('[data-status]');
+      // A possible duplicate: a decision to make while unread, a record once made.
+      const mine = await AteWithMeStorage.getEntry(n.entryId);
+      const theirSig = await AteWithMeStorage.getEntrySignature(n.otherEntryId);
+      if (!mine || !theirSig) return null;   // resolved already elsewhere
 
-      card.querySelector('[data-remove]').addEventListener('click', async () => {
-        const ok = window.confirm(
-          "Remove your entry? Your rating, reflection, and any photos on this entry are yours alone and will be gone — only the earlier entry will remain (and you'll keep access to it)."
-        );
-        if (!ok) return;
-        const grantShare = n.type === 'possible_duplicate_unshared';
-        const success = await AteWithMeStorage.resolveDuplicateByRemovingMine(n.entryId, n.otherEntryId, grantShare);
-        if (success) {
-          card.remove();
-          maybeShowEmpty();
-        } else {
-          statusEl.textContent = '⚠️ Something went wrong — try again.';
-        }
-      });
+      const iAmOlder = new Date(mine.createdAt) <= new Date(theirSig.created_at);
+      const whenLabel = mine.ateOn ? formatDateLabel(mine.ateOn) : '';
+      const heading = `<div><strong>${escapeHtmlNotif(mine.food || 'Untitled entry')}</strong> at ${escapeHtmlNotif(mine.placeName || '')}${whenLabel ? ` — ${escapeHtmlNotif(whenLabel)}` : ''}</div>
+        <div>${escapeHtmlNotif(n.message)}</div>`;
 
-      card.querySelector('[data-not-dup]').addEventListener('click', async () => {
-        await AteWithMeStorage.updateNotificationStatus(n.id, 'dismissed');
-        card.remove();
-        maybeShowEmpty();
-      });
+      if (!unread) {
+        card.innerHTML = `${heading}
+          <p class="stat-empty-note">You marked this as not a duplicate.</p>
+          <div class="notif-actions">
+            <a href="entry-view.html?id=${encodeURIComponent(n.entryId)}" class="btn btn-back">See my entry</a>
+            <button type="button" class="btn btn-back" data-toggle>Review again</button>
+          </div>${meta}`;
+        card.querySelector('[data-toggle]').addEventListener('click', async () => { if (await setStatus(n, 'pending')) redraw(n); });
+        return card;
+      }
+
+      const notDup = `<button type="button" class="btn btn-back" data-not-dup>Not a duplicate</button>`;
+      if (iAmOlder) {
+        card.innerHTML = `${heading}
+          <p class="stat-empty-note">Yours looks like the original — the other person has been notified about theirs.</p>
+          <div class="notif-actions">${notDup}</div>${meta}`;
+      } else {
+        card.innerHTML = `${heading}
+          <p class="stat-empty-note">The other entry was logged first — it'll stay as the record of this meal.</p>
+          <div class="notif-actions">
+            <button type="button" class="btn btn-primary" data-remove>🗑️ Remove My Entry</button>
+            ${notDup}
+          </div>
+          <p class="upload-status" data-status></p>${meta}`;
+
+        card.querySelector('[data-remove]').addEventListener('click', async () => {
+          const ok = window.confirm(
+            "Remove your entry? Your rating, reflection, and any photos on this entry are yours alone and will be gone — only the earlier entry will remain (and you'll keep access to it)."
+          );
+          if (!ok) return;
+          const grantShare = n.type === 'possible_duplicate_unshared';
+          const success = await AteWithMeStorage.resolveDuplicateByRemovingMine(n.entryId, n.otherEntryId, grantShare);
+          if (success) {
+            card.remove();
+            cards.delete(n.id);
+            const i = recent.indexOf(n);
+            if (i >= 0) recent.splice(i, 1);
+            syncChrome();
+          } else {
+            card.querySelector('[data-status]').textContent = '⚠️ Something went wrong — try again.';
+          }
+        });
+      }
+      card.querySelector('[data-not-dup]').addEventListener('click', async () => { if (await setStatus(n, 'dismissed')) redraw(n); });
+      return card;
     }
 
-    listEl.appendChild(card);
+    card.innerHTML = `${body}<div class="notif-actions">${primary}${toggle}</div>${meta}`;
+    card.querySelector('[data-toggle]').addEventListener('click', async () => {
+      if (await setStatus(n, unread ? 'dismissed' : 'pending')) redraw(n);
+    });
+    return card;
   }
 
-  maybeShowEmpty();
+  // ---------- the last 30 days ----------
+  for (const n of recent) {
+    const card = await buildCard(n);
+    if (!card) continue;
+    cards.set(n.id, card);
+    listEl.appendChild(card);
+  }
+  syncChrome();
+
+  toolbarEl.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-filter]');
+    if (!b) return;
+    filter = b.dataset.filter;
+    toolbarEl.querySelectorAll('[data-filter]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    syncChrome();
+  });
+
+  // Duplicates are left alone: marking one "read" would quietly decide it is not a duplicate.
+  markAllBtn.addEventListener('click', async () => {
+    markAllBtn.disabled = true;
+    const unread = recent.filter((n) => isUnread(n) && !isDuplicate(n) && cards.has(n.id));
+    await Promise.all(unread.map((n) => setStatus(n, 'dismissed')));
+    for (const n of unread) await redraw(n);
+    markAllBtn.disabled = false;
+    syncChrome();
+  });
+
+  // ---------- older than that ----------
+  if (archived.length) {
+    archiveEl.hidden = false;
+    archiveSummaryEl.textContent = `Archive — ${archived.length} older than ${WINDOW_DAYS} days`;
+    let built = false;
+    archiveEl.addEventListener('toggle', () => {
+      if (!archiveEl.open || built) return;
+      built = true;
+      archiveListEl.innerHTML = archived.map((n) => {
+        const link = n.entryId && (n.type === 'reaction' || n.type === 'shared_with_you')
+          ? `<a class="link-pill" href="entry-view.html?id=${encodeURIComponent(n.entryId)}">See it</a>`
+          : '';
+        return `<div class="notif-archive-row">
+          <span class="notif-archive-msg">${escapeHtmlNotif(n.message)}</span>
+          <span class="notif-meta">${escapeHtmlNotif(notifAgo(n.createdAt))}</span>${link}
+        </div>`;
+      }).join('');
+    });
+  }
 });

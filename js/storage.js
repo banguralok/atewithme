@@ -501,11 +501,17 @@ const AteWithMeStorage = (() => {
     return !error;
   }
 
+  // Notifications are kept — read or not — for this long; after that the
+  // notifications page moves them to an archive. Nothing is deleted: the age is
+  // judged on the way out, so there is no job to run and nothing to migrate.
+  const NOTIFICATION_WINDOW_DAYS = 30;
+
   async function getNotifications() {
     const { data, error } = await supabaseClient
       .from('notifications')
       .select('*')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(300);
     if (error || !data) return [];
     return data.map((row) => ({
       id: row.id,
@@ -526,7 +532,8 @@ const AteWithMeStorage = (() => {
       .from('notifications')
       .select('id', { count: 'exact', head: true })
       .eq('user_id', userId)
-      .eq('status', 'pending');
+      .eq('status', 'pending')
+      .gte('created_at', new Date(Date.now() - NOTIFICATION_WINDOW_DAYS * 86400000).toISOString());
     return error ? 0 : (count || 0);
   }
 
@@ -839,6 +846,7 @@ const AteWithMeStorage = (() => {
     isConnectedByShare,
     reportPossibleDuplicate,
     resolveDuplicateByRemovingMine,
+    NOTIFICATION_WINDOW_DAYS,
     getNotifications,
     countPendingNotifications,
     updateNotificationStatus,
