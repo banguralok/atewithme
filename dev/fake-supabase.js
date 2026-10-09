@@ -98,6 +98,14 @@
         if (!entry || !who) return;
         TABLES.reactions.push({ id: `demo-reaction-${i}`, entry_id: entry.id, user_id: who.id, kind, created_at: new Date().toISOString() });
       });
+    const fromPriya = (TABLES.shares || []).find((s) => s.shared_by === (priya && priya.id) && s.shared_with === ME);
+    const sharedEntry = fromPriya && seed.entries.find((e) => e.id === fromPriya.entry_id);
+    if (sharedEntry) {
+      TABLES.notifications.push({
+        id: 'demo-share-note', user_id: ME, type: 'shared_with_you', entry_id: sharedEntry.id, other_user_id: priya.id,
+        message: `👥 ${priya.name} shared ${sharedEntry.food} with you`, status: 'pending', created_at: new Date().toISOString(),
+      });
+    }
     if (latest[0] && priya) {
       TABLES.notifications.push({
         id: 'demo-reaction-note', user_id: ME, type: 'reaction', entry_id: latest[0].id, other_user_id: priya.id,

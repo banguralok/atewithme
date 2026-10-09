@@ -44,7 +44,7 @@ document.addEventListener('atewithme:ready', async () => {
       continue;
     }
 
-    if (n.type === 'reaction') {
+    if (n.type === 'reaction' || n.type === 'shared_with_you') {
       card.innerHTML = `
         <div>${escapeHtmlNotif(n.message)}</div>
         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
