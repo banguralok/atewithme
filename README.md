@@ -31,6 +31,17 @@ python3 scripts/dev-server.py 5174 --demo  # seeded demo data, no network — se
 
 `--demo` is also how 8w/me is shown to people for feedback: about 1,200 invented meals over three years, five households, shared meals between three of them, and a food graph with something to see. Nothing in it touches the real database, and it stays in the repo permanently — don't strip it before a deploy (the shipped pages never reference it; the dev server injects it on the way out, see the top of `scripts/dev-server.py`).
 
+**On another laptop.** The demo is just files in this repo, so a second machine needs nothing but Python 3 (already on a Mac; if it offers to install developer tools, say yes) and Git — no Supabase account, no keys, no `npm install`:
+
+```bash
+git clone -b multiuser-edition https://github.com/banguralok/atewithme.git
+cd atewithme
+python3 scripts/dev-server.py 5174 --demo
+# then open http://localhost:5174
+```
+
+`multiuser-edition` is the branch where current work happens (`main` still holds the original single-user version, which has no demo). The demo is always the state of whatever you cloned, so `git pull` on that laptop brings it up to date. If the repository is private, the clone will ask that laptop to sign in to GitHub first.
+
 - Open `http://localhost:5174` and the feed opens in its "pitch" state: **"6 new connections in your graph"**. Tap through to Stats for the graph.
 - Edits you make persist per browser tab. The **reset the demo** link in the bar at the bottom (or `__demoReset()` in the console) puts everything back — data, and the graph's "last looked" memory — so the next person sees it fresh.
 - Everything recent is in it, so it can be shown as it now is: reactions already given on the host's meals (❤️ 1 😋 1 chips on the feed, a **Reactions** strip on the entry) and one-tap reactions on the meals shared with them; a bell with two unread notifications (a reaction, and a meal shared with them), a read one still in the list, and an **Archive** of older ones; the graph's zoom, levels and replay; the paged entries list; and Insights → "Is Share being used?", whose numbers move as you tap Share, close the share menu or react.
