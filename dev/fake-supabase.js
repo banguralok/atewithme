@@ -106,6 +106,19 @@
         message: `👥 ${priya.name} shared ${sharedEntry.food} with you`, status: 'pending', created_at: new Date().toISOString(),
       });
     }
+    // Already read but still in the list (last 30 days), and two from before that: one read,
+    // one never opened — the archive, which must not light the bell.
+    const ago = (days) => new Date(Date.now() - days * 86400000).toISOString();
+    if (latest[2] && priya) {
+      TABLES.notifications.push({ id: 'demo-recent-read', user_id: ME, type: 'reaction', entry_id: latest[2].id, other_user_id: priya.id,
+        message: `😋 ${priya.name} thinks your ${latest[2].food} looks delicious`, status: 'actioned', created_at: ago(3) });
+    }
+    if (latest[1] && ayaan) {
+      TABLES.notifications.push({ id: 'demo-old-read', user_id: ME, type: 'reaction', entry_id: latest[1].id, other_user_id: ayaan.id,
+        message: `🤤 ${ayaan.name} wants to try your ${latest[1].food}`, status: 'actioned', created_at: ago(45) });
+      TABLES.notifications.push({ id: 'demo-old-unread', user_id: ME, type: 'shared_with_you', entry_id: latest[1].id, other_user_id: ayaan.id,
+        message: `👥 ${ayaan.name} shared ${latest[1].food} with you`, status: 'pending', created_at: ago(40) });
+    }
     if (latest[0] && priya) {
       TABLES.notifications.push({
         id: 'demo-reaction-note', user_id: ME, type: 'reaction', entry_id: latest[0].id, other_user_id: priya.id,
