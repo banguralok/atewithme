@@ -214,6 +214,38 @@ If time runs short, the access matrix (steps 1–2) is the last thing to be cut.
 - [ ] Rollback steps rehearsed once
 - [ ] `clever-service` removed; `atewithme3` redirect removed
 
+## Open items (as of 2026-10-10, after Step 2 Release A and B-1)
+
+Done: A3 (migration 023, on production), A4 (paged journal and photo modes, live), pause/delete wording, beta stage, release trail, CI on the beta stage.
+
+**Launch blockers (workstream A), still open**
+- [ ] **A1 sign-up email, YOU (dashboard):** custom SMTP, raise the email and sign-in rate limits, test from an outside address.
+- [ ] **A2 AI hardening, ME:** allow-list and size cap on `gemini-proxy`, per-user daily cap (`ai_usage` + RPC, migration 024, beta first), kill switch, delete the stray `clever-service` function (needs your yes), YOU set a budget alert on the Gemini key.
+- [ ] **A5 thumbnails at upload, ME:** a ~480 px copy beside each original; list cards use it. Today My Entries and Ranking still sign one full-size cover per photo entry.
+- [ ] **A6 backups, YOU:** Pro (daily backups, no pausing when idle), or accept the risk; take a manual backup before migration 024.
+- [ ] **A7 dashboard hygiene, YOU (5 min):** delete the dead `atewithme3` redirect URL, minimum password length 10, leaked-password protection (needs Pro).
+
+**Launch-week hardening (workstream B), still open**
+- [ ] **B1 people directory:** the "Share with..." picker and the Wishlist suggestions download every person and the API returns at most 1,000 of them, silently. Search-as-you-type, 20 results. Also the privacy question: any signed-in user can read the directory.
+- [ ] **B2** client error beacon, Insights additions, a free uptime monitor. **B3** launch-day runbook. **B4** bigger load test (the beta has 1,500 entries; the plan wants about 100,000).
+
+**Found along the way (not in the original plan)**
+- [ ] Per-action reloads of the whole journal: adding or removing a meal on a trip page, each question sent in Ask, and the header search on first use. Fine today, slow for a very large journal.
+- [ ] Reusing signed photo links so browsers can cache images (they must last at least as long as today's); worth doing after thumbnails.
+- [ ] The entries list still shows a plate emoji for meals without a photo; the trip page now shows an "Add a photo" tile. Decide whether to match.
+- [ ] A photo whose file is missing shows an empty box on the entry page; a graceful fallback.
+- [ ] Hero photo: the first photo is the hero and there is no control to choose or reorder (parked at your request).
+- [ ] Pause/delete wording in the privacy policy and app-store listing, if they exist, must match the app.
+- [ ] Block the public internal docs (`ROADMAP.md`, `FEATURES.md`, `README.md`, `VISION.md`, `APP_STORE_LAUNCH_GUIDE.md`, `capacitor.config.json` are readable on the live site): waiting for your answer.
+- [ ] Database: a NEW share to a paused account is not blocked (low severity; the picker hides paused people).
+- [ ] Real-device check of the graph pinch zoom (never tried on a phone).
+- [ ] Beta housekeeping: the 1,500 LOADTEST entries, seeded photo references and 4 LOADTEST trips can stay for load tests or be removed (undo steps are in `supabase/tests/seed_photo_loadtest.sql`).
+- [ ] GitHub production environment, approval step and branch protection (later; a private repo needs GitHub Pro).
+
+**After launch (workstream C)** as listed above, each with its trigger.
+
+---
+
 ## What I am not promising
 
 The plan removes the blockers I found. It does not make the app infinitely scalable. After it, my expectation (est.,
