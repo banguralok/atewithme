@@ -24,18 +24,18 @@ async function openTripPage({ inTrip = [], others = 600 } = {}) {
     ...inTrip.map((o, i) => meal(i, { tripId: TRIP, ...o })),
     ...Array.from({ length: others }, (_, i) => meal(1000 + i)),
   ];
-  const calls = { assign: [], attachCovers: 0 };
+  const calls = { assign: [], attachCovers: 0, scrollBy: [] };
   const storage = {
     getCurrentUserId: async () => 'me',
     getTrip: async () => ({ id: TRIP, name: 'Test trip' }),
     listEntries: async () => data.map((e) => ({ ...e, photos: e.photos.map((p) => ({ ...p })) })),
     attachCovers: async (list) => { calls.attachCovers += 1; return list; },
-    assignEntryToTrip: async (id, tripId) => { calls.assign.push([id, tripId]); data.find((e) => e.id === id).tripId = tripId; return true; },
+    assignEntryToTrip: async (id, tripId) => { calls.assign.push([id, tripId]); data.find((e) => e.id === id).tripId = tripId; if (page.onAssign) page.onAssign(); return true; },
     deleteTrip: async () => {},
   };
   const context = vm.createContext({
     document: page.document,
-    window: { location: { href: '', search: `?id=${TRIP}` } },
+    window: { location: { href: '', search: `?id=${TRIP}` }, scrollBy: (x, y) => calls.scrollBy.push([x, y]) },
     URLSearchParams, setTimeout, console,
     AteWithMeStorage: storage,
     AteWithMeShare: { shareTrip: async () => {} },
@@ -46,7 +46,7 @@ async function openTripPage({ inTrip = [], others = 600 } = {}) {
   vm.runInContext(SCRIPT, context);
   assert.equal(page.ready.length, 1, 'the page script waits for the app to be ready');
   await page.ready[0]();
-  return { page, data, calls, list: page.el('trip-entries-list'), picker: page.el('add-entries-list'), search: page.el('add-entries-search'), count: page.el('add-entries-count'), toggle: page.el('add-entries-toggle'), wrap: page.el('add-entries-wrap') };
+  return { page, data, calls, list: page.el('trip-entries-list'), just: page.el('trip-just-added'), justList: page.el('trip-just-added-list'), picker: page.el('add-entries-list'), search: page.el('add-entries-search'), count: page.el('add-entries-count'), toggle: page.el('add-entries-toggle'), wrap: page.el('add-entries-wrap') };
 }
 
 const chips = (picker) => [...picker.innerHTML.matchAll(/data-add="([^"]*)"/g)].map((m) => m[1]);
@@ -92,22 +92,41 @@ test('searching narrows the list by dish or place, and says so when nothing matc
   assert.equal(chips(t.picker).length, 200);
 });
 
-test('adding a meal puts it first in the trip, marked "Just added", and keeps the picker where it was', async () => {
+test('adding a meal shows it in a "Just added" box right above the picker, and keeps the picker where it was', async () => {
   const t = await openTripPage({ inTrip: [{}, {}], others: 600 });
   await t.toggle.click();
+  assert.equal(t.just.hidden, true, 'nothing added yet, so no box');
   t.picker.scrollTop = 400;
   const [, , , fourth] = t.picker.found['[data-add]'];   // the buttons the page itself wired up
   const addedId = fourth.dataset.add;
   await fourth.click();
   assert.deepEqual(t.calls.assign.at(-1), [addedId, TRIP]);
-  const titles = cards(t.list);
-  assert.equal(titles.length, 3);
-  assert.equal(titles[0], `Dish ${Number(addedId.slice(1))}`, 'the new meal is at the top of the trip');
-  assert.match(t.list.innerHTML, /Just added/);
-  assert.equal((t.list.innerHTML.match(/Just added/g) || []).length, 1);
+  assert.equal(t.just.hidden, false);
+  assert.deepEqual(cards(t.justList), [`Dish ${Number(addedId.slice(1))}`], 'the new meal is in the box above the picker');
+  assert.deepEqual(cards(t.list), ['Dish 0', 'Dish 1'], 'the trip\'s own list is as it was, not shuffled');
   assert.equal(t.picker.scrollTop, 400, 'the picker keeps its place');
   assert.ok(!chips(t.picker).includes(addedId), 'and it is gone from the picker');
   assert.match(t.count.textContent, /599|Showing the 200 most recent of 599/);
+});
+
+test('meals added one after another stack in the box, newest nearest the picker', async () => {
+  const t = await openTripPage({ inTrip: [{}], others: 50 });
+  await t.toggle.click();
+  const first = t.picker.found['[data-add]'][0].dataset.add;
+  await t.picker.found['[data-add]'][0].click();
+  const second = t.picker.found['[data-add]'][0].dataset.add;
+  await t.picker.found['[data-add]'][0].click();
+  assert.deepEqual(cards(t.justList), [`Dish ${Number(first.slice(1))}`, `Dish ${Number(second.slice(1))}`]);
+  assert.deepEqual(cards(t.list), ['Dish 0']);
+});
+
+test('the picker is held still: the page scrolls by exactly how far the new card pushed it down', async () => {
+  const t = await openTripPage({ inTrip: [{}, {}], others: 30 });
+  await t.toggle.click();
+  t.wrap.top = 300;
+  t.page.onAssign = () => { t.wrap.top += 142; };   // the card that is about to appear is 142px tall
+  await t.picker.found['[data-add]'][0].click();
+  assert.deepEqual(t.calls.scrollBy, [[0, 142]]);
 });
 
 test('removing a meal from the trip puts it back in the picker', async () => {
@@ -137,4 +156,23 @@ test('the page ships the pieces the script needs, and a box that scrolls on its 
   assert.match(rule[1], /max-block-size:\s*min\(38vh,\s*300px\)/);
   assert.match(rule[1], /overflow-y:\s*auto/);
   assert.match(CSS, /\.add-entries-scroll::-webkit-scrollbar\s*\{/, 'its scrollbar is always visible');
+});
+
+test('the trip\'s meals are above the "Add entries" picker on the page', () => {
+  const at = (id) => HTML.indexOf(`id="${id}"`);
+  assert.ok(at('trip-photo-nudge') > 0 && at('trip-entries-list') > 0 && at('add-entries-wrap') > 0);
+  assert.ok(at('trip-photo-nudge') < at('trip-entries-list'), 'the note comes first');
+  assert.ok(at('trip-entries-list') < at('add-entries-wrap'), 'then the trip\'s meals');
+  assert.ok(at('trip-empty') < at('add-entries-wrap'), 'and the empty state is also above the picker');
+  assert.ok(at('trip-entries-list') < at('trip-just-added') && at('trip-just-added') < at('add-entries-wrap'), 'the "Just added" box is between the trip\'s meals and the picker');
+});
+
+test('opening the picker brings it into view (it now sits below the trip\'s meals); closing it does not', async () => {
+  const t = await openTripPage({ inTrip: Array.from({ length: 12 }, () => ({})), others: 30 });
+  await t.toggle.click();
+  assert.equal(t.wrap.scrolledIntoView, 1);
+  assert.equal(t.wrap.lastScrollOpts.block, 'nearest');
+  await t.toggle.click();                       // close
+  assert.equal(t.wrap.style.display, 'none');
+  assert.equal(t.wrap.scrolledIntoView, 1, 'closing it does not scroll');
 });
