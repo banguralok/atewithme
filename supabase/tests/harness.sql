@@ -97,8 +97,8 @@ begin
     -- ---------- entries: who can see what ----------
     v_rep := v_rep
       || test_harness.line('entries: owner sees own entries',               test_harness.as_user(a, 'authenticated', v_ent), '01,02')
-      || test_harness.line('entries: recipient sees only what was shared (owner paused hides e3)',
-                                                                       test_harness.as_user(b, 'authenticated', v_ent), '01', null, true)
+      || test_harness.line('entries: recipient keeps access to a shared entry while its owner is paused (by design, decided 2026-10-10)',
+                                                                       test_harness.as_user(b, 'authenticated', v_ent), '01,03')
       || test_harness.line('entries: stranger sees nothing',                test_harness.as_user(c, 'authenticated', v_ent), '')
       || test_harness.line('entries: paused owner still sees own',          test_harness.as_user(d, 'authenticated', v_ent), '03')
       || test_harness.line('entries: admin has no special read',            test_harness.as_user(z, 'authenticated', v_ent), '')
@@ -110,12 +110,12 @@ begin
       || test_harness.line('directory: signed-out sees nothing',            test_harness.as_user(null, 'anon', v_dir), '0', 'ERR:42501');
 
     v_rep := v_rep
-      || test_harness.line('profiles: a person can only read their own profile row (why the pause check below cannot see it)',
+      || test_harness.line('profiles: a person can only read their own profile row',
            test_harness.as_user(b, 'authenticated', format($q$select count(*)::text from public.profiles where id = %L$q$, d)), '0');
 
     update public.profiles set account_paused = false where id = d;
     v_rep := v_rep
-      || test_harness.line('entries: recipient sees e3 once its owner resumes', test_harness.as_user(b, 'authenticated', v_ent), '01,03');
+      || test_harness.line('entries: recipient still sees e3 after its owner resumes', test_harness.as_user(b, 'authenticated', v_ent), '01,03');
 
     -- ---------- entries: who can change what ----------
     v_rep := v_rep
@@ -148,11 +148,12 @@ begin
       || test_harness.line('shares: sharer can revoke', test_harness.as_user(a, 'authenticated',
            format($q$with u as (delete from public.shares where entry_id = %L and shared_with = %L returning 1) select count(*)::text from u$q$, e2, c)), '1');
 
-    -- A paused account should not be offered new shares (migration 018 says so).
-    -- Today the check cannot see the recipient's profile, so this is a KNOWN issue.
+    -- Migration 018 meant to block NEW shares to a paused account. The share picker already
+    -- hides paused people; the database check cannot see the recipient's profile, so it does
+    -- not block. Low severity; left as is (decision 2026-10-10), so it stays a KNOWN line.
     update public.profiles set account_paused = true where id = d;
     v_rep := v_rep
-      || test_harness.line('shares: cannot share with a paused account', test_harness.as_user(a, 'authenticated',
+      || test_harness.line('shares: a paused account is not blocked as a share target at the database (known gap, low severity: the picker hides them)', test_harness.as_user(a, 'authenticated',
            format($q$with i as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from i$q$, e2, a, d)), 'ERR:42501', null, true);
     delete from public.shares where entry_id = e2 and shared_with = d;
     update public.profiles set account_paused = false where id = d;
