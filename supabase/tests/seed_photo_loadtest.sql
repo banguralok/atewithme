@@ -12,6 +12,10 @@
 --     opening one from a trip page shows pictures, not broken boxes. (A shared path is signed
 --     once, so this lowers the distinct-link count by a few percent: about 1,529 files for
 --     a list page on the live code, about 531 covers on the new code.)
+--   - examples of "no photos", to see the trip page's "Add a photo" tiles and encouragement note:
+--     in "LOADTEST trip 1", four meals (ranks 2, 5, 8, 11 by edit time) have no photo and one
+--     (rank 3) has exactly one photo, so its entry page has no "More photos" section; and
+--     "LOADTEST trip 4 (no photos)" holds three meals with no photo at all.
 --
 -- Refuses to run unless the database is the beta stage (test_harness.assert_beta()).
 -- Safe to run twice.
@@ -91,3 +95,26 @@ update public.entries e
  where e.food like 'LOADTEST%'
    and jsonb_array_length(e.photos) > 0
    and (e.trip_id is not null or e.photos->0->>'path' = (select name from real));
+
+with ranked as (
+  select e.id, row_number() over (order by e.updated_at desc, e.id desc) as rk
+    from public.entries e
+   where e.trip_id = (select id from public.trips where name = 'LOADTEST trip 1' limit 1)
+)
+update public.entries e
+   set photos = case when r.rk = 3 then jsonb_build_array(e.photos->0) else '[]'::jsonb end
+  from ranked r
+ where e.id = r.id and r.rk in (2, 3, 5, 8, 11);
+
+insert into public.trips (owner_id, name, city, starts_on, ends_on)
+select o.owner_id, 'LOADTEST trip 4 (no photos)', 'Testville', date '2026-03-01', date '2026-03-04'
+  from (select distinct owner_id from public.entries where food like 'LOADTEST%') o
+ where not exists (select 1 from public.trips t where t.owner_id = o.owner_id and t.name = 'LOADTEST trip 4 (no photos)');
+
+update public.entries e
+   set trip_id = (select id from public.trips where name = 'LOADTEST trip 4 (no photos)' limit 1)
+ where e.id in (
+   select id from public.entries
+    where food like 'LOADTEST%' and jsonb_array_length(photos) = 0 and videos = '[]'::jsonb
+      and ingredients_file is null and trip_id is null
+    order by id limit 3);
