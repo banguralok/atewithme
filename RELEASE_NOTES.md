@@ -4,6 +4,39 @@ Newest first. One entry for every deploy to https://atewithme.netlify.app (the A
 
 ---
 
+## 2026-10-10 — Trips are easier to build, and pages ask for far fewer photo links
+
+### What changed for you
+- **Trip pages now show a picture on every meal.** A meal with a photo shows its cover. A meal without one shows a dashed **"Add a photo"** tile that opens that meal's photos, and a short note above the list says how many meals in the trip have no photo yet (with different wording when none do). Before, the cards had no picture at all.
+- **Adding meals to a trip is much easier with a long journal.** The "Add entries" list used to be one very long wall of meals that pushed the trip's own meals thousands of pixels down the page. It is now a box about 300 pixels tall that scrolls on its own, has a **search** (by dish or place), and shows the 200 most recent meals at a time with a count of the rest.
+- **The meals you add appear right where you pick them.** They collect in a **"Just added to this trip"** box directly above the picker, newest closest to it, and the page keeps the picker where it was under your finger. The trip's own meals now sit above the picker. Tapping "Add Entries" scrolls the picker into view.
+- Everything else looks and works as before. Nothing about who can see what has changed.
+
+### Under the hood
+- **Pages load only the photo links they show.** Pages that only read text (Ask, Patterns, Recommend, Wishlist, Log a meal, the trip page, the header search, duplicate checks) no longer ask for any photo links. My Entries and Ranking ask for one per photo (the cover), Trips for three per trip, the year page for six, and the trip share card for four. The entry page still loads everything it shows. In a test journal of 1,500 entries (about 1,700 photo, video and file links before), that is 0 links for text pages and about 600 for My Entries and Ranking, instead of about 1,700 on every page. These counts come from a simulated server; the page-by-page numbers are in `scripts/measure-page-loads.mjs`.
+- **People are looked up only when needed.** My Entries and Ask now fetch just the people whose meals are in your journal (for "Shared by ..."), and an entry shared with you fetches only its owner, instead of everyone. The owner's "Share with..." picker still lists everyone.
+- A small tool shows what each page asks the server for, and can compare the live scripts with the next version on the same data. It exists only on the test copy of the database, not in the app.
+
+### Database
+- No database change.
+
+### Known gaps, not changed in this release
+- My Entries and Ranking still prepare a link for every photo cover up front (to avoid a picture appearing late while you search or page). Small thumbnails made at upload time are the real fix and are still to come.
+- The "Share with..." list and the Wishlist suggestions still download every person, and the server returns at most 1,000 of them. Search-as-you-type is still to come.
+- Adding a meal to a trip still reloads the whole journal each time; that is fine today and slow for a very large journal.
+- Still to come from the scaling plan: limits on AI requests, sign-up email setup, and a launch-day runbook.
+
+### How it was checked
+- 63 app tests (30 at the last release), including a check that no page reads a photo link it did not ask for, and tests that run the real trip page script against a fake page (drawing, the 200 limit, search, adding, removing, keeping the picker still).
+- Every page's loading replayed against the old and new code: the pictures and names drawn are identical, except the trip page, which now draws covers on purpose.
+- The changed pages looked at in the demo app on desktop and phone size; the trip pages tried by hand on the test copy of the database with a 1,500-entry journal, 60 trip meals, meals with and without photos.
+- A syntax check of all 51 scripts.
+
+### If something looks wrong
+- The previous version can be restored from Netlify (Deploys, pick the earlier one, Publish deploy). There is no database change to undo.
+
+---
+
 ## 2026-10-10 — Your whole journal loads, however big it grows
 
 ### What changed for you

@@ -15,6 +15,8 @@ at the deploy windows marked below.
 
 ## Progress log
 
+**2026-10-10 — Step 2 (A4) shipped in two releases.** Release A: the journal loads in pages of 500, so nothing is cut off at the API's 1,000-row limit (confirmed on the beta project's real API: a 1,501-entry journal showed 1,000 before, all after; live earlier today). Release B-1: photo modes and people-by-id (text pages sign 0 links, entries list/ranking one cover per photo entry, trips 3 per trip), plus the trip page work (covers, "Add a photo", searchable "Add entries" picker). Decision: **no visible change** from load optimisations, so the 45-second journal cache and "sign only the visible 20" were dropped (both can show something late or stale). Not done from A4: nothing else; the in-tab cache is intentionally dropped. Still open: A1, A2, A5, A6, A7, B1-B4 below.
+
 **2026-10-09 (later) — Migration 023 applied to production.** Checked first that production still matched the rehearsed starting state (identical policy and index fingerprints). Applied, then verified by comparing production's policy fingerprint, index fingerprint and `bb_owns_entry()` code and grants against the tested beta result (all identical), `0` policies calling `auth.uid()` bare, and every table count unchanged (27 profiles, 80 entries, 7 shares, 8 notifications, 284 events, 2 trips, 1 invite). Advisor on production: the 23 initplan and 15 unindexed-foreign-key warnings are gone; duplicate-rule warnings 10 → 5; new INFO "unused index" lines are just the new indexes waiting for traffic. No app code depended on 023, so there was no ordering risk. Undo steps are in the migration header and were rehearsed on beta.
 
 **2026-10-09 — Step 1 (migration 023) verified on the beta stage, not yet on production.**
