@@ -1,0 +1,28 @@
+# 8w/me — rules for working in this repo
+
+## The release rule (not optional)
+
+Every change goes **branch → beta stage → tests → production**. Never straight to production.
+
+- Two Supabase projects: **production** `atewithme` (`gbuuolhtsfzsaldsprfl`, real people) and the **beta stage** `atewithme-beta-stage` (`wsalcbjmbhfirczzwvpq`, a masked copy). See `supabase/ENVIRONMENTS.md`.
+- **Never run tests, load tests, test data or rehearsals on production.** Production only gets read-only queries and migrations that already passed on the beta stage. A hook (`.claude/hooks/guard_supabase.py`) blocks anything else; do not work around it.
+- **Database change** (full steps in `supabase/RELEASING.md`):
+  1. write the migration in `supabase/migrations/`;
+  2. apply it to the beta stage, run `select test_harness.run_matrix(true);`, fix any `FAIL` and re-test (undo steps live in the migration header);
+  3. save the report, run `scripts/record_beta_pass.py <migration> --report <file>`;
+  4. say the plan to the user, then apply the *same* SQL to production;
+  5. read-only checks on production (structure fingerprints equal to beta, table counts unchanged, advisors), then `scripts/record_prod_apply.py <migration> --note "..."`.
+- **App code change:** database first, code second. Commit on a branch; push to `multiuser-edition` (which Netlify deploys) only when the user says to deploy. The `.githooks/pre-push` gate refuses it while any migration is not yet on production.
+- `scripts/release_status.py` shows where every migration stands.
+
+## Don't
+
+- Don't bypass guards: no `git push --no-verify`, no editing `.claude/settings.json` or the hooks to get past a block, without asking the user first.
+- Don't apply a schema change to production "just this once" without the beta proof.
+- Don't copy unmasked production data anywhere. The beta stage holds masked data only.
+
+## Habits that matter here
+
+- Commit locally as you go; push only at a deploy window (user says "push"/"deploy").
+- Migrations are applied by Claude through the Supabase connection ("execute yourself" was the user's standing instruction), after saying the plan.
+- Test code lives in `supabase/tests/` (SQL, beta stage only) and, as it is added, `tests/` (Node).
