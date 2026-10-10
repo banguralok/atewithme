@@ -232,6 +232,9 @@ Done: A3 (migration 023, on production), A4 (paged journal and photo modes, live
 **Found along the way (not in the original plan)**
 - [ ] Per-action reloads of the whole journal: adding or removing a meal on a trip page, each question sent in Ask, and the header search on first use. Fine today, slow for a very large journal.
 - [ ] Reusing signed photo links so browsers can cache images (they must last at least as long as today's); worth doing after thumbnails.
+- [ ] **A missing photo file fans out into one request each.** `signPaths` asks for a batch, then for every path the batch did not return (a missing file, say) it fires a separate request, all at once. On the entry page of a test meal with 3 photos and 2 missing files that was 3 requests for 5 links. With hundreds of missing paths in a list it would be hundreds of simultaneous requests. Cap or skip the fallback.
+- [ ] **Real-API measurement of B-1 is not on record.** You tried the beta by hand and it worked, but the NEW-vs-LIVE panel table was not pasted back, so these are still unconfirmed on the real API: that one signing request carries about 1,500 links, and the "ready ms" numbers. Expected values for your beta account: LIVE 1,529 links on every list page, NEW 531 on My Entries and Ranking, 1 on Trips, Year and the trip page, 0 on text pages, people 28 to 0 on My Entries.
+- [ ] **Page scripts have little test coverage.** `tests/helpers/fake-dom.mjs` now runs a real page script against a fake page (used for the trip page). A syntax check does not catch a deleted function (it happened once today and was caught only by looking at the page). Extend the fake page to the entries list, ranking, trips and year pages, or add a smoke test that runs every page script's ready handler.
 - [ ] The entries list still shows a plate emoji for meals without a photo; the trip page now shows an "Add a photo" tile. Decide whether to match.
 - [ ] A photo whose file is missing shows an empty box on the entry page; a graceful fallback.
 - [ ] Hero photo: the first photo is the hero and there is no control to choose or reorder (parked at your request).
@@ -243,6 +246,45 @@ Done: A3 (migration 023, on production), A4 (paged journal and photo modes, live
 - [ ] GitHub production environment, approval step and branch protection (later; a private repo needs GitHub Pro).
 
 **After launch (workstream C)** as listed above, each with its trigger.
+
+---
+
+## Findings and decisions from Step 2 (2026-10-10)
+
+**Findings**
+- The real API caps a list at **1,000 rows** on this project and says nothing. Confirmed on the beta project: a 1,501-entry journal showed 1,000 with the old loader and 1,501 with paging. The people directory has the same cap and is **not paged yet** (B1).
+- Production today is tiny (about 80 entries, at most 11 for one person, 3 entries with photos), so none of this hurts yet; it is all about not breaking at launch.
+- The trip page's "Add entries" list was every meal not in a trip, with no height limit: about 5,000 px on a 600-meal demo journal, pushing the trip's own meals to the bottom. Now a bounded, searchable box with a "Just added" box above it.
+- Putting a growing list above a control moves the control. Measured: the first attempt put the new card 2,390 px off screen and pushed the picker down; the "Just added" box plus a scroll adjustment of exactly the box's growth fixed it.
+- The load-test seed first used placeholder photo files that do not exist, which showed as broken boxes on entry pages. The seed now points trip entries at the one real file (`supabase/tests/seed_photo_loadtest.sql`).
+
+**Decisions (all agreed with you today)**
+- **Load optimisations must make no visible difference.** So: no "picture fills in later", no journal cache (stale data), no "sign only the visible 20" (flash while searching). Pages wait for the links they draw. Saved as a standing rule.
+- Deliberate visible changes ship as separate, announced commits: trip thumbnails and the "Add a photo" tile (replacing a dummy plate), the encouragement note, the picker box, the "Just added" box.
+- Hero photo control: parked.
+- Shared entries survive an owner pausing or deleting (decided earlier; wording deployed).
+
+**Caveats on the numbers**
+- The link and people counts in the release notes come from a **simulated server** (`scripts/measure-page-loads.mjs`), which replays each page's loading calls by hand. If a page's loading changes, update that script too; `tests/photo-call-sites.test.mjs` pins the per-page photo mode but not everything the script models.
+- No timing was measured on the real API; the beta panel's "ready ms" is the way to get it.
+- CI results (GitHub Actions) were not read this session: `gh` is not installed here. Check the Actions tab after each push.
+
+**Tools that now exist (see `supabase/ENVIRONMENTS.md`)**
+- `scripts/dev-server.py 5175 --beta` with a probe panel (entries, people, signed links, requests, time per page) and a LIVE/NEW switch on the same origin. After today's deploy LIVE equals NEW; set `AWM_LIVE_REF` to compare against another ref.
+- `node scripts/measure-page-loads.mjs`, `supabase/tests/seed_photo_loadtest.sql`, `tests/helpers/fake-dom.mjs`.
+
+## Resume here (written 2026-10-10 evening)
+
+**State.** Live: `multiuser-edition` at `f2f33ac` (Step 2 Release A, B-1, trip page work, release notes). Production database: migration 023 applied, nothing pending. This plan update is committed on the local branch `open-items-2026-10-10` (not pushed; merge it into `multiuser-edition` at the next deploy, docs only needs no release notes entry). Beta stage: 1,501 entries for your login, 600 with seeded photo references, 4 LOADTEST trips; the beta dev server on port 5175 may need restarting (`python3 scripts/dev-server.py 5175 --beta`).
+
+**Questions for you to answer to start.**
+1. Order of work. My suggestion: you start A1, A6, A7 (dashboard) while I do A2 (AI limits, migration 024 on the beta first), then B1 (directory search), then A5 (thumbnails).
+2. A2 deletes the stray `clever-service` function on production: yes or no?
+3. Block the public internal docs (`ROADMAP.md`, `FEATURES.md`, `README.md`, `VISION.md`, `APP_STORE_LAUNCH_GUIDE.md`, `capacitor.config.json`)? Yes or no.
+4. Should the entries list show the same "Add a photo" tile for meals without a photo, or keep the plate?
+5. Are you taking Pro before launch? It decides leaked-password protection, backups and pausing.
+
+**Before the first database change tomorrow.** A manual backup (A6), then the usual path: migration on the beta stage, `select test_harness.run_matrix(true);`, record the proof, say the plan, apply to production, check by structure only.
 
 ---
 
