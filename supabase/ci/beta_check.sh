@@ -71,6 +71,7 @@ PSQL=()
 connect() {   # sets PSQL and returns 0 when a connection works
   : > "$OUT/connect.err"
   if [[ -n "${BETA_DB_PASSWORD:-}" ]]; then
+    echo "Credentials: BETA_DB_PASSWORD (preferred)"
     export PGUSER="postgres.$BETA_REF" PGPASSWORD="$BETA_DB_PASSWORD" PGDATABASE=postgres PGPORT=5432 PGSSLMODE=require
     local hosts="${BETA_DB_HOST:-aws-1-us-east-2.pooler.supabase.com aws-0-us-east-2.pooler.supabase.com}" h
     for h in $hosts; do
@@ -86,6 +87,8 @@ connect() {   # sets PSQL and returns 0 when a connection works
     return 1
   fi
   # Fallback: a full connection string.
+  echo "Credentials: BETA_DB_URL (the OLD form; BETA_DB_PASSWORD is not set in this run)."
+  echo "  -> add a repository secret named BETA_DB_PASSWORD (the password only), then delete BETA_DB_URL."
   if [[ "$BETA_DB_URL" == *"$PROD_REF"* ]]; then
     echo "REFUSING: BETA_DB_URL mentions the PRODUCTION project." >&2; exit 2
   fi
