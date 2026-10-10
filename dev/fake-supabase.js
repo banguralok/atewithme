@@ -146,6 +146,8 @@
       if (f.op === 'is') return f.val === null ? (value === null || value === undefined) : value === f.val;
       if (f.op === 'gte') return value >= f.val;
       if (f.op === 'lte') return value <= f.val;
+      if (f.op === 'gt') return value > f.val;
+      if (f.op === 'lt') return value < f.val;
       return true;
     });
   }
@@ -154,6 +156,8 @@
     const filters = [];
     let order = null;
     let limit = null;
+    let rangeFrom = null;
+    let rangeTo = null;
     let pending = null;
     let mode = 'select';
 
@@ -165,6 +169,9 @@
       is(col, val) { filters.push({ col, val, op: 'is' }); return api; },
       gte(col, val) { filters.push({ col, val, op: 'gte' }); return api; },
       lte(col, val) { filters.push({ col, val, op: 'lte' }); return api; },
+      gt(col, val) { filters.push({ col, val, op: 'gt' }); return api; },
+      lt(col, val) { filters.push({ col, val, op: 'lt' }); return api; },
+      range(from, to) { rangeFrom = from; rangeTo = to; return api; },
       not() { return api; },
       filter() { return api; },
       order(col, opts) { order = { col, asc: !(opts && opts.ascending === false) }; return api; },
@@ -237,7 +244,15 @@
             return (x > y ? 1 : -1) * (order.asc ? 1 : -1);
           });
         }
+        if (rangeFrom !== null) rows = rows.slice(rangeFrom, rangeTo + 1);
         if (limit) rows = rows.slice(0, limit);
+        // The real API returns at most 1,000 rows per request (Supabase's default) and
+        // says nothing when it cuts a list short. The demo behaves the same way, so a
+        // page that forgets to ask for the rest shows the bug here too, instead of
+        // working in the demo and failing for the first heavy user. Set
+        // window.__demoMaxRows (e.g. 100000) to switch it off while experimenting.
+        const cap = (typeof window.__demoMaxRows === 'number') ? window.__demoMaxRows : 1000;
+        if (rows.length > cap) rows = rows.slice(0, cap);
         return rows;
       },
     };
