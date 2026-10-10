@@ -72,8 +72,8 @@ Rules that make the check work: migrations must be transaction-safe (no `CREATE 
 
 Without this, CI runs the static checks and the database check prints a warning that it did not run (it does not pretend to pass).
 
-1. Supabase dashboard, **beta project** (`atewithme-beta-stage`, check the name at the top): **Project Settings → Database → Database password → Reset database password**. Set one and keep it in your password manager. It affects nothing that is running: the app uses API keys, not this password.
-2. Same project: **Connect → Session pooler**, copy the URI and replace `[YOUR-PASSWORD]` with that password. (GitHub's servers cannot use the "direct connection" address; it is IPv6-only.)
+1. Supabase dashboard, **beta project** (`atewithme-beta-stage`, check the name at the top): left sidebar **Database → Settings** (direct link: https://supabase.com/dashboard/project/wsalcbjmbhfirczzwvpq/database/settings), then **Reset database password**. Use a long password of letters and numbers only (symbols break the connection string). Keep it in your password manager. It affects nothing that is running: the app uses API keys, not this password.
+2. Same project: the **Connect** button at the top, method **Session pooler** (direct link: https://supabase.com/dashboard/project/wsalcbjmbhfirczzwvpq?showConnect=true&method=session). Copy the URI and replace `[YOUR-PASSWORD]` with that password. (GitHub's servers cannot use the "direct connection" address; it is IPv6-only. The shared pooler works over IPv4 on every plan.)
 3. GitHub, the repo: **Settings → Secrets and variables → Actions → New repository secret**. Name `BETA_DB_URL`, value the URI from step 2.
 4. Push anything (or re-run a workflow from the **Actions** tab). The run page shows a summary: migrations tested, 58 passed, journal query time.
 
