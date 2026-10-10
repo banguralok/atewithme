@@ -215,6 +215,10 @@
       },
       then(res, rej) {
         const rows = api._run();
+        const st = demoStats();
+        st.requests += 1;
+        if (table === 'entries') st.entryRows += rows.length;
+        if (table === 'profile_directory') st.directoryRows += rows.length;
         return Promise.resolve({ data: rows, error: null, count: rows.length }).then(res, rej);
       },
 
@@ -353,6 +357,12 @@
   };
 
   // A stand-in for a signed Storage URL: a tinted plate with a dish on it.
+  // What this page load has asked of the "server" so far: window.__demoStats (for checking
+  // how much a page costs; it starts again at zero on every page load).
+  function demoStats() {
+    return window.__demoStats || (window.__demoStats = { requests: 0, entryRows: 0, directoryRows: 0, signRequests: 0, links: 0 });
+  }
+
   function demoPhoto(path) {
     let h = 0;
     for (const c of String(path)) h = (h * 31 + c.charCodeAt(0)) % 360;
@@ -407,8 +417,8 @@
         },
         storage: {
           from: () => ({
-            createSignedUrl: (path) => Promise.resolve({ data: { signedUrl: demoPhoto(path) }, error: null }),
-            createSignedUrls: (paths) => Promise.resolve({ data: paths.map((path) => ({ path, signedUrl: demoPhoto(path), error: null })), error: null }),
+            createSignedUrl: (path) => { const st = demoStats(); st.signRequests += 1; st.links += 1; return Promise.resolve({ data: { signedUrl: demoPhoto(path) }, error: null }); },
+            createSignedUrls: (paths) => { const st = demoStats(); st.signRequests += 1; st.links += paths.length; return Promise.resolve({ data: paths.map((path) => ({ path, signedUrl: demoPhoto(path), error: null })), error: null }); },
             upload: () => Promise.resolve({ data: {}, error: null }),
           }),
         },

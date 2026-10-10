@@ -119,7 +119,7 @@ document.addEventListener('atewithme:ready', async () => {
   }
 
   async function refresh() {
-    allEntries = (await AteWithMeStorage.listEntries()).filter((e) => e.ownerId === myId);
+    allEntries = (await AteWithMeStorage.listEntries({ photos: 'none' })).filter((e) => e.ownerId === myId);
     renderStats();
     renderTripEntries();
     // An empty trip has no story to share yet, so the button says so by
@@ -145,6 +145,8 @@ document.addEventListener('atewithme:ready', async () => {
     const label = shareTripBtn.innerHTML;
     shareTripBtn.textContent = 'Preparing...';
     try {
+      // The card draws the first four covers; link just those (the button already says "Preparing...").
+      await AteWithMeStorage.attachCovers(entries.filter((e) => e.photos && e.photos[0]).slice(0, 4));
       await AteWithMeShare.shareTrip(trip, entries);
     } finally {
       setTimeout(() => {

@@ -48,7 +48,7 @@ document.addEventListener('atewithme:ready', async () => {
 
   const [trips, entries, myId] = await Promise.all([
     AteWithMeStorage.listTrips(),
-    AteWithMeStorage.listEntries(),
+    AteWithMeStorage.listEntries({ photos: 'none' }),
     AteWithMeStorage.getCurrentUserId(),
   ]);
   const myEntries = entries.filter((e) => e.ownerId === myId);
@@ -59,11 +59,17 @@ document.addEventListener('atewithme:ready', async () => {
     return;
   }
 
+  // Each trip shows up to three covers. Only those get a viewing link, and they get it
+  // before the list is drawn, so every picture is there when the page appears.
+  const entriesOfTrip = (trip) => myEntries.filter((e) => e.tripId === trip.id);
+  const coverEntriesOfTrip = (trip) => entriesOfTrip(trip).filter((e) => e.photos && e.photos[0]).slice(0, 3);
+  await AteWithMeStorage.attachCovers(trips.flatMap(coverEntriesOfTrip));
+
   listEl.style.display = 'flex';
   emptyEl.style.display = 'none';
   listEl.innerHTML = trips.map((trip) => {
-    const tripEntries = myEntries.filter((e) => e.tripId === trip.id);
-    const photos = tripEntries.map((e) => e.photos && e.photos[0]).filter(Boolean).slice(0, 3);
+    const tripEntries = entriesOfTrip(trip);
+    const photos = coverEntriesOfTrip(trip).map((e) => e.photos[0]);
     const thumbsHtml = photos.length
       ? `<div class="trip-thumb-stack">${photos.map((p) => `<img src="${p.url}" alt="">`).join('')}</div>`
       : `<div class="ranking-thumb-placeholder">✈️</div>`;

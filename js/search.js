@@ -30,7 +30,7 @@ const AteWithMeSearch = (() => {
   function ensureEntries() {
     if (entries) return Promise.resolve(entries);
     if (loading) return loading;
-    loading = AteWithMeStorage.listEntries()
+    loading = AteWithMeStorage.listEntries({ photos: 'none' })
       .then((rows) => { entries = rows; return entries; })
       .catch(() => { entries = []; return entries; });
     return loading;

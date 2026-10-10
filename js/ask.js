@@ -130,11 +130,13 @@ document.addEventListener('atewithme:ready', () => {
   }
 
   async function buildJournalContext() {
-    const [allEntries, myId, directory] = await Promise.all([
-      AteWithMeStorage.listEntries(),
+    const [allEntries, myId] = await Promise.all([
+      AteWithMeStorage.listEntries({ photos: 'none' }),
       AteWithMeStorage.getCurrentUserId(),
-      AteWithMeStorage.listDirectory(),
     ]);
+    // Names are only needed for the people whose entries are in the journal.
+    const ownerIds = allEntries.map((e) => e.ownerId).filter((id) => id && id !== myId);
+    const directory = await AteWithMeStorage.getDirectoryEntries(ownerIds);
     const namesById = new Map(directory.map((p) => [p.id, p.name || 'someone they know']));
 
     const entries = allEntries.map((e) => ({
@@ -171,7 +173,7 @@ document.addEventListener('atewithme:ready', () => {
       return;
     }
 
-    const entryCount = (await AteWithMeStorage.listEntries()).length;
+    const entryCount = (await AteWithMeStorage.listEntries({ photos: 'none' })).length;
     if (entryCount === 0) {
       renderMessage('user', question);
       renderMessage('ai', "You haven't logged any meals yet — log a few, then come back and ask me about them!", 'error');

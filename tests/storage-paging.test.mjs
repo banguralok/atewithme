@@ -5,81 +5,7 @@
 // including the 1,000-row cap.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import vm from 'node:vm';
-import { readFileSync } from 'node:fs';
-
-const STORAGE_JS = readFileSync(new URL('../js/storage.js', import.meta.url), 'utf8');
-const ME = 'user-me';
-
-// ---------- a fake Supabase that behaves like the real API where it matters here ----------
-function fakeClient({ tables, maxRows = 1000, onRequest = () => {}, failRequests = [], storage } = {}) {
-  const requests = [];
-  function builder(table) {
-    const filters = [];
-    let order = null;
-    let limit = null;
-    const q = {
-      select() { return q; },
-      eq(col, val) { filters.push({ op: 'eq', col, val }); return q; },
-      neq(col, val) { filters.push({ op: 'neq', col, val }); return q; },
-      gt(col, val) { filters.push({ op: 'gt', col, val }); return q; },
-      in(col, val) { filters.push({ op: 'in', col, val }); return q; },
-      order(col, opts) { order = { col, asc: !(opts && opts.ascending === false) }; return q; },
-      limit(n) { limit = n; return q; },
-      then(resolve, reject) {
-        const n = requests.length + 1;
-        requests.push({ table, filters: filters.slice(), order, limit });
-        onRequest(n, tables);
-        if (failRequests.includes(n)) return Promise.resolve({ data: null, error: { message: `request ${n} failed` } }).then(resolve, reject);
-        let rows = (tables[table] || []).filter((r) => filters.every((f) => {
-          if (f.op === 'eq') return r[f.col] === f.val;
-          if (f.op === 'neq') return r[f.col] !== f.val;
-          if (f.op === 'gt') return r[f.col] > f.val;
-          if (f.op === 'in') return f.val.includes(r[f.col]);
-          return true;
-        }));
-        if (order) {
-          rows = rows.slice().sort((a, b) => (a[order.col] === b[order.col] ? 0 : (a[order.col] > b[order.col] ? 1 : -1) * (order.asc ? 1 : -1)));
-        }
-        if (limit !== null) rows = rows.slice(0, limit);
-        if (rows.length > maxRows) rows = rows.slice(0, maxRows);   // the silent cut-off
-        return Promise.resolve({ data: rows.map((r) => ({ ...r })), error: null }).then(resolve, reject);
-      },
-    };
-    return q;
-  }
-  return {
-    requests,
-    from: builder,
-    auth: { getSession: async () => ({ data: { session: { user: { id: ME } } } }) },
-    storage: storage || { from() { throw new Error('storage must not be touched in this test'); } },
-  };
-}
-
-function loadStorage(client) {
-  const logs = { warn: [], error: [] };
-  const context = vm.createContext({
-    supabaseClient: client,
-    console: { warn: (...a) => logs.warn.push(a.join(' ')), error: (...a) => logs.error.push(a.join(' ')), log() {} },
-    crypto: globalThis.crypto, atob: globalThis.atob, Blob: globalThis.Blob, setTimeout,
-  });
-  const api = vm.runInContext(`${STORAGE_JS}\n;AteWithMeStorage`, context);
-  return { api, logs };
-}
-
-// storage.js runs in its own VM context, so its arrays and objects have different prototypes;
-// compare them as plain data.
-const plain = (x) => JSON.parse(JSON.stringify(x));
-const pad = (i) => String(i).padStart(6, '0');
-function entryRows(n, owner = ME) {
-  // ids sort like the real ones do (a stable order); update times are shuffled so id order and newest order differ
-  return Array.from({ length: n }, (_, i) => ({
-    id: `e${pad(i)}`, owner_id: owner, food: `Dish ${i}`, status: 'complete',
-    created_at: new Date(Date.UTC(2024, 0, 1) + i * 1000).toISOString(),
-    updated_at: new Date(Date.UTC(2025, 0, 1) + ((i * 7919) % 100003) * 1000).toISOString(),
-    photos: [], videos: [], ingredients_file: null,
-  }));
-}
+import { fakeClient, loadStorage, plain, pad, entryRows, ME } from './helpers/fake-client.mjs';
 
 // ---------- the journal ----------
 for (const n of [0, 1, 499, 500, 501, 999, 1000, 1001, 2500]) {
@@ -159,12 +85,12 @@ test('media:false never asks Storage for signed links', async () => {
   assert.equal(list[0].photos[0].url, null);
 });
 
-test('by default the photo links of the whole list are signed in one batch', async () => {
+test("photos: 'all' signs the photo links of the whole list in one batch", async () => {
   const rows = entryRows(3).map((r, i) => ({ ...r, photos: [{ path: `u/e/${i}.jpg` }, { path: `u/e/${i}-b.jpg` }] }));
   const batches = [];
   const storage = { from: () => ({ createSignedUrls: async (paths) => { batches.push(paths); return { data: paths.map((p) => ({ path: p, signedUrl: `https://x/${p}` })), error: null }; } }) };
   const { api } = loadStorage(fakeClient({ tables: { entries: rows }, storage }));
-  const list = await api.listEntries();
+  const list = await api.listEntries({ photos: 'all' });
   assert.equal(batches.length, 1);
   assert.equal(batches[0].length, 6);
   assert.ok(list.every((e) => e.photos.every((p) => p.url && p.url.startsWith('https://x/'))));

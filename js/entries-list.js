@@ -228,11 +228,15 @@ document.addEventListener('atewithme:ready', async () => {
 
   async function refreshEntriesCache() {
     if (!myId) myId = await AteWithMeStorage.getCurrentUserId();
-    if (directoryById.size === 0) {
-      const directory = await AteWithMeStorage.listDirectory();
-      directory.forEach((p) => directoryById.set(p.id, p.name || 'Unnamed'));
+    // Any entry on this page can be shown with its cover (filters, paging, "on this day"),
+    // so each gets its first photo's link up front; the rest of its media is not needed here.
+    allEntriesCache = await AteWithMeStorage.listEntries({ photos: 'cover' });
+    // "Shared by ..." needs a name only for the people whose entries are in the list.
+    const ownerIds = allEntriesCache.map((e) => e.ownerId).filter((id) => id && id !== myId && !directoryById.has(id));
+    if (ownerIds.length) {
+      const people = await AteWithMeStorage.getDirectoryEntries(ownerIds);
+      people.forEach((p) => directoryById.set(p.id, p.name || 'Unnamed'));
     }
-    allEntriesCache = await AteWithMeStorage.listEntries();
     renderOnThisDay(allEntriesCache);
     renderDedupeBanner(allEntriesCache);
     renderPeopleDedupeBanner(allEntriesCache);

@@ -71,6 +71,11 @@ const AteWithMeYear = (() => {
     return names.concat(freeText);
   }
 
+  // The year's photo strip: the first six meals that have a photo.
+  function coverEntries(list) {
+    return list.filter((e) => e.photos && e.photos[0]).slice(0, 6);
+  }
+
   function compute(entries, year, myId) {
     const all = mineAndComplete(entries, myId);
     const inYear = all.filter((e) => e.ateOn.slice(0, 4) === String(year));
@@ -115,7 +120,7 @@ const AteWithMeYear = (() => {
       bestRated,
       firstMeal: byDate[0] || null,
       lastMeal: byDate[byDate.length - 1] || null,
-      photos: inYear.map((e) => e.photos && e.photos[0]).filter(Boolean).slice(0, 6),
+      photos: coverEntries(inYear).map((e) => e.photos[0]),
       entries: inYear,
     };
   }
@@ -281,7 +286,7 @@ const AteWithMeYear = (() => {
     if (!document.getElementById('year-body')) return; // not the year page
 
     const myId = await AteWithMeStorage.getCurrentUserId();
-    const entries = await AteWithMeStorage.listEntries();
+    const entries = await AteWithMeStorage.listEntries({ photos: 'none' });
     const mine = mineAndComplete(entries, myId);
     const years = yearsWithEntries(mine);
 
@@ -290,6 +295,8 @@ const AteWithMeYear = (() => {
     const year = requested || years[0] || String(new Date().getFullYear());
 
     const stats = compute(entries, year, myId);
+    // The page shows (and the share card draws) these covers, so link them before drawing.
+    await AteWithMeStorage.attachCovers(coverEntries(stats.entries));
     renderPage(stats, years.length ? years : [year]);
 
     const shareBtn = document.getElementById('year-share-btn');
