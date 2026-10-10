@@ -36,7 +36,8 @@ jobs:
       - name: Beta check script is well-formed
         run: |
           bash -n supabase/ci/beta_check.sh
-          bash supabase/ci/beta_check.sh --print-sql | head -20
+          bash supabase/ci/beta_check.sh --print-sql > /tmp/beta-sql.txt
+          test "$(wc -l < /tmp/beta-sql.txt)" -ge 8
 
   beta-database:
     name: Beta database (access tests + speed)
