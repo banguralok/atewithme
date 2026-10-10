@@ -73,7 +73,10 @@ test('the trip page links the covers of its own entries before it draws their ca
   const text = source['trip-view.js'];
   assert.match(text, /attachCovers\(tripEntries\(\)\)[\s\S]{0,200}renderTripEntries\(\)/);
   assert.match(text, /class="entry-media"/, 'each card has a picture area');
-  assert.match(text, /entry-plate/, 'an entry without a photo gets the tinted plate, like the entries list');
+  // An entry with no photo invites one (and opens that entry's photos); it is not given a made-up picture.
+  assert.match(text, /entry-media-add[^`]*entry\.html\?id=[^`]*#media/, 'no photo: an "Add a photo" link to that entry\'s photos');
+  assert.doesNotMatch(text, /entry-plate/, 'no dummy plate on the trip page');
+  assert.match(text, /trip-photo-nudge/, 'a short encouragement when some meals have no photo');
 });
 
 test('the entry page loads its one entry with every link (it shows all the media)', () => {

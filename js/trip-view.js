@@ -56,26 +56,37 @@ document.addEventListener('atewithme:ready', async () => {
     `;
   }
 
-  // The picture at the left of each card: the entry's cover, or a plate tinted by what it was.
-  // The same markup as the entries list (js/entries-list.js), whose card styles it shares.
-  function entryMediaHtml(entry) {
-    const photo = entry.photos && entry.photos[0] && entry.photos[0].url;
-    const cuisLabel = cuisineLabel(entry.cuisine);
-    const plateEmoji = ((cuisLabel || '').split(' ')[0] || '').match(/\p{Extended_Pictographic}/u) ? cuisLabel.split(' ')[0] : '🍽️';
-    const HUES = [6, 16, 26, 36, 46, 58, 92, 128, 350];
-    let hueIndex = 7;
-    const hueSeed = String(entry.cuisine || entry.food || 'x');
-    for (let i = 0; i < hueSeed.length; i += 1) hueIndex = (hueIndex * 31 + hueSeed.charCodeAt(i)) % 9973;
-    const hue = HUES[hueIndex % HUES.length];
-    const photoCount = (entry.photos || []).length;
-    const inner = photo
-      ? `<img src="${escapeHtmlTripView(photo)}" alt="" loading="lazy" decoding="async">${photoCount > 1 ? `<span class="entry-photo-count">${photoCount}</span>` : ''}`
-      : `<div class="entry-plate" aria-hidden="true">${plateEmoji}</div>`;
-    return `<div class="entry-media" style="--h: ${hue}">${inner}</div>`;
+  // The picture slot at the left of each card. An entry with a photo shows its cover; one
+  // without shows an invitation to add one (not a made-up picture), which opens that entry's
+  // photos straight away. The same card styles as the entries list (js/entries-list.js).
+  function entryMediaHtml(entry, viewHref, title) {
+    const hasPhoto = !!(entry.photos && entry.photos.length);
+    const cover = entry.photos && entry.photos[0] && entry.photos[0].url;
+    if (hasPhoto) {
+      const count = entry.photos.length;
+      return `<a class="entry-media" href="${viewHref}" tabindex="-1" aria-hidden="true">${cover
+        ? `<img src="${escapeHtmlTripView(cover)}" alt="" loading="lazy" decoding="async">`
+        : ''}${count > 1 ? `<span class="entry-photo-count">${count}</span>` : ''}</a>`;
+    }
+    return `<a class="entry-media entry-media-add" href="entry.html?id=${encodeURIComponent(entry.id)}#media" aria-label="Add a photo to ${escapeHtmlTripView(title)}">
+      ${AteWithMeIcons.svg('camera')}<span>Add a photo</span></a>`;
+  }
+
+  // A warm nudge above the list when some meals have no photo yet.
+  function renderPhotoNudge(entries) {
+    const el = document.getElementById('trip-photo-nudge');
+    if (!el) return;
+    const missing = entries.filter((e) => !(e.photos && e.photos.length)).length;
+    if (!entries.length || !missing) { el.hidden = true; return; }
+    el.querySelector('p').textContent = missing === entries.length
+      ? 'No photos in this trip yet. One picture turns a list of meals into a story, and your Trip Story card is made from them. Start with the meal you loved most.'
+      : `${missing} of your ${entries.length} meals here ${missing === 1 ? 'has' : 'have'} no photo yet. Add a few more and your trip story comes alive.`;
+    el.hidden = false;
   }
 
   function renderTripEntries() {
     const entries = tripEntries();
+    renderPhotoNudge(entries);
     if (entries.length === 0) {
       listEl.style.display = 'none';
       emptyEl.style.display = 'block';
@@ -88,19 +99,20 @@ document.addEventListener('atewithme:ready', async () => {
       const title = entry.food || 'Untitled entry';
       const isComplete = entry.status === 'complete';
       const linkPage = isComplete ? 'entry-view.html' : 'entry.html';
+      const viewHref = `${linkPage}?id=${encodeURIComponent(entry.id)}`;
       return `
         <div class="entry-card">
-          <a class="entry-card-link" href="${linkPage}?id=${encodeURIComponent(entry.id)}">
-            ${entryMediaHtml(entry)}
-            <div class="entry-card-main">
+          <div class="entry-card-link">
+            ${entryMediaHtml(entry, viewHref, title)}
+            <a class="entry-card-main" href="${viewHref}">
               <h3>${escapeHtmlTripView(title)}</h3>
               <div class="entry-card-tags">
                 ${entry.placeName ? `<span class="entry-tag">📍 ${escapeHtmlTripView(entry.placeName)}</span>` : ''}
                 ${entry.ateOn ? `<span class="entry-tag">🕰️ ${escapeHtmlTripView(formatDateLabel(entry.ateOn))}</span>` : ''}
                 ${entry.rating ? `<span class="entry-tag">${ratingStarsLabel(entry.rating)}</span>` : ''}
               </div>
-            </div>
-          </a>
+            </a>
+          </div>
           <div class="entry-card-actions">
             <button type="button" class="entry-icon-btn" title="Remove from trip" aria-label="Remove &quot;${escapeHtmlTripView(title)}&quot; from this trip" data-remove="${escapeHtmlTripView(entry.id)}">✕</button>
           </div>
