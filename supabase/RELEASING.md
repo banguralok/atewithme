@@ -29,7 +29,7 @@ One road, and every step leaves a record in git.
 | No writes, DDL, tests or test data on production | `.claude/hooks/guard_supabase.py` | Every Claude Supabase call | Not without editing the hook (which the rules forbid) |
 | A migration reaches production only after passing on beta | the same hook + `supabase/verified/*.json` | Every Claude `apply_migration` | Same |
 | Code is not pushed ahead of its database change | `.githooks/pre-push` + `scripts/release_status.py` | Your `git push` to `multiuser-edition` / `main` | `git push --no-verify` |
-| Tests pass before a merge | **CI (not built yet)** | GitHub | No, once branch protection is on |
+| Tests pass before a merge | CI on GitHub (beta check built; branch protection later) | GitHub | Not yet blockable on a private free repo; see the CI section |
 
 The first three are guardrails for day-to-day work: they stop mistakes and keep an honest trail. They are not a security boundary, because whoever controls the machine can remove them. The fourth row is the one that cannot be skipped, and it needs things only you can set up (below).
 
@@ -55,11 +55,30 @@ git config core.hooksPath .githooks                    # once per clone, enables
 
 A change is not "tested" for regression beyond what is in this table. New behaviour should arrive with its test in the same change.
 
-## The step that makes it unskippable: CI (needs you)
+## CI: what exists now, and what is deliberately later
 
-A GitHub Actions workflow plus branch protection:
+**Built (beta only, `.github/workflows/ci.yml`):** on every push and pull request,
 
-1. **On every pull request:** apply the new migrations to the beta stage, run the access matrix and the Node tests, run the browser smoke test on the demo data; a failure blocks the merge (branch protection, "require status checks").
-2. **On merge to `multiuser-edition`:** a `production` job that waits for your approval (GitHub "environment" protection), applies the migrations to production, then deploys the site, in that order.
+1. *Static checks:* every script compiles, all 51 browser scripts pass a syntax check, the release guard passes its self-test, and no already-verified migration was edited.
+2. *Beta database check* (`supabase/ci/beta_check.sh`): connects to the beta stage, applies every migration not yet on beta **inside one transaction**, runs the 57 access checks and the speed check, and **rolls everything back**. It never wipes or changes beta, so your manual beta login and test entries survive. It fails if any access check fails, if the matrix is too short to be real, or if the journal query goes back to scanning the whole `entries` table. It refuses a connection string that mentions production or does not mention the beta project.
 
-It needs secrets only you can create and store in GitHub (Settings → Secrets): the beta and production database connection strings (or one Supabase access token plus the two project ids), and, if the deploy moves into the workflow, a Netlify token and site id. Until then the guardrails above are what stand between a mistake and production.
+`keepalive-beta.yml` runs one trivial query a day so the free beta project is not paused for inactivity (Supabase pauses free projects after a week of low activity).
+
+Rules that make the check work: migrations must be transaction-safe (no `CREATE INDEX CONCURRENTLY`), and when applying one to beta with `apply_migration` the name must be the file name without `.sql`, because that is how the check knows a migration is already there.
+
+**Deliberately later (decided 2026-10-09):** the GitHub `production` environment, an approval step, applying migrations to production from a workflow, moving the Netlify deploy into a workflow, and branch protection (which on a private repo needs GitHub Pro). Until then production changes stay manual and guarded: the Claude hook and the pre-push gate above. Nothing in CI can reach production.
+
+### Turning on the beta check (you, about 5 minutes)
+
+Without this, CI runs the static checks and the database check prints a warning that it did not run (it does not pretend to pass).
+
+1. Supabase dashboard, **beta project** (`atewithme-beta-stage`, check the name at the top): **Project Settings → Database → Database password → Reset database password**. Set one and keep it in your password manager. It affects nothing that is running: the app uses API keys, not this password.
+2. Same project: **Connect → Session pooler**, copy the URI and replace `[YOUR-PASSWORD]` with that password. (GitHub's servers cannot use the "direct connection" address; it is IPv6-only.)
+3. GitHub, the repo: **Settings → Secrets and variables → Actions → New repository secret**. Name `BETA_DB_URL`, value the URI from step 2.
+4. Push anything (or re-run a workflow from the **Actions** tab). The run page shows a summary: migrations tested, 58 passed, journal query time.
+
+Do not paste the password or the URI into a chat; GitHub keeps it masked.
+
+### The production half, later
+
+A `production` GitHub environment with you as approver and its own secrets (production connection string, Netlify build hook), a release workflow that re-runs these checks, waits for approval, applies pending migrations, checks the structure equals the tested beta result, then triggers the Netlify deploy; Netlify's own auto-deploy stopped so the workflow is the only road; branch protection requiring the checks. After the first successful release, my production schema access is switched off entirely.

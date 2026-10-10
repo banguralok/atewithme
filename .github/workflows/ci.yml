@@ -1,0 +1,56 @@
+# Checks on every push and pull request. Beta stage only: nothing here can reach
+# production (the beta script refuses a connection string that mentions it, and no
+# production secret exists in this workflow). Production deploys stay manual and
+# guarded for now; see supabase/RELEASING.md.
+name: CI
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: Static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python scripts compile
+        run: python3 -m py_compile scripts/*.py scripts/ci/*.py .claude/hooks/*.py
+      - name: JavaScript syntax
+        run: |
+          set -e
+          for f in js/*.js service-worker.js; do node --check "$f"; done
+          echo "checked $(ls js/*.js | wc -l) scripts"
+      - name: Release guard behaves
+        run: python3 .claude/hooks/test_guard.py
+      - name: Verified migrations were not edited
+        run: python3 scripts/release_status.py --fail-on-changed
+      - name: Beta check script is well-formed
+        run: |
+          bash -n supabase/ci/beta_check.sh
+          bash supabase/ci/beta_check.sh --print-sql | head -20
+
+  beta-database:
+    name: Beta database (access tests + speed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # One at a time: there is a single beta project, and this job borrows it.
+    concurrency:
+      group: beta-database
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make sure psql is available
+        run: command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+      - name: Run the checks against the beta stage
+        env:
+          BETA_DB_URL: ${{ secrets.BETA_DB_URL }}
+        run: bash supabase/ci/beta_check.sh
