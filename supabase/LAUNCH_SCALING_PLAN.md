@@ -15,6 +15,8 @@ at the deploy windows marked below.
 
 ## Progress log
 
+**2026-10-09 (later) — Migration 023 applied to production.** Checked first that production still matched the rehearsed starting state (identical policy and index fingerprints). Applied, then verified by comparing production's policy fingerprint, index fingerprint and `bb_owns_entry()` code and grants against the tested beta result (all identical), `0` policies calling `auth.uid()` bare, and every table count unchanged (27 profiles, 80 entries, 7 shares, 8 notifications, 284 events, 2 trips, 1 invite). Advisor on production: the 23 initplan and 15 unindexed-foreign-key warnings are gone; duplicate-rule warnings 10 → 5; new INFO "unused index" lines are just the new indexes waiting for traffic. No app code depended on 023, so there was no ordering risk. Undo steps are in the migration header and were rehearsed on beta.
+
 **2026-10-09 — Step 1 (migration 023) verified on the beta stage, not yet on production.**
 - Beta stage created (`atewithme-beta-stage`) after the decision that tests never run on production; structure proven identical to production, data masked.
 - Test harness installed there (`supabase/tests/harness.sql`): 57 access checks + a speed measurement.
