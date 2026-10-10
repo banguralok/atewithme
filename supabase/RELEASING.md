@@ -64,6 +64,8 @@ A change is not "tested" for regression beyond what is in this table. New behavi
 
 `keepalive-beta.yml` runs one trivial query a day so the free beta project is not paused for inactivity (Supabase pauses free projects after a week of low activity).
 
+The CI check runs the test harness that is **installed on the beta project**, not the file in the repo. After editing `supabase/tests/harness.sql`, install the new version on beta (paste it into the beta SQL editor or run it through the Supabase connection with the beta project id), then re-run CI.
+
 Rules that make the check work: migrations must be transaction-safe (no `CREATE INDEX CONCURRENTLY`), and when applying one to beta with `apply_migration` the name must be the file name without `.sql`, because that is how the check knows a migration is already there.
 
 **Deliberately later (decided 2026-10-09):** the GitHub `production` environment, an approval step, applying migrations to production from a workflow, moving the Netlify deploy into a workflow, and branch protection (which on a private repo needs GitHub Pro). Until then production changes stay manual and guarded: the Claude hook and the pre-push gate above. Nothing in CI can reach production.

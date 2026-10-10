@@ -16,6 +16,10 @@ Every change goes **branch → beta stage → tests → production**. Never stra
 - `scripts/release_status.py` shows where every migration stands.
 - CI (`.github/workflows/ci.yml`) re-runs the beta check on every push; it applies pending migrations in a rolled-back transaction, so **name the beta `apply_migration` exactly like the file (without `.sql`)** and keep migrations transaction-safe. The GitHub production environment and release workflow are deliberately later; production stays manual + guarded until then.
 
+## Product decisions already made (do not "fix")
+
+- **Shared entries survive the owner pausing or deleting.** Recipients keep access when the owner pauses or requests deletion (decided 2026-10-10); on a real deletion the entry becomes the first recipient's own. Do not add database rules that hide a paused or deleting owner's shared entries.
+
 ## Don't
 
 - Don't bypass guards: no `git push --no-verify`, no editing `.claude/settings.json` or the hooks to get past a block, without asking the user first.
