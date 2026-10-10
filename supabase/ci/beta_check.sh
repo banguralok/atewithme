@@ -3,8 +3,14 @@
 # every migration that is not yet on beta is applied inside one transaction, the
 # access tests and the speed check run, and the transaction is rolled back.
 #
-#   BETA_DB_URL=<beta session-pooler connection string> bash supabase/ci/beta_check.sh
-#   bash supabase/ci/beta_check.sh --print-sql        # show the SQL it would run, touch nothing
+#   BETA_DB_PASSWORD=<beta database password> bash supabase/ci/beta_check.sh
+#   bash supabase/ci/beta_check.sh --ping          # connect, say hello, change nothing
+#   bash supabase/ci/beta_check.sh --print-sql     # show the SQL it would run, no database
+#
+# Connection: the password alone is enough (any characters; nothing to URL-encode).
+# The user is fixed to the beta project (postgres.<beta ref>) and the host is tried
+# from the two shared-pooler addresses, so this cannot be pointed at production.
+# BETA_DB_URL (a full connection string) still works as a fallback.
 #
 # A migration "is on beta" when its file name (without .sql) is in
 # supabase_migrations.schema_migrations there; apply_migration on beta must use the
@@ -18,6 +24,7 @@ PROD_REF="gbuuolhtsfzsaldsprfl"
 BASELINE_MAX=22
 OUT="${CI_OUT_DIR:-/tmp/beta-check}"
 mkdir -p "$OUT"
+MODE="${1:-}"
 
 pending_files() {   # reads applied names on stdin, prints migration files that still need applying
   local applied; applied="$(cat)"
@@ -47,38 +54,66 @@ build_sql() {       # stdin = pending migration files, one per line
   echo 'rollback;'
 }
 
-if [[ "${1:-}" == "--print-sql" ]]; then
+if [[ "$MODE" == "--print-sql" ]]; then
   # No database needed: pretend nothing but the baseline is applied, to show the shape.
   pending_files <<<"" | build_sql
   exit 0
 fi
 
-if [[ -z "${BETA_DB_URL:-}" ]]; then
-  echo "::warning::BETA_DB_URL is not set, so the database check did NOT run."
+if [[ -z "${BETA_DB_PASSWORD:-}" && -z "${BETA_DB_URL:-}" ]]; then
+  echo "::warning::Neither BETA_DB_PASSWORD nor BETA_DB_URL is set, so the database check did NOT run."
   echo "To enable it: see supabase/RELEASING.md (\"Turning on the beta check\")."
-  [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] && echo "### ⚠️ Database check skipped: BETA_DB_URL is not set" >> "$GITHUB_STEP_SUMMARY"
+  [[ -n "${GITHUB_STEP_SUMMARY:-}" ]] && echo "### ⚠️ Database check skipped: BETA_DB_PASSWORD is not set" >> "$GITHUB_STEP_SUMMARY"
   exit 0
 fi
 
-# Hard guards: this must never be pointed at production.
-if [[ "$BETA_DB_URL" == *"$PROD_REF"* ]]; then
-  echo "REFUSING: BETA_DB_URL mentions the PRODUCTION project." >&2; exit 2
-fi
-if [[ "$BETA_DB_URL" != *"$BETA_REF"* ]]; then
-  echo "REFUSING: BETA_DB_URL does not mention the beta project ($BETA_REF)." >&2; exit 2
-fi
+PSQL=()
+connect() {   # sets PSQL and returns 0 when a connection works
+  : > "$OUT/connect.err"
+  if [[ -n "${BETA_DB_PASSWORD:-}" ]]; then
+    export PGUSER="postgres.$BETA_REF" PGPASSWORD="$BETA_DB_PASSWORD" PGDATABASE=postgres PGPORT=5432 PGSSLMODE=require
+    local hosts="${BETA_DB_HOST:-aws-1-us-east-2.pooler.supabase.com aws-0-us-east-2.pooler.supabase.com}" h
+    for h in $hosts; do
+      if [[ "$h" != *.pooler.supabase.com ]]; then
+        echo "REFUSING: BETA_DB_HOST must be a Supabase shared-pooler address (*.pooler.supabase.com)." >&2; exit 2
+      fi
+      export PGHOST="$h"
+      if psql -X -At -c "select 1" >/dev/null 2>>"$OUT/connect.err"; then
+        PSQL=(psql -X -v ON_ERROR_STOP=1); echo "Connected to the beta project via $h"; return 0
+      fi
+      echo "  (could not connect via $h)"
+    done
+    return 1
+  fi
+  # Fallback: a full connection string.
+  if [[ "$BETA_DB_URL" == *"$PROD_REF"* ]]; then
+    echo "REFUSING: BETA_DB_URL mentions the PRODUCTION project." >&2; exit 2
+  fi
+  if [[ "$BETA_DB_URL" != *"$BETA_REF"* ]]; then
+    echo "REFUSING: BETA_DB_URL does not mention the beta project ($BETA_REF)." >&2; exit 2
+  fi
+  if psql "$BETA_DB_URL" -X -At -c "select 1" >/dev/null 2>"$OUT/connect.err"; then
+    PSQL=(psql "$BETA_DB_URL" -X -v ON_ERROR_STOP=1); return 0
+  fi
+  return 1
+}
 
-PSQL=(psql "$BETA_DB_URL" -X -v ON_ERROR_STOP=1)
-
-if ! "${PSQL[@]}" -At -c "select 1" >/dev/null 2>"$OUT/connect.err"; then
-  echo "Could not connect to the beta project:" >&2; sed 's/:[^:@]*@/:***@/' "$OUT/connect.err" >&2
-  echo "Free projects pause after a week of low activity: resume it in the Supabase dashboard." >&2
+if ! connect; then
+  echo "Could not connect to the beta project. psql said:" >&2
+  sed 's/:[^:@]*@/:***@/' "$OUT/connect.err" | sort -u >&2
+  echo "Likely causes: wrong password; the project is paused (resume it in the Supabase dashboard);" >&2
+  echo "or, with BETA_DB_URL, a password containing @ : / # that was not URL-encoded (use BETA_DB_PASSWORD instead)." >&2
   exit 3
 fi
 
 testers="$("${PSQL[@]}" -At -c "select count(*) from auth.users where email like 'tester%@beta-stage.invalid'")"
 if [[ "$testers" -lt 1 ]]; then
   echo "REFUSING: this database has none of the masked beta-stage test accounts. It is not the beta stage." >&2; exit 2
+fi
+
+if [[ "$MODE" == "--ping" ]]; then
+  "${PSQL[@]}" -At -c "select 'beta awake: ' || count(*) || ' tables, ' || (select count(*) from auth.users) || ' people' from information_schema.tables where table_schema='public'"
+  exit 0
 fi
 
 applied="$("${PSQL[@]}" -At -c "select name from supabase_migrations.schema_migrations")"
