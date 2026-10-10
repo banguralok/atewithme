@@ -40,6 +40,18 @@ jobs:
           bash supabase/ci/beta_check.sh --print-sql > /tmp/beta-sql.txt
           test "$(wc -l < /tmp/beta-sql.txt)" -ge 8
 
+  app-tests:
+    name: App tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run the app tests
+        run: node --test tests/*.test.mjs
+
   beta-database:
     name: Beta database (access tests + speed)
     runs-on: ubuntu-latest
