@@ -81,6 +81,12 @@ The secret is **just the database password**. The user and the server address ar
 
 Do not paste the password into a chat; GitHub keeps it masked.
 
+### Proof that CI blocks a bad change (2026-10-09)
+
+A throwaway branch carried a deliberately broken migration (it removed the rule that lets owners share an entry). The beta database check connected with `BETA_DB_PASSWORD`, applied it inside the rolled-back transaction and **failed**: `57 passed, 2 failed`, naming exactly `shares: owner can share own entry` and `shares: sharer can revoke`. Static checks stayed green. Afterwards beta was verified unchanged (policy and index fingerprints identical, no trace of the migration) and the branch was deleted.
+
+Note the journal query took 2.97 ms in that run versus 0.25 ms measured by hand: shared CI machines are noisy, which is why the speed gate checks the query *plan* (no full table scan) and only reports the time.
+
 ### The production half, later
 
 A `production` GitHub environment with you as approver and its own secrets (production connection string, Netlify build hook), a release workflow that re-runs these checks, waits for approval, applies pending migrations, checks the structure equals the tested beta result, then triggers the Netlify deploy; Netlify's own auto-deploy stopped so the workflow is the only road; branch protection requiring the checks. After the first successful release, my production schema access is switched off entirely.
