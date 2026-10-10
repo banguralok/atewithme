@@ -193,7 +193,7 @@ document.addEventListener('atewithme:ready', async () => {
   function touch(field) { touched.add(field); auto.delete(field); }
 
   async function getAllEntries() {
-    if (!allEntries) { try { allEntries = await AteWithMeStorage.listEntries(); } catch (e) { allEntries = []; } }
+    if (!allEntries) { try { allEntries = await AteWithMeStorage.listEntries({ photos: 'none' }); } catch (e) { allEntries = []; } }
     return allEntries;
   }
 

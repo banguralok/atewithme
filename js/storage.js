@@ -275,9 +275,31 @@ const AteWithMeStorage = (() => {
     await supabaseClient.from('entries').delete().eq('id', id);
   }
 
-  // `{ media: false }` skips signing photo URLs, for pages that only read the
-  // text of entries (Stats) and would otherwise wait on a signing round trip.
+  // How much media gets a viewing link when a list is loaded. Links are the costly part
+  // (one signed link per file, signed before the page can draw), and most pages show none:
+  //   'none'  - no links. Photos and videos keep their paths and counts; `url` is null. (default)
+  //   'cover' - a link for each entry's first photo only
+  //   'all'   - every photo, video and attached file
+  // A page picks the least it needs. One that shows photos for a small, known set of
+  // entries (a trip's thumbnails) loads 'none' and calls attachCovers() on exactly those
+  // entries BEFORE it draws, so the picture is there when the page appears.
+  function mediaMode(opts) {
+    const o = opts || {};
+    if (o.photos === 'none' || o.photos === 'cover' || o.photos === 'all') return o.photos;
+    return o.media === true ? 'all' : 'none';
+  }
+
+  function pathsForMode(row, mode) {
+    if (mode === 'all') return mediaPaths(row);
+    if (mode === 'cover') {
+      const first = (row.photos || [])[0];
+      return first && first.path ? [first.path] : [];
+    }
+    return [];
+  }
+
   async function listEntries(opts) {
+    const mode = mediaMode(opts);
     let rows;
     try {
       rows = await fetchAllRows(() => supabaseClient.from('entries').select('*'));
@@ -286,14 +308,26 @@ const AteWithMeStorage = (() => {
       return [];   // as before: a failed load shows as an empty list rather than a half-drawn page
     }
     rows.sort(newestUpdateFirst);
-    const urls = (opts && opts.media === false) ? new Map() : await signPaths(rows.flatMap(mediaPaths));
+    const urls = mode === 'none' ? new Map() : await signPaths(rows.flatMap((row) => pathsForMode(row, mode)));
     return Promise.all(rows.map((row) => mapRowToEntry(row, urls)));
+  }
+
+  // Gives the first photo of each of these entries its viewing link (one batch), for
+  // entries loaded with 'none'. Entries that already have one, or have no photo, are left
+  // alone. Changes the entries in place and returns them.
+  async function attachCovers(entries) {
+    const list = (entries || []).filter(Boolean);
+    const need = list.filter((e) => e.photos && e.photos[0] && e.photos[0].path && !e.photos[0].url);
+    if (!need.length) return list;
+    const urls = await signPaths(need.map((e) => e.photos[0].path));
+    need.forEach((e) => { e.photos[0].url = urls.get(e.photos[0].path) || null; });
+    return list;
   }
 
   // ---------- export / import ----------
 
   async function exportAllAsJson() {
-    const entries = await listEntries();
+    const entries = await listEntries({ photos: 'all' });
     const entriesById = {};
     entries.forEach((e) => { entriesById[e.id] = e; });
     const profile = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
@@ -408,16 +442,24 @@ const AteWithMeStorage = (() => {
     return data.filter((p) => p.id !== userId);
   }
 
+  const DIRECTORY_BATCH = 100;
+
   // Names (and avatars) for specific people, so a page that needs three of them
   // doesn't download the whole directory.
   async function getDirectoryEntries(ids) {
     const wanted = Array.from(new Set((ids || []).filter(Boolean)));
     if (!wanted.length) return [];
-    const { data, error } = await supabaseClient
-      .from('profile_directory')
-      .select('id, name, avatar')
-      .in('id', wanted);
-    return (error || !data) ? [] : data;
+    // The ids travel in the request's web address, so ask for them in batches.
+    const batches = [];
+    for (let i = 0; i < wanted.length; i += DIRECTORY_BATCH) batches.push(wanted.slice(i, i + DIRECTORY_BATCH));
+    const results = await Promise.all(batches.map(async (batch) => {
+      const { data, error } = await supabaseClient
+        .from('profile_directory')
+        .select('id, name, avatar')
+        .in('id', batch);
+      return (error || !data) ? [] : data;
+    }));
+    return results.flat();
   }
 
   // Everything the signed-in person has shared out, as { entryId | tripId, userId }.
@@ -890,6 +932,7 @@ const AteWithMeStorage = (() => {
     saveEntry,
     deleteEntry,
     listEntries,
+    attachCovers,
     exportAllAsJson,
     importFromJson,
     duplicateForLogAgain,

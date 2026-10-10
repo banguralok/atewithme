@@ -620,7 +620,7 @@ document.addEventListener('atewithme:ready', async () => {
   };
 
   const myId = await AteWithMeStorage.getCurrentUserId();
-  const all = (await AteWithMeStorage.listEntries())
+  const all = (await AteWithMeStorage.listEntries({ photos: 'none' }))
     .filter((e) => e.ownerId === myId && e.status === 'complete' && e.ateOn);
 
   if (all.length === 0) {

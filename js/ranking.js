@@ -128,7 +128,7 @@ document.addEventListener('atewithme:ready', async () => {
   const emptyEl = document.getElementById('ranking-empty');
 
   async function getOrderedEntries() {
-    const allEntries = await AteWithMeStorage.listEntries();
+    const allEntries = await AteWithMeStorage.listEntries({ photos: 'cover' });
     const complete = allEntries.filter((e) => e.status === 'complete');
     const byId = {};
     complete.forEach((e) => { byId[e.id] = e; });

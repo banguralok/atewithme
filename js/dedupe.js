@@ -13,7 +13,7 @@ document.addEventListener('atewithme:ready', async () => {
 
   async function placeNameCounts() {
     const counts = {};
-    const entries = await AteWithMeStorage.listEntries();
+    const entries = await AteWithMeStorage.listEntries({ photos: 'none' });
     entries.forEach((e) => {
       if (!e.placeName) return;
       counts[e.placeName] = (counts[e.placeName] || 0) + 1;
@@ -69,7 +69,7 @@ document.addEventListener('atewithme:ready', async () => {
         const canonicalName = nameInput.value.trim();
         if (!canonicalName) return;
         let count = 0;
-        const entries = await AteWithMeStorage.listEntries();
+        const entries = await AteWithMeStorage.listEntries({ photos: 'none' });
         for (const e of entries) {
           if (group.names.includes(e.placeName)) {
             e.placeName = canonicalName;
@@ -157,7 +157,7 @@ document.addEventListener('atewithme:ready', async () => {
 
   async function nameCounts() {
     const counts = {};
-    const entries = await AteWithMeStorage.listEntries();
+    const entries = await AteWithMeStorage.listEntries({ photos: 'none' });
     entries.forEach((e) => {
       splitCompanionNames(e.companionNames).forEach((name) => {
         counts[name] = (counts[name] || 0) + 1;
@@ -199,7 +199,7 @@ document.addEventListener('atewithme:ready', async () => {
         const canonicalName = nameInput.value.trim();
         if (!canonicalName) return;
         let count = 0;
-        const entries = await AteWithMeStorage.listEntries();
+        const entries = await AteWithMeStorage.listEntries({ photos: 'none' });
         for (const e of entries) {
           const tokens = splitCompanionNames(e.companionNames).map((n) => n.toLowerCase());
           if (!group.names.some((n) => tokens.includes(n.toLowerCase()))) continue;

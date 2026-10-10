@@ -249,7 +249,11 @@ document.addEventListener('atewithme:ready', async () => {
 
   const myId = AteWithMeProfile.get().id;
   const isOwner = entry.ownerId === myId;
-  const directory = await AteWithMeStorage.listDirectory();
+  // The owner's share picker lists everyone; someone the entry was shared WITH only needs
+  // the owner's name.
+  const directory = isOwner
+    ? await AteWithMeStorage.listDirectory()
+    : await AteWithMeStorage.getDirectoryEntries([entry.ownerId]);
   const shareUserIds = isOwner ? await AteWithMeStorage.getShareUserIds(entry.id) : new Set();
   const invites = isOwner ? await AteWithMeStorage.listInvitesForEntry(entry.id) : [];
   const ownerName = isOwner ? null : (directory.find((p) => p.id === entry.ownerId) || {}).name;

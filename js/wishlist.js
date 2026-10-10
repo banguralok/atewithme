@@ -221,7 +221,7 @@ document.addEventListener('atewithme:ready', async () => {
   async function renderIdeas() {
     if (typeof AteWithMeNudges === 'undefined') return;
     const myId = await AteWithMeStorage.getCurrentUserId();
-    const [allEntries, trips] = await Promise.all([AteWithMeStorage.listEntries(), AteWithMeStorage.listTrips()]);
+    const [allEntries, trips] = await Promise.all([AteWithMeStorage.listEntries({ photos: 'none' }), AteWithMeStorage.listTrips()]);
     const entries = allEntries.filter((e) => e.ownerId === myId);
     const ideas = AteWithMeNudges.build(entries, wishes, AteWithMeProfile.get(), trips);
     AteWithMeNudges.render('wish-ideas', ideas, async (wish, btn) => {

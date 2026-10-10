@@ -140,7 +140,7 @@ async function mountFoodGraph(all, meId) {
 
 document.addEventListener('atewithme:ready', async () => {
   const container = document.getElementById('stats-content');
-  const everything = await AteWithMeStorage.listEntries({ media: false });
+  const everything = await AteWithMeStorage.listEntries({ photos: 'none' });
   const meId = await AteWithMeStorage.getCurrentUserId();
   const graphRoot = document.getElementById('kg');
   // The numbers below are about how YOU eat, so they use your own entries only;

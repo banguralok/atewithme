@@ -40,7 +40,7 @@ document.addEventListener('atewithme:ready', async () => {
   const webHost = document.getElementById('rec-web');
 
   const myId = await AteWithMeStorage.getCurrentUserId();
-  const allVisible = await AteWithMeStorage.listEntries();
+  const allVisible = await AteWithMeStorage.listEntries({ photos: 'none' });
   const wishes = await AteWithMeStorage.listWishes();
 
   // Default the town to wherever they have been eating most recently, so the
