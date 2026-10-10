@@ -56,6 +56,24 @@ document.addEventListener('atewithme:ready', async () => {
     `;
   }
 
+  // The picture at the left of each card: the entry's cover, or a plate tinted by what it was.
+  // The same markup as the entries list (js/entries-list.js), whose card styles it shares.
+  function entryMediaHtml(entry) {
+    const photo = entry.photos && entry.photos[0] && entry.photos[0].url;
+    const cuisLabel = cuisineLabel(entry.cuisine);
+    const plateEmoji = ((cuisLabel || '').split(' ')[0] || '').match(/\p{Extended_Pictographic}/u) ? cuisLabel.split(' ')[0] : '🍽️';
+    const HUES = [6, 16, 26, 36, 46, 58, 92, 128, 350];
+    let hueIndex = 7;
+    const hueSeed = String(entry.cuisine || entry.food || 'x');
+    for (let i = 0; i < hueSeed.length; i += 1) hueIndex = (hueIndex * 31 + hueSeed.charCodeAt(i)) % 9973;
+    const hue = HUES[hueIndex % HUES.length];
+    const photoCount = (entry.photos || []).length;
+    const inner = photo
+      ? `<img src="${escapeHtmlTripView(photo)}" alt="" loading="lazy" decoding="async">${photoCount > 1 ? `<span class="entry-photo-count">${photoCount}</span>` : ''}`
+      : `<div class="entry-plate" aria-hidden="true">${plateEmoji}</div>`;
+    return `<div class="entry-media" style="--h: ${hue}">${inner}</div>`;
+  }
+
   function renderTripEntries() {
     const entries = tripEntries();
     if (entries.length === 0) {
@@ -73,6 +91,7 @@ document.addEventListener('atewithme:ready', async () => {
       return `
         <div class="entry-card">
           <a class="entry-card-link" href="${linkPage}?id=${encodeURIComponent(entry.id)}">
+            ${entryMediaHtml(entry)}
             <div class="entry-card-main">
               <h3>${escapeHtmlTripView(title)}</h3>
               <div class="entry-card-tags">
@@ -120,6 +139,8 @@ document.addEventListener('atewithme:ready', async () => {
 
   async function refresh() {
     allEntries = (await AteWithMeStorage.listEntries({ photos: 'none' })).filter((e) => e.ownerId === myId);
+    // Every entry of this trip is drawn with its cover, so link those before drawing.
+    await AteWithMeStorage.attachCovers(tripEntries());
     renderStats();
     renderTripEntries();
     // An empty trip has no story to share yet, so the button says so by

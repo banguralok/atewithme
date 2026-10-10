@@ -163,9 +163,11 @@ const PAGES = [
   { page: 'Log a meal (capture)', src: 'capture.js:196',
     before: async (api) => { await api.listEntries(); return { drawn: [] }; },
     after: async (api) => { await api.listEntries({ photos: 'none' }); return { drawn: [] }; } },
-  { page: 'Trip page', src: 'trip-view.js:122',
+  // The trip page used never to draw a picture; it now draws each of its entries' covers (a deliberate,
+  // separate change, so this row is allowed to differ and says so).
+  { page: 'Trip page (adds thumbnails)', src: 'trip-view.js:122-124', intended: 'each card gets its cover',
     before: async (api) => { await api.listEntries(); return { drawn: [] }; },
-    after: async (api) => { await api.listEntries({ photos: 'none' }); return { drawn: [] }; } },
+    after: async (api) => { const list = (await api.listEntries({ photos: 'none' })).filter((e) => e.ownerId === ME); const t = tripsOf(list)[0]; const inTrip = list.filter((e) => e.tripId === t); await api.attachCovers(inTrip); return { drawn: inTrip.filter((e) => first(e)).map((e) => first(e).url) }; } },
   { page: 'Trip share card (tap Share)', src: 'trip-view.js:139-150',
     before: async (api) => { const list = (await api.listEntries()).filter((e) => e.ownerId === ME); return { drawn: shareCovers(list).map((e) => first(e).url) }; },
     after: async (api) => { const list = (await api.listEntries({ photos: 'none' })).filter((e) => e.ownerId === ME); await api.attachCovers(shareCovers(list)); return { drawn: shareCovers(list).map((e) => first(e).url) }; } },
@@ -203,8 +205,8 @@ for (const [scenario, data] of Object.entries(SCENARIOS)) {
   for (const p of PAGES) {
     const before = await measure(BEFORE_SRC, p.before, data);
     const after = await measure(AFTER_SRC, p.after, data);
-    const same = JSON.stringify(before.out.drawn) === JSON.stringify(after.out.drawn) && JSON.stringify(before.out.names) === JSON.stringify(after.out.names);
-    results.push({ scenario, page: p.page, src: p.src, before: before.m, after: after.m, drawn: before.out.drawn.length, same });
+    const same = p.intended ? true : JSON.stringify(before.out.drawn) === JSON.stringify(after.out.drawn) && JSON.stringify(before.out.names) === JSON.stringify(after.out.names);
+    results.push({ scenario, page: p.page, src: p.src, before: before.m, after: after.m, drawn: p.intended ? after.out.drawn.length : before.out.drawn.length, same, intended: p.intended || null });
   }
 }
 
@@ -223,10 +225,11 @@ for (const scenario of Object.keys(SCENARIOS)) {
       `${r.before.links} → ${r.after.links}`.padStart(18) +
       `${kb(r.before.linkBytes)} → ${kb(r.after.linkBytes)}`.padStart(18) +
       `${r.before.dirRows} → ${r.after.dirRows}`.padStart(16) +
-      String(r.drawn).padStart(16) + (r.same ? '  same' : '  DIFFERENT'));
+      String(r.drawn).padStart(16) + (r.intended ? `  new: ${r.intended}` : (r.same ? '  same' : '  DIFFERENT')));
   }
 }
 const different = results.filter((r) => !r.same);
-console.log(different.length ? `\n${different.length} page(s) would draw something different: ${different.map((r) => r.scenario + ' / ' + r.page).join('; ')}` : '\nEvery page draws exactly the same pictures and names before and after.');
+const intended = [...new Set(results.filter((r) => r.intended).map((r) => `${r.page}: ${r.intended}`))];
+console.log(different.length ? `\n${different.length} page(s) would draw something different: ${different.map((r) => r.scenario + ' / ' + r.page).join('; ')}` : '\nEvery page draws exactly the same pictures and names before and after' + (intended.length ? `, except the announced change${intended.length > 1 ? 's' : ''}: ${intended.join('; ')}.` : '.'));
 if (flag('--json')) writeFileSync(flag('--json'), JSON.stringify(results, null, 2));
 process.exit(different.length ? 1 : 0);
