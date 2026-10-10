@@ -7,8 +7,11 @@
 --   - three trips ("LOADTEST trip 1..3") with about 20 photo entries each.
 --   - the entries a person sees first get the ONE real photo in beta storage as their
 --     cover, so those pictures really draw: the first 12 photo entries in list order, the
---     first 4 photo entries of each trip, and the first 6 of the newest year. (A shared path
---     is signed once, so this lowers the distinct-link count by only a few percent.)
+--     first 4 photo entries of each trip, and the first 6 of the newest year.
+--   - every photo of those entries, and of every entry in a trip, uses the real file too, so
+--     opening one from a trip page shows pictures, not broken boxes. (A shared path is signed
+--     once, so this lowers the distinct-link count by a few percent: about 1,529 files for
+--     a list page on the live code, about 531 covers on the new code.)
 --
 -- Refuses to run unless the database is the beta stage (test_harness.assert_beta()).
 -- Safe to run twice.
@@ -80,3 +83,11 @@ with mine as (
 update public.entries e
    set photos = jsonb_set(e.photos, '{0,path}', to_jsonb((select name from storage.objects where bucket_id = 'photos' order by created_at limit 1)))
   from chosen where e.id = chosen.id;
+
+with real as (select name from storage.objects where bucket_id = 'photos' order by created_at limit 1)
+update public.entries e
+   set photos = (select jsonb_agg(jsonb_set(p, '{path}', to_jsonb((select name from real))) order by ord)
+                   from jsonb_array_elements(e.photos) with ordinality as t(p, ord))
+ where e.food like 'LOADTEST%'
+   and jsonb_array_length(e.photos) > 0
+   and (e.trip_id is not null or e.photos->0->>'path' = (select name from real));
