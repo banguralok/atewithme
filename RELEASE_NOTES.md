@@ -4,6 +4,36 @@ Newest first. One entry for every deploy to https://atewithme.netlify.app (the A
 
 ---
 
+## 2026-10-10 — Your whole journal loads, however big it grows
+
+### What changed for you
+- **Nothing you will notice today, and that is the point.** The app used to ask for your journal in one go, and the server quietly stops at 1,000 entries without saying so. Anyone past 1,000 would have seen a journal with the rest missing: no error, just gaps. The app now fetches your journal in pages of 500 until it has all of it. Nobody is near 1,000 yet; this is groundwork for the launch.
+- The same fix covers three smaller lists that must be complete to be right: the check for a dish you or others already logged, the list of everything you have shared out, and the list of entries shared with you.
+- Nothing about who can see what has changed. Entries still show newest edit first.
+- If a load fails, the app behaves as it always did (an empty list and a note in the console); it now also retries a failed page once before giving up.
+
+### Under the hood
+- Limit: 20,000 entries per person. Past that the app keeps the first 20,000 and logs a warning, instead of loading without end.
+- Not in this release: photos still load as before. Loading fewer photos in lists and remembering the journal briefly between pages is the next release.
+
+### Database
+- No database change.
+
+### Known gaps, not changed in this release
+- The journal is still downloaded in full on each page (now in pages). Making that lighter is the next release.
+- Still to come from the scaling plan: loading fewer photos in lists, limits on AI requests, and sign-up email setup.
+
+### How it was checked
+- 21 new app tests (30 in all) that run the real loader against a fake server with the same 1,000-row limit: journals of 0, 1, 499, 500, 501, 999, 1,000, 1,001 and 2,500 entries come back complete with nothing doubled, edits made mid-load are neither skipped nor repeated, and a failed page is retried. 15 of them fail on the old loader.
+- In the demo app, a journal of 1,361 entries showed 1,000 before and shows 1,361 now.
+- On the test copy of the real database, a journal of 1,501 entries showed 1,000 with the old loader and shows 1,501 with the new one.
+- A syntax check of all 51 scripts and the release guard's own tests.
+
+### If something looks wrong
+- The previous version can be restored from Netlify (Deploys, pick the earlier one, Publish deploy). There is no database change to undo.
+
+---
+
 ## 2026-10-10 — The pause and delete screens now say what really happens
 
 ### What changed for you
