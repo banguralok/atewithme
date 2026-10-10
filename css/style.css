@@ -1389,6 +1389,11 @@
   }
   .trip-photo-nudge[hidden] { display: none; }
 
+  /* the meals just added to a trip: a box between the trip's list and the picker */
+  .trip-just-added { margin-top: 24px; }
+  .trip-just-added[hidden] { display: none; }
+  .trip-just-added-title { margin: 0 0 10px; font: 600 .78rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+
   /* the "Add entries" picker on a trip: a box that scrolls on its own, so the trip's own meals stay in view below it */
   .add-entries-search { margin-top: 10px; inline-size: 100%; }
   .add-entries-scroll {

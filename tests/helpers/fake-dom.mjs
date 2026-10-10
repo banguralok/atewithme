@@ -34,6 +34,8 @@ export class FakeEl {
   addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
   async fire(type, event = {}) { for (const fn of this.listeners[type] || []) await fn({ target: this, ...event }); }
   click() { return this.fire('click'); }
+  getBoundingClientRect() { const top = this.top || 0; return { top, bottom: top + 100, left: 0, right: 0 }; }
+  scrollIntoView(opts) { this.scrolledIntoView = (this.scrolledIntoView || 0) + 1; this.lastScrollOpts = opts; }
   querySelector(sel) { return (this.children[sel] ||= new FakeEl(sel)); }
   // [data-add] / [data-remove]: one element per attribute in the markup the script wrote
   querySelectorAll(sel) {

@@ -15,6 +15,8 @@ document.addEventListener('atewithme:ready', async () => {
   const tripNameEl = document.getElementById('trip-name');
   const statsEl = document.getElementById('trip-stats');
   const listEl = document.getElementById('trip-entries-list');
+  const justEl = document.getElementById('trip-just-added');
+  const justListEl = document.getElementById('trip-just-added-list');
   const emptyEl = document.getElementById('trip-empty');
   const addToggle = document.getElementById('add-entries-toggle');
   const addWrap = document.getElementById('add-entries-wrap');
@@ -35,17 +37,13 @@ document.addEventListener('atewithme:ready', async () => {
 
   let allEntries = [];
 
-  // Meals added during this visit, newest first. They are listed first, so adding a meal
-  // shows it at the top of the trip, not wherever its edit date would put it.
+  // Meals added during this visit, oldest first. They are shown in a "Just added" box right above
+  // the picker, so the meal you just chose appears next to where you chose it, however long
+  // the trip is. (Reload the page and they are part of the trip's list like the rest.)
   const justAdded = [];
 
   function tripEntries() {
-    const rankOf = (id) => { const i = justAdded.indexOf(id); return i < 0 ? 1e9 : i; };
-    return allEntries
-      .filter((e) => e.tripId === tripId)
-      .map((entry, order) => ({ entry, order }))
-      .sort((a, b) => (rankOf(a.entry.id) - rankOf(b.entry.id)) || (a.order - b.order))
-      .map((x) => x.entry);
+    return allEntries.filter((e) => e.tripId === tripId);
   }
 
   function renderStats() {
@@ -95,23 +93,12 @@ document.addEventListener('atewithme:ready', async () => {
     el.hidden = false;
   }
 
-  function renderTripEntries() {
-    const entries = tripEntries();
-    renderPhotoNudge(entries);
-    if (entries.length === 0) {
-      listEl.style.display = 'none';
-      emptyEl.style.display = 'block';
-      return;
-    }
-
-    listEl.style.display = 'flex';
-    emptyEl.style.display = 'none';
-    listEl.innerHTML = entries.map((entry) => {
-      const title = entry.food || 'Untitled entry';
-      const isComplete = entry.status === 'complete';
-      const linkPage = isComplete ? 'entry-view.html' : 'entry.html';
-      const viewHref = `${linkPage}?id=${encodeURIComponent(entry.id)}`;
-      return `
+  function entryCardHtml(entry) {
+    const title = entry.food || 'Untitled entry';
+    const isComplete = entry.status === 'complete';
+    const linkPage = isComplete ? 'entry-view.html' : 'entry.html';
+    const viewHref = `${linkPage}?id=${encodeURIComponent(entry.id)}`;
+    return `
         <div class="entry-card">
           <div class="entry-card-link">
             ${entryMediaHtml(entry, viewHref, title)}
@@ -121,7 +108,6 @@ document.addEventListener('atewithme:ready', async () => {
                 ${entry.placeName ? `<span class="entry-tag">📍 ${escapeHtmlTripView(entry.placeName)}</span>` : ''}
                 ${entry.ateOn ? `<span class="entry-tag">🕰️ ${escapeHtmlTripView(formatDateLabel(entry.ateOn))}</span>` : ''}
                 ${entry.rating ? `<span class="entry-tag">${ratingStarsLabel(entry.rating)}</span>` : ''}
-                ${justAdded.includes(entry.id) ? '<span class="entry-tag">✨ Just added</span>' : ''}
               </div>
             </a>
           </div>
@@ -130,9 +116,10 @@ document.addEventListener('atewithme:ready', async () => {
           </div>
         </div>
       `;
-    }).join('');
+  }
 
-    listEl.querySelectorAll('[data-remove]').forEach((btn) => {
+  function wireRemoveButtons(container) {
+    container.querySelectorAll('[data-remove]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         await AteWithMeStorage.assignEntryToTrip(btn.dataset.remove, null);
         const at = justAdded.indexOf(btn.dataset.remove);
@@ -141,6 +128,22 @@ document.addEventListener('atewithme:ready', async () => {
         if (addWrap.style.display !== 'none') renderAddList();
       });
     });
+  }
+
+  function renderTripEntries() {
+    const entries = tripEntries();
+    renderPhotoNudge(entries);
+    // The meals added this visit sit in their own box above the picker; the rest are the trip's list.
+    const fresh = justAdded.map((id) => entries.find((e) => e.id === id)).filter(Boolean);
+    const rest = entries.filter((e) => !justAdded.includes(e.id));
+
+    emptyEl.style.display = entries.length === 0 ? 'block' : 'none';
+    listEl.style.display = rest.length ? 'flex' : 'none';
+    listEl.innerHTML = rest.map(entryCardHtml).join('');
+    justEl.hidden = fresh.length === 0;
+    justListEl.innerHTML = fresh.map(entryCardHtml).join('');
+    wireRemoveButtons(listEl);
+    wireRemoveButtons(justListEl);
   }
 
   // The picker lists meals not in any trip yet, newest edit first. With a long journal that is a
@@ -180,10 +183,15 @@ document.addEventListener('atewithme:ready', async () => {
     addListEl.querySelectorAll('[data-add]').forEach((chip) => {
       chip.addEventListener('click', async () => {
         chip.disabled = true;
+        const pickerTop = addWrap.getBoundingClientRect().top;
         await AteWithMeStorage.assignEntryToTrip(chip.dataset.add, tripId);
-        justAdded.unshift(chip.dataset.add);
+        justAdded.push(chip.dataset.add);
         await refresh();
         renderAddList();
+        // The new card lands above the picker and pushes it down; scroll by the same amount so
+        // the picker stays where it was, under your pointer, and the card is just above it.
+        const moved = addWrap.getBoundingClientRect().top - pickerTop;
+        if (moved && typeof window.scrollBy === 'function') window.scrollBy(0, moved);
       });
     });
   }
@@ -210,7 +218,12 @@ document.addEventListener('atewithme:ready', async () => {
   addToggle.addEventListener('click', () => {
     const isOpen = addWrap.style.display !== 'none';
     addWrap.style.display = isOpen ? 'none' : 'block';
-    if (!isOpen) renderAddList();
+    if (!isOpen) {
+      renderAddList();
+      // The picker sits below the trip's meals, which can be a long way down: bring it into view.
+      const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      addWrap.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'nearest' });
+    }
   });
 
   shareTripBtn.addEventListener('click', async () => {
