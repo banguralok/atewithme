@@ -45,6 +45,12 @@ Open http://localhost:5175/login.html. Every page shows an orange "BETA STAGE" b
 
 You need a login created in the beta project's dashboard (Authentication → Users → Add user, tick "Auto Confirm User"); the masked accounts have no passwords. A fresh login has an empty journal: add a few entries and share one with a second beta login to exercise sharing and reactions. The AI features (smart entry, ask your journal) will not work there because the beta stage has no Gemini function or key.
 
+### Measuring what a page costs (live code against this branch)
+
+The beta server also shows a small panel at the bottom right of every page: how many entries, people and signed photo links that page fetched, in how many requests, and how long until the data arrived. "show table" keeps a row per page as you click through; "copy table" puts it on the clipboard. The **switch** in the panel serves the LIVE scripts (the `multiuser-edition` branch, read from git; set `AWM_LIVE_REF` to compare against another ref) instead of this branch's, on the same origin, so you stay signed in and compare the same page on the same data. Both the panel (`dev/beta-probe.js`) and the switch exist only in the dev server; nothing of them is in the shipped pages.
+
+For a journal heavy enough to matter, run `supabase/tests/seed_photo_loadtest.sql` on the beta stage (it refuses to run anywhere else; its undo is in the file). It gives the LOADTEST entries photo, video and file references and three trips. The files do not exist in storage, so those entries draw no pictures, but asking to sign them costs what it would for real ones. The first few entries on each page use the one real photo so you can also see pictures draw. `node scripts/measure-page-loads.mjs` does the same comparison offline against a fake server.
+
 ## Order of work for a database change
 
 1. Write the migration in `supabase/migrations/`.
