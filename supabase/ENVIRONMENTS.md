@@ -35,7 +35,15 @@ select test_harness.perf('label');       -- journal-query speed on 12,000 synthe
 
 Each call creates throw-away data and rolls itself back. Lines start `PASS`, `FAIL`, `KNOWN` (a documented bug, not counted as a failure) or `INFO`.
 
-To sign in to the beta stage in a browser you need a login created there (Authentication → Users → Add user in the beta project's dashboard). The masked accounts cannot be used.
+## Using the app against the beta stage in a browser
+
+```bash
+python3 scripts/dev-server.py 5175 --beta     # or start "atewithme-beta-stage" from .claude/launch.json
+```
+
+Open http://localhost:5175/login.html. Every page shows an orange "BETA STAGE" banner, and the server refuses to start if `dev/beta.local.json` points at production. That file (git-ignored) holds `{"url": "https://wsalcbjmbhfirczzwvpq.supabase.co", "key": "<the beta project's public/publishable key>"}`.
+
+You need a login created in the beta project's dashboard (Authentication → Users → Add user, tick "Auto Confirm User"); the masked accounts have no passwords. A fresh login has an empty journal: add a few entries and share one with a second beta login to exercise sharing and reactions. The AI features (smart entry, ask your journal) will not work there because the beta stage has no Gemini function or key.
 
 ## Order of work for a database change
 

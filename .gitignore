@@ -10,3 +10,6 @@ __pycache__/
 node_modules/
 *.keystore
 *.jks
+
+# Local pointer at the beta-stage Supabase project (see scripts/dev-server.py --beta)
+dev/*.local.json
