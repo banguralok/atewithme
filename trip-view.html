@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=11">
+<link rel="stylesheet" href="css/style.css?v=13">
 </head>
 <body>
 
@@ -39,7 +39,9 @@
 
   <div id="add-entries-wrap" class="dedupe-group-card" style="display: none; margin-top: 14px;">
     <strong>Add entries to this trip</strong>
-    <div id="add-entries-list" class="chip-grid" style="margin-top: 10px;"></div>
+    <input type="search" id="add-entries-search" class="text-input add-entries-search" placeholder="Search your meals…" aria-label="Search your meals to add" autocomplete="off" hidden>
+    <p class="field-sublabel" id="add-entries-count" aria-live="polite" style="margin: 8px 0 0;"></p>
+    <div id="add-entries-list" class="chip-grid add-entries-scroll" style="margin-top: 8px;"></div>
     <p class="stat-empty-note" id="add-entries-empty" style="display: none;">All your complete entries are already in a trip.</p>
   </div>
 
@@ -76,6 +78,6 @@
 <script src="js/labels.js?v=2"></script>
 <script src="js/share-card.js?v=3"></script>
 <script src="js/search.js?v=2"></script>
-<script src="js/trip-view.js?v=3"></script>
+<script src="js/trip-view.js?v=4"></script>
 </body>
 </html>

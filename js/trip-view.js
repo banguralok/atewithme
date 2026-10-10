@@ -20,6 +20,8 @@ document.addEventListener('atewithme:ready', async () => {
   const addWrap = document.getElementById('add-entries-wrap');
   const addListEl = document.getElementById('add-entries-list');
   const addEmptyEl = document.getElementById('add-entries-empty');
+  const addSearchEl = document.getElementById('add-entries-search');
+  const addCountEl = document.getElementById('add-entries-count');
   const deleteBtn = document.getElementById('delete-trip-btn');
   const shareTripBtn = document.getElementById('share-trip-btn');
 
@@ -33,8 +35,17 @@ document.addEventListener('atewithme:ready', async () => {
 
   let allEntries = [];
 
+  // Meals added during this visit, newest first. They are listed first, so adding a meal
+  // shows it at the top of the trip, not wherever its edit date would put it.
+  const justAdded = [];
+
   function tripEntries() {
-    return allEntries.filter((e) => e.tripId === tripId);
+    const rankOf = (id) => { const i = justAdded.indexOf(id); return i < 0 ? 1e9 : i; };
+    return allEntries
+      .filter((e) => e.tripId === tripId)
+      .map((entry, order) => ({ entry, order }))
+      .sort((a, b) => (rankOf(a.entry.id) - rankOf(b.entry.id)) || (a.order - b.order))
+      .map((x) => x.entry);
   }
 
   function renderStats() {
@@ -110,6 +121,7 @@ document.addEventListener('atewithme:ready', async () => {
                 ${entry.placeName ? `<span class="entry-tag">📍 ${escapeHtmlTripView(entry.placeName)}</span>` : ''}
                 ${entry.ateOn ? `<span class="entry-tag">🕰️ ${escapeHtmlTripView(formatDateLabel(entry.ateOn))}</span>` : ''}
                 ${entry.rating ? `<span class="entry-tag">${ratingStarsLabel(entry.rating)}</span>` : ''}
+                ${justAdded.includes(entry.id) ? '<span class="entry-tag">✨ Just added</span>' : ''}
               </div>
             </a>
           </div>
@@ -123,26 +135,53 @@ document.addEventListener('atewithme:ready', async () => {
     listEl.querySelectorAll('[data-remove]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         await AteWithMeStorage.assignEntryToTrip(btn.dataset.remove, null);
+        const at = justAdded.indexOf(btn.dataset.remove);
+        if (at >= 0) justAdded.splice(at, 1);
         await refresh();
+        if (addWrap.style.display !== 'none') renderAddList();
       });
     });
   }
+
+  // The picker lists meals not in any trip yet, newest edit first. With a long journal that is a
+  // lot of meals, so it scrolls inside its own box, can be searched, and shows at most
+  // ADD_LIST_LIMIT at a time (the search finds the rest).
+  const ADD_LIST_LIMIT = 200;
 
   function renderAddList() {
     const candidates = allEntries.filter((e) => e.status === 'complete' && !e.tripId);
     if (candidates.length === 0) {
       addListEl.innerHTML = '';
+      addCountEl.textContent = '';
+      addSearchEl.hidden = true;
       addEmptyEl.style.display = 'block';
       return;
     }
     addEmptyEl.style.display = 'none';
-    addListEl.innerHTML = candidates.map((e) => `
-      <button type="button" class="chip" data-add="${escapeHtmlTripView(e.id)}">${escapeHtmlTripView(e.food || 'Untitled entry')}</button>
-    `).join('');
+    addSearchEl.hidden = false;
+
+    const query = addSearchEl.value.trim().toLowerCase();
+    const matches = query
+      ? candidates.filter((e) => `${e.food || ''} ${e.placeName || ''}`.toLowerCase().includes(query))
+      : candidates;
+    const shown = matches.slice(0, ADD_LIST_LIMIT);
+
+    const noun = matches.length === 1 ? 'meal' : 'meals';
+    if (query) addCountEl.textContent = `${matches.length} of ${candidates.length} meals match "${addSearchEl.value.trim()}".`;
+    else if (matches.length > shown.length) addCountEl.textContent = `Showing the ${shown.length} most recent of ${matches.length} meals not in a trip yet. Search to find an older one.`;
+    else addCountEl.textContent = `${matches.length} ${noun} not in a trip yet. Tap one to add it.`;
+
+    const keepPlace = addListEl.scrollTop;   // adding a meal must not throw you back to the top of the list
+    addListEl.innerHTML = shown.length ? shown.map((e) => `
+      <button type="button" class="chip" data-add="${escapeHtmlTripView(e.id)}" title="${escapeHtmlTripView([e.placeName, e.ateOn].filter(Boolean).join(' · '))}">${escapeHtmlTripView(e.food || 'Untitled entry')}</button>
+    `).join('') : '<p class="field-sublabel" style="margin: 6px;">No meals match that search.</p>';
+    addListEl.scrollTop = keepPlace;
+
     addListEl.querySelectorAll('[data-add]').forEach((chip) => {
       chip.addEventListener('click', async () => {
         chip.disabled = true;
         await AteWithMeStorage.assignEntryToTrip(chip.dataset.add, tripId);
+        justAdded.unshift(chip.dataset.add);
         await refresh();
         renderAddList();
       });
@@ -162,6 +201,11 @@ document.addEventListener('atewithme:ready', async () => {
       ? 'Add a few entries first — then this trip has a story to share'
       : 'Share this whole trip as one card';
   }
+
+  addSearchEl.addEventListener('input', () => {
+    addListEl.scrollTop = 0;
+    renderAddList();
+  });
 
   addToggle.addEventListener('click', () => {
     const isOpen = addWrap.style.display !== 'none';
