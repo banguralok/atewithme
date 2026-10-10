@@ -17,6 +17,8 @@ import release_lib as lib
 
 ap = argparse.ArgumentParser()
 ap.add_argument('--require-complete', action='store_true')
+ap.add_argument('--fail-on-changed', action='store_true',
+                help='exit 1 if a migration changed after it was verified (used by CI)')
 args = ap.parse_args()
 
 problems = []
@@ -43,6 +45,13 @@ for name, state in rows:
     print(f'  {name.ljust(width)}  {state}')
 if not rows:
     print('  (no tracked migrations)')
+
+changed = [p for p in problems if 'changed after' in p]
+if args.fail_on_changed and changed and not args.require_complete:
+    sys.stderr.write('\nBLOCKED: a migration that was already verified has been edited. Migrations are immutable once verified: add a new one.\n')
+    for p in changed:
+        sys.stderr.write(f'  - {p}\n')
+    sys.exit(1)
 
 if args.require_complete and problems:
     sys.stderr.write('\nBLOCKED: database changes must be tested on the beta stage and applied to '
