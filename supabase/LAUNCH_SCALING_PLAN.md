@@ -1,0 +1,217 @@
+# 8w/me — launch and scaling plan (3 days)
+
+Written 2026-10-09. Launch target: 3 days out. Lives under `supabase/` on purpose: `_redirects` returns 404 for
+`/supabase/*`, so the policy and table details below are not served by Netlify.
+
+**Where we start.** Supabase org is on the **free plan** (checked via the API). Sign-up is **open**. The database is tiny
+today, so none of this hurts yet; everything below is about not falling over when strangers arrive.
+Figures marked (est.) are my estimates from reading the code and the advisors, not measurements. The load test in
+Day 2 turns them into measurements.
+
+Order rule from earlier work: **migrations go in before the code that needs them is pushed**, and pushes happen only
+at the deploy windows marked below.
+
+---
+
+## Progress log
+
+**2026-10-09 — Step 1 (migration 023) verified on the beta stage, not yet on production.**
+- Beta stage created (`atewithme-beta-stage`) after the decision that tests never run on production; structure proven identical to production, data masked.
+- Test harness installed there (`supabase/tests/harness.sql`): 57 access checks + a speed measurement.
+- **The tests caught a real regression in my first version of 023:** wrapping `auth.uid()` in `(select …)` turned a hidden loop between the shares and entries rules into "infinite recursion detected in policy", which would have stopped everyone from sharing. Fixed with `bb_owns_entry()` before anything touched production.
+- **A pre-existing privacy bug was found by the same tests (not caused by 023):** a paused or deletion-pending account's entries stay visible to people it shared them with, and a paused account can still be shared to. Cause: the pause check reads the owner's profile, which the recipient is not allowed to read. Recorded as `KNOWN` in the tests; fix planned as migration 024 (needs a go-ahead).
+- Advisor on the beta stage after 023: all 23 `auth_rls_initplan` and all 15 unindexed-foreign-key warnings cleared; the `user_roles` duplicate-rule warning cleared; the `entries` pair of rules remains (inherent to having an owner rule and a shared rule).
+- Not done yet: applying 023 to production (waiting for a go-ahead); a real-browser check against the beta stage (needs a login created there).
+
+---
+
+## Revised order (agreed 2026-10-09): bottlenecks first, tier changes second
+
+**Phase 1 — fix what needs no plan change** (code and SQL; works on the free plan)
+
+| Step | Bottleneck | Solution | Detail in |
+|------|-----------|----------|-----------|
+| 1 | Every entries query checks every entry in the system (the OR'd "shared with you" rule, no `shares` index, `auth.uid()` re-run per row) | Indexes, `(select auth.uid())`, uncorrelated shared-entries rule, one merged SELECT policy | A3 |
+| 2 | 15 foreign keys without an index (slow joins and slow cascading deletes) | Add the indexes in the same migration | A3 |
+| 3 | `listEntries` / `getOtherEntrySignatures` load everything, no limit; silent cut-off at the API's 1,000-row cap | Page with `.range()`, stable order; server-side owner filter | A4 |
+| 4 | Every page re-signs every photo and video of every entry | Cover-photo-only signing in lists, full media only on the entry page, in-tab cache | A4 |
+| 5 | Lists load full-size photos (up to 700 KB each) | Thumbnails made at upload, long cache headers | A5 |
+| 6 | Shared Gemini key, proxy forwards any body, no per-user cap | Allow-list, size cap, per-user daily cap, kill switch, 429 backoff | A2 |
+| 7 | Share picker downloads the whole user directory | Search-as-you-type, 2+ characters, 20 results | B1 |
+| 8 | No visibility into failures or load | Client error beacon, insights tiles, uptime monitor | B2 |
+| 9 | One environment; untested at volume | Free staging project, synthetic data, load test | B4 |
+| 10 | `place_reputation`, `events`, browser-side stats and the SVG graph grow with data | Deferred, each with a trigger | C |
+
+**Phase 2 — tier changes for launch** (decided after Phase 1 numbers)
+
+| Change | Unlocks | Trigger / when |
+|--------|---------|----------------|
+| Supabase Free → Pro | Backups, no idle pause, larger egress, storage and database caps, leaked-password protection | Before real users' data lands |
+| Custom SMTP provider (Resend, Postmark or Brevo) | Auth emails to people outside your team, real send limits | Before any open sign-up (blocker) |
+| Gemini key on a paid billing tier | Production rate limits; paid-tier data terms (I understand free-tier content may be used to improve Google products; check the terms) | Before launch, since meal photos go to it |
+| Supabase compute add-on | More CPU and connections | Only if sustained database CPU is above about 70% in the load test |
+| Netlify plan check | Bandwidth and build allowance for launch traffic and deploys | Confirm allowance before launch |
+| Custom domain | Email deliverability, branding | Needed for Resend/Postmark; optional for Brevo |
+
+---
+
+## Decisions needed from you (before Day 1 starts)
+
+| # | Decision | My recommendation |
+|---|----------|-------------------|
+| D1 | Upgrade Supabase to Pro (about $25/month)? | **Yes, before launch.** Free plan has no backups, pauses an idle project after about a week, and has the smallest egress/storage caps (about 5 GB / 1 GB, from memory; confirm on the pricing page). Pro also unlocks leaked-password protection. |
+| D2 | Which email sender for sign-up, magic-link and reset mail, and do you own a domain? | Custom SMTP is mandatory (see A1). With a domain: Resend or Postmark. Without one: Brevo with a single verified sender is the fastest launch-week path. |
+| D3 | Daily AI calls per user | 30/day. Enough for normal use, cheap to be wrong about; one number in one place. |
+| D4 | Bot protection on open sign-up (Cloudflare Turnstile via Supabase Auth)? | Yes if you expect public links. It protects email quota and AI quota from scripted sign-ups. Can slip to after launch if time is tight. |
+
+---
+
+## Workstreams, in priority order
+
+### A. Launch blockers (must be done before launch)
+
+**A1. Auth email — YOU (dashboard), I verify**
+Supabase's built-in sender is "not meant for production" and, without custom SMTP, only delivers to addresses on
+your own team. With open sign-up that is the first wall.
+- [ ] Authentication → Emails → SMTP Settings: add the provider from D2; send a test.
+- [ ] Authentication → Rate Limits: raise the email and sign-in limits to match the provider.
+- [ ] Test from a fresh outside address (not yours): sign-up, magic link, password reset all arrive within a minute.
+- Done when: all three emails reach an address that is not on the team.
+
+**A2. Gemini proxy hardening — ME (edge function, redeploy via MCP)**
+Today any signed-in user can send any body to the one shared key.
+- [ ] Audit what `js/ai.js` and `js/recommend.js` actually send (including the web-search tier); build the allow-list from that.
+- [ ] `gemini-proxy`: accept only the allowed top-level fields, cap body size (about 3 MB, photos are inline), 25 s timeout.
+- [ ] Per-user daily cap: table `ai_usage(user_id, day, calls)` + a security-definer RPC `ai_take_slot(limit)`; the function calls it with the caller's own token (no service role needed). Over the cap returns the existing `RATE_LIMIT` envelope so the client already knows how to show it.
+- [ ] Kill switch: secret `AI_ENABLED=false` makes the function return a friendly "AI is paused" instead of calling Gemini.
+- [ ] Client: one retry with jitter on 429, then a plain message.
+- [ ] Delete the stray `clever-service` function (second path to your Gemini quota, not in the repo, not called). Needs your yes.
+- [ ] YOU: set a budget alert and a quota cap on the Gemini key in Google AI Studio / Cloud console.
+- Done when: a script with a valid login cannot push past the cap or send a non-app request shape.
+
+**A3. Migration 023 — database performance — ME (apply myself, verified)**
+- [ ] Indexes: `shares(shared_with, entry_id)`, `shares(entry_id)`, `shares(shared_by)`, `entries(owner_id, updated_at desc)`, `entries(trip_id)`, `notifications(user_id, created_at desc)`, plus the remaining foreign keys the advisor lists (notifications entry/other-entry/other-user, reactions user, invites x3, trips owner, wishlist entry, user_roles granted_by). Plain `create index` is fine now (tiny tables); use `concurrently` once there is traffic.
+- [ ] Rewrite all 23 flagged policies to use `(select auth.uid())`. Done mechanically from `pg_policies` in a DO block, not by hand, so no typo can change a rule. Same for the `entry_signatures` view.
+- [ ] Replace the "readable if shared with you" rule's correlated `EXISTS` with an uncorrelated `id in (select entry_id from shares where shared_with = (select auth.uid()))` (same meaning, plus the same paused-owner check) and fold "owner reads own" into the same SELECT policy so the planner can use the owner index. Split the `user_roles` admin policy per command to remove the duplicate-permissive warning.
+- [ ] Cheap abuse guards: size check on `events.props`; confirm `events` insert is locked to `user_id = auth.uid()`.
+- [x] Rehearsed on the **beta stage** (a separate project holding a masked copy of production; see `ENVIRONMENTS.md`), never on production. Access matrix before and after; old policy text kept in the migration header as the rollback, and that rollback was itself tested (it restores production's exact policy fingerprint).
+- [x] Measured on 12,080 synthetic entries: journal query 13.1 ms → 0.25 ms, shares list 3.2 ms → 0.06 ms; the plan changed from a full table scan (12,040 rows read and thrown away) to index lookups.
+- [ ] Re-run `get_advisors` (security + performance); explain any line that remains.
+- Done when: advisor shows no `auth_rls_initplan` or unindexed-FK warnings and the access tests are identical before/after.
+- This is the riskiest change in the plan (it touches who can read what). It ships first, alone, in the Day 1 window.
+
+**A4. Stop downloading the whole journal on every page — ME (client)**
+- [ ] `listEntries`: fetch in pages of 500 with `.range()` and a stable order (`updated_at desc, id`). This removes the silent 1,000-row cut-off (Supabase's default API cap; I have not checked your setting). Same for `getOtherEntrySignatures`.
+- [ ] New media option on `listEntries`: `'cover'` signs only the first photo of each entry (list pages need nothing else); `'all'` only on the entry page; `false` where no photos are shown. Audit all ~20 call sites and pick per page.
+- [ ] Short-lived in-tab cache of the row data (not the signed URLs) so back/forward does not refetch.
+- Done when: a seeded 600-entry journal loads the list page with one signed-URL batch of at most 600 cover photos instead of thousands, and a 1,200-entry journal shows all 1,200.
+
+**A5. Photo bandwidth — ME (client, no migration)**
+Free-plan-friendly route (works on any plan, no per-image fees): make a thumbnail at upload time.
+- [ ] `decodePhotoForUpload` also produces a ~480 px JPEG (quality about 70); `preparePhotosForSave` uploads it beside the original; the photo object gets a `thumbPath` (it is JSON, so no migration).
+- [ ] List and card views use the thumbnail; the entry page and share cards keep the original. Old photos fall back to the original, so nothing breaks.
+- [ ] Upload with a long `cacheControl`. Account erasure already deletes by folder prefix, so thumbnails go with it.
+- [ ] Optional backfill script for existing photos (there are very few today).
+- Done when: a 20-card page transfers well under 1 MB of images (was up to about 14 MB).
+- (If you take Pro, Supabase image transformations could replace this later; thumbnails are the portable option.)
+
+**A6. Backups and "project paused" risk — YOU (D1)**
+- [ ] Upgrade to Pro, or accept that there are no backups and the project may pause when idle.
+- [ ] Take one manual full backup before the Day 1 migration regardless.
+- [ ] After upgrading: Authentication → turn on leaked-password protection; confirm daily backups show up.
+
+**A7. Dashboard hygiene — YOU, 5 minutes**
+- [ ] Delete the dead `atewithme3` redirect URL.
+- [ ] Minimum password length 10 to match the app's rule (Authentication → Sign In / Providers → Email).
+- [ ] Optional: Turnstile (D4).
+
+### B. Launch-week hardening (should be done; can slip a day if needed)
+
+**B1. Share picker — ME.** `listDirectory` downloads every user. Change to search-as-you-type (2+ characters, 20 results, people you already share with first). The bigger privacy question (any signed-in user can read the directory) is post-launch; see C.
+
+**B2. Know when it is breaking — ME + YOU**
+- [ ] Client error beacon: throttled `client_error` event (page, message, no personal data) into the existing `events` table.
+- [ ] Insights page: add API errors, AI calls per day, and signups per day.
+- [ ] YOU: free uptime monitor (e.g. UptimeRobot) on the site and on the Supabase health URL; Supabase dashboard Reports bookmarked.
+
+**B3. Launch-day runbook — ME.** One page: how to roll back the site (Netlify previous deploy), what each migration's undo is, the AI kill switch, how to pause sign-ups, who to tell, what to look at hourly on launch day.
+
+**B4. Load test — ME.** Free staging project (costs nothing; I would ask before creating it) with migrations 002–023 applied, a seeded dataset (about 5,000 users, 100,000 entries), and a script that simulates a few hundred people opening the journal. Output: real numbers for response time and database CPU, replacing the estimates in this document.
+
+### C. After launch, with a trigger for each
+
+| Item | Why | Do it when |
+|------|-----|-----------|
+| Server-side pagination and search for the entries list | A4 stops the worst of it but still loads whole journals | Typical heavy user passes about 300 entries, or journal page > 2 s |
+| Materialize `place_reputation` (nightly refresh) | Re-aggregates every entry on each "where should we eat" | More than about 20,000 entries, or that call > 500 ms |
+| Roll up and prune the `events` table | Grows forever; admin retention report scans it per user | Over about 500,000 rows or admin pages slow |
+| Share by invite instead of a readable directory | Directory is enumerable by any signed-in user | Before any press or public link push |
+| Graph: draw on canvas or cap nodes | One SVG element per node gets slow | Journals past about 1,500 entries |
+| Schedule `run-scheduled-deletions` (pg_cron + pg_net) | Manual today; first real erasure cannot be due until 30 days after the first deletion request | Within 3 weeks of launch |
+| Staging project kept permanent; migration test runs | One environment today | Right after launch |
+| Bigger database size | Smallest instance (60 connections) | Sustained database CPU above about 70% |
+
+---
+
+## The three days
+
+**Day 1 — foundations**
+- Morning: you decide D1–D4. Backup (A6). SMTP set up (A1) and tested with an outside address — this is the earliest possible blocker, so it goes first.
+- Midday: I audit AI request shapes and the `listEntries` call sites; write migration 023 and rehearse it rolled back (A3).
+- **Deploy window 1 (evening):** migration 023 applied and verified, then the gemini-proxy redeploy (A2, with the `ai_usage` migration), then push whatever client code is ready. Quick regression pass as owner / recipient / stranger on the live site.
+
+**Day 2 — the client and the numbers**
+- A4 (paging and cover-only signing) and A5 (thumbnails), B1 (directory search), B2 (error beacon, insights).
+- Staging project and load test (B4); fix whatever it shows.
+- **Deploy window 2 (evening):** client batch, after the migration it depends on is already live.
+
+**Day 3 — freeze and rehearse**
+- Only fixes for things found in testing; no new features.
+- Two-account end-to-end on the live site: share, react, notification, photo upload, AI entry, password reset, delete account request.
+- Phone pass: the Android build (reinstall required for anyone with the old build) and mobile browser.
+- B3 runbook finished; go/no-go checklist below.
+
+**Launch day** — hourly look at the Reports, the uptime monitor and the insights page for the first day; AI kill switch ready.
+
+---
+
+## Tests that ship with each step
+
+The repo has no test setup today (no test folder, no runner). Nothing new gets installed: SQL tests live in
+`supabase/tests/` (also blocked from the web by `_redirects`), JavaScript tests in `tests/` using Node's built-in
+`node --test`. Every test is committed, so it can be re-run before each deploy window.
+
+| Step | Test | How it runs |
+|------|------|-------------|
+| 1–2 RLS and indexes | Access matrix: owner, recipient, stranger, paused owner, signed-out each see exactly the rows they see today, across `entries`, `shares`, `reactions`, `notifications`, `events`. Policy snapshot: same policy count per table and command before and after. Plan check: on synthetic data the journal query uses an index scan, not a table scan. Advisor re-run. | SQL in a transaction that ends in a rollback, via the Supabase connection (same pattern as migrations 016–022) |
+| 3 Paging | 0, 499, 500, 501 and 1,200 rows come back complete, in order, with no duplicates; an error on page 2 behaves as decided | `node --test` against a fake client |
+| 4 Cover-only signing | `'cover'` signs only first photos, `false` signs nothing, `'all'` signs everything | `node --test`, counts the paths sent to the signer |
+| 5 Thumbnails | Fallback to the original when there is no thumbnail; thumbnail size and bytes after upload | Logic: `node --test`. Real image output: checked by me in the browser pane, result reported |
+| 6 Gemini proxy | Body allow-list and size cap; daily cap counts correctly and resets by day; kill switch | Validation: `node --test` on a plain-JS module. Cap logic: SQL rollback test. End-to-end call needs a test login that you create on staging |
+| 7 Directory search | Under 2 characters sends no query; `%`, `_` and commas in the search text cannot change the filter; limit is 20 | `node --test` |
+| 8 Error beacon | Throttled; carries no personal data | `node --test` |
+| 9 Load test | Pass/fail thresholds for journal load time and database CPU, numbers written into the checklist | Script against staging |
+
+Cannot be automated, so listed as manual checks: dashboard settings (SMTP, Pro, leaked-password toggle), whether the
+emails really arrive, the Android build, and two-finger pinch on a phone.
+
+If time runs short, the access matrix (steps 1–2) is the last thing to be cut.
+
+---
+
+## Go / no-go checklist (Day 3 evening)
+
+- [ ] Outside-address sign-up, magic link and reset emails arrive
+- [ ] Backup taken; Pro decision made and applied (or accepted risk written down)
+- [ ] Migration 023 live; advisor clean of the performance warnings listed
+- [ ] AI cap and kill switch tested; Gemini budget alert set
+- [ ] 600-entry and 1,200-entry journals both load fully; list page images under 1 MB
+- [ ] Load test numbers recorded here: ______ (journal load p95), ______ (DB CPU at N users)
+- [ ] Rollback steps rehearsed once
+- [ ] `clever-service` removed; `atewithme3` redirect removed
+
+## What I am not promising
+
+The plan removes the blockers I found. It does not make the app infinitely scalable. After it, my expectation (est.,
+to be replaced by the Day 2 numbers) is that the app is comfortable into the low thousands of active users on Pro;
+the next ceilings are the C-list items above and database size.

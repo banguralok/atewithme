@@ -1,0 +1,328 @@
+-- ============================================================
+-- Test harness for the BETA STAGE project only (atewithme-beta-stage).
+--
+-- NEVER install or run this on production. Two layers of protection:
+--   1. every function begins with assert_beta(), which refuses to run unless
+--      the masked beta-stage test accounts (tester*@beta-stage.invalid) exist
+--      -- production has none;
+--   2. the schema is closed to anon/authenticated, so the API cannot call it.
+--
+-- Install: paste this whole file into the beta stage's SQL editor (or run it
+-- through the Supabase connection with the beta project's id).
+-- Use:
+--   select test_harness.run_matrix(false);   -- before migration 023
+--   select test_harness.run_matrix(true);    -- after  migration 023
+--   select test_harness.perf('before 023');  -- speed on synthetic volume
+-- Each call creates throw-away data, tests, and ROLLS ITSELF BACK: nothing is
+-- kept. The return value is the report; every line starts PASS, FAIL, KNOWN
+-- (an already-documented bug) or INFO.
+-- ============================================================
+
+create schema if not exists test_harness;
+
+create or replace function test_harness.assert_beta() returns void
+language plpgsql as $g$
+begin
+  if not exists (select 1 from auth.users where email like 'tester%@beta-stage.invalid') then
+    raise exception 'test_harness refuses to run: this is not the beta stage';
+  end if;
+end
+$g$;
+
+-- Run a statement as a given person. Returns its single result, or ERR:<code>.
+create or replace function test_harness.as_user(p_uid uuid, p_role text, p_sql text) returns text
+language plpgsql as $f$
+declare v text;
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_uid, 'role', p_role)::text, true);
+  perform set_config('request.jwt.claim.sub', coalesce(p_uid::text, ''), true);
+  execute format('set local role %I', p_role);
+  begin
+    execute p_sql into v;
+  exception when others then
+    v := 'ERR:' || sqlstate;
+  end;
+  execute 'reset role';
+  return v;
+end
+$f$;
+
+-- PASS when it matches; FAIL when it does not; KNOWN (not counted as a failure)
+-- when it does not match but p_known says it is an already-documented bug.
+create or replace function test_harness.line(p_name text, p_got text, p_want text, p_alt text default null, p_known boolean default false) returns text
+language sql as $l$
+  select case when p_got = p_want or (p_alt is not null and p_got = p_alt) then 'PASS  '
+              when p_known then 'KNOWN ' else 'FAIL  ' end
+      || p_name || ' | got=' || coalesce(p_got, 'NULL') || ' want=' || p_want
+      || coalesce(' or ' || p_alt, '') || E'\n'
+$l$;
+
+create or replace function test_harness.run_matrix(p_shape boolean) returns text
+language plpgsql as $m$
+declare
+  a  constant uuid := 'a0000000-0000-4000-8000-000000000001';
+  b  constant uuid := 'a0000000-0000-4000-8000-000000000002';
+  c  constant uuid := 'a0000000-0000-4000-8000-000000000003';
+  d  constant uuid := 'a0000000-0000-4000-8000-000000000004';
+  z  constant uuid := 'a0000000-0000-4000-8000-000000000005';
+  e1 constant uuid := 'e0000000-0000-4000-8000-000000000001';
+  e2 constant uuid := 'e0000000-0000-4000-8000-000000000002';
+  e3 constant uuid := 'e0000000-0000-4000-8000-000000000003';
+  v_rep  text := '';
+  v_ent  text;
+  v_shr  text;
+  v_dir  text;
+  v_n    int;
+begin
+  perform test_harness.assert_beta();
+  begin   -- everything in here is undone by the exception at the bottom
+    -- ---------- seed (as the database owner, bypassing the rules) ----------
+    insert into auth.users (id) values (a), (b), (c), (d), (z);
+    update public.profiles set name = 'T-' || right(id::text, 1) where id in (a, b, c, d, z);
+    insert into public.admins (user_id) values (z);
+    insert into public.entries (id, owner_id, status, food, place_name, rating, ate_on) values
+      (e1, a, 'complete', 'test dish 1', 'Test Place', 4, current_date),
+      (e2, a, 'complete', 'test dish 2', 'Test Place', 4, current_date),
+      (e3, d, 'complete', 'test dish 3', 'Test Place', 4, current_date);
+    insert into public.shares (entry_id, shared_by, shared_with) values (e1, a, b), (e3, d, b);
+    update public.profiles set account_paused = true where id = d;
+
+    v_ent := format($q$select coalesce(string_agg(right(id::text, 2), ',' order by id), '')
+                       from public.entries where id in (%L, %L, %L)$q$, e1, e2, e3);
+    v_shr := format($q$select count(*)::text from public.shares where entry_id in (%L, %L)$q$, e1, e3);
+    v_dir := format($q$select count(*)::text from public.profile_directory
+                       where id in (%L, %L, %L, %L, %L)$q$, a, b, c, d, z);
+
+    -- ---------- entries: who can see what ----------
+    v_rep := v_rep
+      || test_harness.line('entries: owner sees own entries',               test_harness.as_user(a, 'authenticated', v_ent), '01,02')
+      || test_harness.line('entries: recipient sees only what was shared (owner paused hides e3)',
+                                                                       test_harness.as_user(b, 'authenticated', v_ent), '01', null, true)
+      || test_harness.line('entries: stranger sees nothing',                test_harness.as_user(c, 'authenticated', v_ent), '')
+      || test_harness.line('entries: paused owner still sees own',          test_harness.as_user(d, 'authenticated', v_ent), '03')
+      || test_harness.line('entries: admin has no special read',            test_harness.as_user(z, 'authenticated', v_ent), '')
+      || test_harness.line('entries: signed-out sees nothing',              test_harness.as_user(null, 'anon', v_ent), '', 'ERR:42501');
+
+    -- ---------- directory (D is paused, so absent) ----------
+    v_rep := v_rep
+      || test_harness.line('directory: signed-in person lists everyone not paused', test_harness.as_user(b, 'authenticated', v_dir), '4')
+      || test_harness.line('directory: signed-out sees nothing',            test_harness.as_user(null, 'anon', v_dir), '0', 'ERR:42501');
+
+    v_rep := v_rep
+      || test_harness.line('profiles: a person can only read their own profile row (why the pause check below cannot see it)',
+           test_harness.as_user(b, 'authenticated', format($q$select count(*)::text from public.profiles where id = %L$q$, d)), '0');
+
+    update public.profiles set account_paused = false where id = d;
+    v_rep := v_rep
+      || test_harness.line('entries: recipient sees e3 once its owner resumes', test_harness.as_user(b, 'authenticated', v_ent), '01,03');
+
+    -- ---------- entries: who can change what ----------
+    v_rep := v_rep
+      || test_harness.line('entries: recipient cannot edit',   test_harness.as_user(b, 'authenticated',
+           format($q$with u as (update public.entries set food = 'hacked' where id = %L returning 1) select count(*)::text from u$q$, e1)), '0')
+      || test_harness.line('entries: recipient cannot delete', test_harness.as_user(b, 'authenticated',
+           format($q$with u as (delete from public.entries where id = %L returning 1) select count(*)::text from u$q$, e1)), '0')
+      || test_harness.line('entries: stranger cannot create one in someone else''s name', test_harness.as_user(c, 'authenticated',
+           format($q$with i as (insert into public.entries (owner_id, status, food) values (%L, 'complete', 'x') returning 1) select count(*)::text from i$q$, a)), 'ERR:42501')
+      || test_harness.line('entries: owner can edit own',      test_harness.as_user(a, 'authenticated',
+           format($q$with u as (update public.entries set food = 'edited' where id = %L returning 1) select count(*)::text from u$q$, e2)), '1')
+      || test_harness.line('entries: owner can create own',    test_harness.as_user(a, 'authenticated',
+           format($q$with i as (insert into public.entries (owner_id, status, food) values (%L, 'complete', 'new') returning 1) select count(*)::text from i$q$, a)), '1');
+
+    -- ---------- shares ----------
+    v_rep := v_rep
+      || test_harness.line('shares: sharer sees the share',                 test_harness.as_user(a, 'authenticated', v_shr), '1')
+      || test_harness.line('shares: recipient sees both shares to them',    test_harness.as_user(b, 'authenticated', v_shr), '2')
+      || test_harness.line('shares: stranger sees none',                    test_harness.as_user(c, 'authenticated', v_shr), '0')
+      || test_harness.line('shares: other sharer sees only theirs',         test_harness.as_user(d, 'authenticated', v_shr), '1')
+      || test_harness.line('shares: signed-out sees none',                  test_harness.as_user(null, 'anon', v_shr), '0', 'ERR:42501')
+      || test_harness.line('shares: stranger cannot create one', test_harness.as_user(c, 'authenticated',
+           format($q$with i as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from i$q$, e1, c, c)), 'ERR:42501')
+      || test_harness.line('shares: a recipient cannot re-share', test_harness.as_user(b, 'authenticated',
+           format($q$with i as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from i$q$, e1, b, c)), 'ERR:42501')
+      || test_harness.line('shares: owner can share own entry', test_harness.as_user(a, 'authenticated',
+           format($q$with i as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from i$q$, e2, a, c)), '1')
+      || test_harness.line('shares: recipient cannot revoke', test_harness.as_user(b, 'authenticated',
+           format($q$with u as (delete from public.shares where entry_id = %L returning 1) select count(*)::text from u$q$, e1)), '0')
+      || test_harness.line('shares: sharer can revoke', test_harness.as_user(a, 'authenticated',
+           format($q$with u as (delete from public.shares where entry_id = %L and shared_with = %L returning 1) select count(*)::text from u$q$, e2, c)), '1');
+
+    -- A paused account should not be offered new shares (migration 018 says so).
+    -- Today the check cannot see the recipient's profile, so this is a KNOWN issue.
+    update public.profiles set account_paused = true where id = d;
+    v_rep := v_rep
+      || test_harness.line('shares: cannot share with a paused account', test_harness.as_user(a, 'authenticated',
+           format($q$with i as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from i$q$, e2, a, d)), 'ERR:42501', null, true);
+    delete from public.shares where entry_id = e2 and shared_with = d;
+    update public.profiles set account_paused = false where id = d;
+
+    -- ---------- reactions ----------
+    v_rep := v_rep
+      || test_harness.line('reactions: recipient can react', test_harness.as_user(b, 'authenticated',
+           format($q$with i as (insert into public.reactions (entry_id, user_id, kind) values (%L, %L, 'love') returning 1) select count(*)::text from i$q$, e1, b)), '1')
+      || test_harness.line('reactions: cannot react to own entry', test_harness.as_user(a, 'authenticated',
+           format($q$with i as (insert into public.reactions (entry_id, user_id, kind) values (%L, %L, 'love') returning 1) select count(*)::text from i$q$, e1, a)), 'ERR:42501')
+      || test_harness.line('reactions: cannot react to an entry you cannot see', test_harness.as_user(b, 'authenticated',
+           format($q$with i as (insert into public.reactions (entry_id, user_id, kind) values (%L, %L, 'love') returning 1) select count(*)::text from i$q$, e2, b)), 'ERR:42501')
+      || test_harness.line('reactions: stranger cannot react', test_harness.as_user(c, 'authenticated',
+           format($q$with i as (insert into public.reactions (entry_id, user_id, kind) values (%L, %L, 'love') returning 1) select count(*)::text from i$q$, e1, c)), 'ERR:42501')
+      || test_harness.line('reactions: entry owner sees the reaction', test_harness.as_user(a, 'authenticated',
+           format($q$select count(*)::text from public.reactions where entry_id = %L$q$, e1)), '1')
+      || test_harness.line('reactions: reactor sees their own', test_harness.as_user(b, 'authenticated',
+           format($q$select count(*)::text from public.reactions where entry_id = %L$q$, e1)), '1')
+      || test_harness.line('reactions: stranger sees none', test_harness.as_user(c, 'authenticated',
+           format($q$select count(*)::text from public.reactions where entry_id = %L$q$, e1)), '0')
+      || test_harness.line('reactions: owner is told once', test_harness.as_user(a, 'authenticated',
+           format($q$select count(*)::text from public.notifications where entry_id = %L and type = 'reaction'$q$, e1)), '1')
+      || test_harness.line('reactions: reactor can change their kind', test_harness.as_user(b, 'authenticated',
+           format($q$with u as (update public.reactions set kind = 'yum' where entry_id = %L returning 1) select count(*)::text from u$q$, e1)), '1')
+      || test_harness.line('reactions: others cannot take it back', test_harness.as_user(a, 'authenticated',
+           format($q$with u as (delete from public.reactions where entry_id = %L returning 1) select count(*)::text from u$q$, e1)), '0')
+      || test_harness.line('reactions: reactor can take it back', test_harness.as_user(b, 'authenticated',
+           format($q$with u as (delete from public.reactions where entry_id = %L returning 1) select count(*)::text from u$q$, e1)), '1')
+      || test_harness.line('reactions: taking it back clears the unread notification', test_harness.as_user(a, 'authenticated',
+           format($q$select count(*)::text from public.notifications where entry_id = %L and type = 'reaction'$q$, e1)), '0');
+
+    -- ---------- notifications ----------
+    v_rep := v_rep
+      || test_harness.line('notifications: recipient was told about both shares', test_harness.as_user(b, 'authenticated',
+           format($q$select count(*)::text from public.notifications where type = 'shared_with_you' and entry_id in (%L, %L)$q$, e1, e3)), '2')
+      || test_harness.line('notifications: sharer is not told about their own share', test_harness.as_user(a, 'authenticated',
+           format($q$select count(*)::text from public.notifications where type = 'shared_with_you' and entry_id = %L$q$, e1)), '0')
+      || test_harness.line('notifications: stranger sees none', test_harness.as_user(c, 'authenticated',
+           format($q$select count(*)::text from public.notifications where entry_id in (%L, %L)$q$, e1, e3)), '0')
+      || test_harness.line('notifications: owner can mark own read', test_harness.as_user(b, 'authenticated',
+           format($q$with u as (update public.notifications set status = 'actioned' where type = 'shared_with_you' and entry_id = %L returning 1) select count(*)::text from u$q$, e1)), '1')
+      || test_harness.line('notifications: cannot touch someone else''s', test_harness.as_user(a, 'authenticated',
+           format($q$with u as (update public.notifications set status = 'dismissed' where type = 'shared_with_you' and entry_id = %L returning 1) select count(*)::text from u$q$, e3)), '0')
+      || test_harness.line('notifications: can add own', test_harness.as_user(b, 'authenticated',
+           format($q$with i as (insert into public.notifications (user_id, type, message) values (%L, 'nudge_week', 'x') returning 1) select count(*)::text from i$q$, b)), '1')
+      || test_harness.line('notifications: cannot add for someone else', test_harness.as_user(c, 'authenticated',
+           format($q$with i as (insert into public.notifications (user_id, type, message) values (%L, 'nudge_week', 'x') returning 1) select count(*)::text from i$q$, a)), 'ERR:42501');
+
+    -- ---------- events ----------
+    v_rep := v_rep
+      || test_harness.line('events: log own', test_harness.as_user(a, 'authenticated',
+           format($q$with i as (insert into public.events (user_id, name) values (%L, 't_evt') returning 1) select count(*)::text from i$q$, a)), '1')
+      || test_harness.line('events: cannot log as someone else', test_harness.as_user(b, 'authenticated',
+           format($q$with i as (insert into public.events (user_id, name) values (%L, 't_evt') returning 1) select count(*)::text from i$q$, a)), 'ERR:42501')
+      || test_harness.line('events: read own', test_harness.as_user(a, 'authenticated', $q$select count(*)::text from public.events where name = 't_evt'$q$), '1')
+      || test_harness.line('events: cannot read others', test_harness.as_user(b, 'authenticated', $q$select count(*)::text from public.events where name = 't_evt'$q$), '0');
+
+    -- ---------- user_roles (only an admin may change them) ----------
+    v_rep := v_rep
+      || test_harness.line('user_roles: admin can add', test_harness.as_user(z, 'authenticated',
+           format($q$with i as (insert into public.user_roles (user_id, role) values (%L, 'power') returning 1) select count(*)::text from i$q$, a)), '1')
+      || test_harness.line('user_roles: member cannot add', test_harness.as_user(b, 'authenticated',
+           format($q$with i as (insert into public.user_roles (user_id, role) values (%L, 'power') returning 1) select count(*)::text from i$q$, b)), 'ERR:42501')
+      || test_harness.line('user_roles: member sees own role', test_harness.as_user(a, 'authenticated',
+           format($q$select count(*)::text from public.user_roles where user_id in (%L, %L)$q$, a, b)), '1')
+      || test_harness.line('user_roles: other member sees none', test_harness.as_user(b, 'authenticated',
+           format($q$select count(*)::text from public.user_roles where user_id in (%L, %L)$q$, a, b)), '0')
+      || test_harness.line('user_roles: admin sees it', test_harness.as_user(z, 'authenticated',
+           format($q$select count(*)::text from public.user_roles where user_id in (%L, %L)$q$, a, b)), '1')
+      || test_harness.line('user_roles: member cannot change', test_harness.as_user(a, 'authenticated',
+           format($q$with u as (update public.user_roles set role = 'general' where user_id = %L returning 1) select count(*)::text from u$q$, a)), '0')
+      || test_harness.line('user_roles: admin can change', test_harness.as_user(z, 'authenticated',
+           format($q$with u as (update public.user_roles set role = 'general' where user_id = %L returning 1) select count(*)::text from u$q$, a)), '1')
+      || test_harness.line('user_roles: member cannot remove', test_harness.as_user(a, 'authenticated',
+           format($q$with u as (delete from public.user_roles where user_id = %L returning 1) select count(*)::text from u$q$, a)), '0')
+      || test_harness.line('user_roles: admin can remove', test_harness.as_user(z, 'authenticated',
+           format($q$with u as (delete from public.user_roles where user_id = %L returning 1) select count(*)::text from u$q$, a)), '1');
+
+    -- ---------- shape of the catalog (only true after migration 023) ----------
+    select count(*) into v_n from pg_policies
+     where schemaname = 'public'
+       and regexp_replace(coalesce(qual, '') || ' ' || coalesce(with_check, ''),
+             '\(\s*SELECT\s+auth\.(uid|role)\(\)\s+AS\s+\w+\s*\)', '', 'gi') ~ 'auth\.(uid|role)\(\)';
+    v_rep := v_rep || case when p_shape
+      then test_harness.line('shape: no public policy calls auth.uid()/auth.role() bare', v_n::text, '0')
+      else 'INFO  shape: policies still calling auth.uid()/auth.role() bare = ' || v_n || E' (expected 0 after 023)\n' end;
+
+    select count(*) into v_n from pg_indexes
+     where schemaname = 'public' and indexname in (
+       'shares_shared_with_entry_idx','shares_entry_idx','shares_shared_by_idx','entries_owner_updated_idx',
+       'entries_trip_idx','notifications_user_created_idx','notifications_entry_idx','notifications_other_entry_idx',
+       'notifications_other_user_idx','reactions_user_idx','invites_invited_by_idx','invites_claimed_by_idx',
+       'invites_entry_idx','trips_owner_idx','user_roles_granted_by_idx','wishlist_entry_idx');
+    v_rep := v_rep || case when p_shape
+      then test_harness.line('shape: all 16 new indexes exist', v_n::text, '16')
+      else 'INFO  shape: new indexes present = ' || v_n || E' (expected 16 after 023)\n' end;
+
+    raise exception 'UNDO_MATRIX';   -- throw the throw-away people away
+  exception when others then
+    if sqlerrm <> 'UNDO_MATRIX' then
+      v_rep := v_rep || 'FAIL  matrix crashed: ' || sqlerrm || E'\n';
+    end if;
+  end;
+  return v_rep;
+end
+$m$;
+
+
+-- Speed on synthetic volume: people and entries are created inside a
+-- sub-transaction that is rolled back, so the beta data is never touched.
+create or replace function test_harness.explain_as(p_uid uuid, p_sql text) returns text
+language plpgsql as $x$
+declare r record; v text;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claim.sub', p_uid::text, true);
+  execute 'set local role authenticated';
+  for i in 1..2 loop            -- run twice, keep the second (warm) run
+    v := '';
+    for r in execute 'explain (analyze, costs off, timing on, summary on) ' || p_sql loop
+      v := v || r."QUERY PLAN" || E'\n';
+    end loop;
+  end loop;
+  execute 'reset role';
+  return v;
+end
+$x$;
+
+create or replace function test_harness.perf(p_label text, p_users int default 600, p_entries int default 12000) returns text
+language plpgsql as $y$
+declare
+  v_rep text := E'--- ' || p_label || E' ---\n';
+  u0 uuid;
+  n_e int;
+  n_s int;
+begin
+  perform test_harness.assert_beta();
+  begin
+    create temp table t_pu (n int primary key, id uuid not null);
+    insert into t_pu select g, ('c0000000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid from generate_series(1, p_users) g;
+    insert into auth.users (id) select id from t_pu;
+    insert into public.entries (owner_id, status, food, place_name, rating, ate_on, updated_at)
+      select u.id, 'complete', 'dish ' || g, 'place ' || (g % 400), 1 + (g % 5), current_date - (g % 900), now() - make_interval(mins => g)
+        from generate_series(1, p_entries) g join t_pu u on u.n = 1 + (g % p_users);
+    insert into public.shares (entry_id, shared_by, shared_with)
+      select e.id, e.owner_id, p.id
+        from (select id, owner_id, row_number() over (order by id) rn from public.entries where owner_id in (select id from t_pu)) e
+        join t_pu p on p.n = 1 + ((e.rn * 7) % p_users)
+       where e.rn % 5 = 0 and p.id <> e.owner_id;
+    analyze public.entries;
+    analyze public.shares;
+    select id into u0 from t_pu where n = 1;
+    select count(*) into n_e from public.entries;
+    select count(*) into n_s from public.shares;
+    v_rep := v_rep || 'DATA: entries=' || n_e || ' shares=' || n_s || E'\n';
+    v_rep := v_rep || E'journal list (select * from entries order by updated_at desc):\n'
+      || test_harness.explain_as(u0, 'select * from public.entries order by updated_at desc');
+    v_rep := v_rep || E'journal list, owner filter added:\n'
+      || test_harness.explain_as(u0, format('select * from public.entries where owner_id = %L order by updated_at desc', u0));
+    v_rep := v_rep || E'shares list:\n'
+      || test_harness.explain_as(u0, 'select * from public.shares');
+    raise exception 'UNDO_PERF';
+  exception when others then
+    if sqlerrm <> 'UNDO_PERF' then
+      v_rep := v_rep || 'FAIL  perf crashed: ' || sqlerrm || E'\n';
+    end if;
+  end;
+  return v_rep;
+end
+$y$;
+
+revoke all on schema test_harness from public, anon, authenticated;
+revoke all on all functions in schema test_harness from public, anon, authenticated;
