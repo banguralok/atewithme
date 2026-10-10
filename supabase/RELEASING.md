@@ -55,6 +55,21 @@ git config core.hooksPath .githooks                    # once per clone, enables
 
 A change is not "tested" for regression beyond what is in this table. New behaviour should arrive with its test in the same change.
 
+## Release notes
+
+Every deploy gets an entry at the top of `RELEASE_NOTES.md`, written in the same commit as the change (newest first, named by date). The push gate refuses a push to `multiuser-edition` or `main` that changes the app or the database without touching that file.
+
+Write it for the people who use the app, in plain language, with these sections (drop any that are empty):
+
+- **What changed for you** (or *What's new* / *Fixed*): what a user would notice, and anything that did NOT change if people might worry.
+- **Under the hood**: speed, safety and process changes, one line each.
+- **Database**: migration numbers, when each was applied (database first, then code).
+- **Known gaps, not changed in this release**: be honest about what is still open.
+- **How it was checked**: the tests and checks that actually ran, with counts.
+- **If something looks wrong**: how to go back (Netlify: Deploys, pick the earlier one, Publish deploy; the migration's undo steps).
+
+Keep project ids, keys and anything private out of it: the file is served publicly with the site. The technical story still goes in `ROADMAP.md`.
+
 ## CI: what exists now, and what is deliberately later
 
 **Built (beta only, `.github/workflows/ci.yml`):** on every push and pull request,

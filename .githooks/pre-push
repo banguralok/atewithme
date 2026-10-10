@@ -11,6 +11,17 @@ while read local_ref local_sha remote_ref remote_sha; do
   case "$remote_ref" in
     refs/heads/multiuser-edition|refs/heads/main)
       python3 "$(git rev-parse --show-toplevel)/scripts/release_status.py" --require-complete || exit 1
+      # A deploy that changes the app or the database must come with a release-notes entry.
+      if [ "$remote_sha" != "0000000000000000000000000000000000000000" ]; then
+        changed="$(git diff --name-only "$remote_sha" "$local_sha" 2>/dev/null || true)"
+        if printf '%s\n' "$changed" | grep -Eq '(\.html$|^js/|^css/|^service-worker\.js$|^manifest\.json$|^_redirects$|^supabase/migrations/)'; then
+          printf '%s\n' "$changed" | grep -qx 'RELEASE_NOTES.md' || {
+            echo "BLOCKED: this push changes the app or the database, but RELEASE_NOTES.md was not updated." >&2
+            echo "Add an entry for this release (see supabase/RELEASING.md, \"Release notes\")." >&2
+            exit 1
+          }
+        fi
+      fi
       if ls "$(git rev-parse --show-toplevel)"/tests/*.test.mjs >/dev/null 2>&1; then
         (cd "$(git rev-parse --show-toplevel)" && node --test tests/*.test.mjs) || { echo "BLOCKED: app tests failed." >&2; exit 1; }
       fi

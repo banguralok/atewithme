@@ -14,6 +14,7 @@ Every change goes **branch → beta stage → tests → production**. Never stra
   5. read-only checks on production (structure fingerprints equal to beta, table counts unchanged, advisors), then `scripts/record_prod_apply.py <migration> --note "..."`.
 - **App code change:** database first, code second. Commit on a branch; push to `multiuser-edition` (which Netlify deploys) only when the user says to deploy. The `.githooks/pre-push` gate refuses it while any migration is not yet on production.
 - `scripts/release_status.py` shows where every migration stands.
+- **Every deploy adds an entry to `RELEASE_NOTES.md`** in the same commit (template in `supabase/RELEASING.md`, "Release notes"). The pre-push gate refuses a deploy push that changes the app or the database without it.
 - CI (`.github/workflows/ci.yml`) re-runs the beta check on every push; it applies pending migrations in a rolled-back transaction, so **name the beta `apply_migration` exactly like the file (without `.sql`)** and keep migrations transaction-safe. The GitHub production environment and release workflow are deliberately later; production stays manual + guarded until then.
 
 ## Product decisions already made (do not "fix")
