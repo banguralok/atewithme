@@ -15,12 +15,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
+      - uses: actions/checkout@v4
+      - name: Make sure psql is available
+        run: command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
       - name: Query the beta project
         env:
-          BETA_DB_URL: ${{ secrets.BETA_DB_URL }}
-        run: |
-          if [ -z "$BETA_DB_URL" ]; then echo "::warning::BETA_DB_URL is not set; nothing to keep awake."; exit 0; fi
-          case "$BETA_DB_URL" in *gbuuolhtsfzsaldsprfl*) echo "REFUSING: that is the production project."; exit 2;; esac
-          case "$BETA_DB_URL" in *wsalcbjmbhfirczzwvpq*) ;; *) echo "REFUSING: not the beta project."; exit 2;; esac
-          command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
-          psql "$BETA_DB_URL" -X -At -c "select 'beta awake, ' || count(*) || ' tables' from information_schema.tables where table_schema='public'"
+          BETA_DB_PASSWORD: ${{ secrets.BETA_DB_PASSWORD }}
+          BETA_DB_URL: ${{ secrets.BETA_DB_URL }}   # optional fallback
+        run: bash supabase/ci/beta_check.sh --ping

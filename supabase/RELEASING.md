@@ -68,16 +68,18 @@ Rules that make the check work: migrations must be transaction-safe (no `CREATE 
 
 **Deliberately later (decided 2026-10-09):** the GitHub `production` environment, an approval step, applying migrations to production from a workflow, moving the Netlify deploy into a workflow, and branch protection (which on a private repo needs GitHub Pro). Until then production changes stay manual and guarded: the Claude hook and the pre-push gate above. Nothing in CI can reach production.
 
-### Turning on the beta check (you, about 5 minutes)
+### Turning on the beta check (you, about 3 minutes)
 
 Without this, CI runs the static checks and the database check prints a warning that it did not run (it does not pretend to pass).
 
-1. Supabase dashboard, **beta project** (`atewithme-beta-stage`, check the name at the top): left sidebar **Database → Settings** (direct link: https://supabase.com/dashboard/project/wsalcbjmbhfirczzwvpq/database/settings), then **Reset database password**. Use a long password of letters and numbers only (symbols break the connection string). Keep it in your password manager. It affects nothing that is running: the app uses API keys, not this password.
-2. Same project: the **Connect** button at the top, method **Session pooler** (direct link: https://supabase.com/dashboard/project/wsalcbjmbhfirczzwvpq?showConnect=true&method=session). Copy the URI and replace `[YOUR-PASSWORD]` with that password. (GitHub's servers cannot use the "direct connection" address; it is IPv6-only. The shared pooler works over IPv4 on every plan.)
-3. GitHub, the repo: **Settings → Secrets and variables → Actions → New repository secret**. Name `BETA_DB_URL`, value the URI from step 2.
-4. Push anything (or re-run a workflow from the **Actions** tab). The run page shows a summary: migrations tested, 58 passed, journal query time.
+The secret is **just the database password**. The user and the server address are filled in by the script (user fixed to the beta project, server tried from the two shared-pooler addresses), so there is no connection string to get wrong and no special-character problem.
 
-Do not paste the password or the URI into a chat; GitHub keeps it masked.
+1. Supabase dashboard, **beta project** (`atewithme-beta-stage`, check the name at the top): left sidebar **Database → Settings** (direct link: https://supabase.com/dashboard/project/wsalcbjmbhfirczzwvpq/database/settings), then **Reset database password**. Keep the new password in your password manager. It affects nothing that is running: the app uses API keys, not this password.
+2. GitHub, the repo: **Settings → Secrets and variables → Actions → New repository secret**. Name `BETA_DB_PASSWORD`, value the password from step 1 (nothing else, no quotes).
+3. If you created a `BETA_DB_URL` secret earlier, delete it (the password alone replaces it; `BETA_DB_URL` still works as a fallback but caused a URL-encoding failure on 2026-10-09 when the password contained an `@`).
+4. Actions tab → **CI** → **Run workflow**. The run page shows a summary: migrations tested, 58 passed, journal query time.
+
+Do not paste the password into a chat; GitHub keeps it masked.
 
 ### The production half, later
 
