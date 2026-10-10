@@ -63,6 +63,52 @@ const AteWithMeStorage = (() => {
     return data.session ? data.session.user.id : null;
   }
 
+  // ---------- paging: "all of them" means asking until there is nothing left ----------
+  // The API returns at most 1,000 rows per request (Supabase's default) and says nothing
+  // when it cuts a list short, so anything that must be COMPLETE is fetched in pages of
+  // PAGE_SIZE, each resuming after the last id seen, until a page comes back short. Ids
+  // never change, so an entry edited while we are loading can neither be skipped nor show
+  // up twice (paging by page number or by updated_at could do both). Assumes the API's
+  // row cap is at least PAGE_SIZE. Pass a function that builds a fresh query each time.
+  const PAGE_SIZE = 500;
+  const MAX_PAGES = 40;   // 20,000 rows: past that something is wrong, so stop and say so
+
+  async function fetchPage(buildQuery, after) {
+    let lastError = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {   // one retry for a flaky request
+      let query = buildQuery().order('id', { ascending: true }).limit(PAGE_SIZE);
+      if (after) query = query.gt('id', after);
+      const { data, error } = await query;
+      if (!error && Array.isArray(data)) return data;
+      lastError = error || new Error('empty response');
+    }
+    throw lastError;
+  }
+
+  async function fetchAllRows(buildQuery) {
+    const rows = [];
+    let after = null;
+    for (let page = 0; page < MAX_PAGES; page += 1) {
+      const batch = await fetchPage(buildQuery, after);
+      for (const row of batch) rows.push(row);
+      if (batch.length < PAGE_SIZE) return rows;
+      after = batch[batch.length - 1].id;
+    }
+    console.warn(`8w/me: stopped after ${rows.length} rows (the limit), so some were not loaded.`);
+    return rows;
+  }
+
+  // Newest edit first, which is the order the database used to return them in.
+  function newestUpdateFirst(a, b) {
+    const x = Date.parse(a.updated_at) || 0;
+    const y = Date.parse(b.updated_at) || 0;
+    if (x !== y) return y - x;
+    const sa = String(a.updated_at);
+    const sb = String(b.updated_at);
+    if (sa !== sb) return sa < sb ? 1 : -1;
+    return a.id < b.id ? 1 : -1;
+  }
+
   // ---------- media: upload (save) and signed-url resolution (fetch) ----------
 
   function dataUrlToBlob(dataUrl) {
@@ -232,13 +278,16 @@ const AteWithMeStorage = (() => {
   // `{ media: false }` skips signing photo URLs, for pages that only read the
   // text of entries (Stats) and would otherwise wait on a signing round trip.
   async function listEntries(opts) {
-    const { data, error } = await supabaseClient
-      .from('entries')
-      .select('*')
-      .order('updated_at', { ascending: false });
-    if (error || !data) return [];
-    const urls = (opts && opts.media === false) ? new Map() : await signPaths(data.flatMap(mediaPaths));
-    return Promise.all(data.map((row) => mapRowToEntry(row, urls)));
+    let rows;
+    try {
+      rows = await fetchAllRows(() => supabaseClient.from('entries').select('*'));
+    } catch (err) {
+      console.error('8w/me: could not load entries', err);
+      return [];   // as before: a failed load shows as an empty list rather than a half-drawn page
+    }
+    rows.sort(newestUpdateFirst);
+    const urls = (opts && opts.media === false) ? new Map() : await signPaths(rows.flatMap(mediaPaths));
+    return Promise.all(rows.map((row) => mapRowToEntry(row, urls)));
   }
 
   // ---------- export / import ----------
@@ -375,11 +424,16 @@ const AteWithMeStorage = (() => {
   async function listMyShares() {
     const userId = await currentUserId();
     if (!userId) return [];
-    const { data, error } = await supabaseClient
-      .from('shares')
-      .select('entry_id, trip_id, shared_with')
-      .eq('shared_by', userId);
-    if (error || !data) return [];
+    let data;
+    try {
+      data = await fetchAllRows(() => supabaseClient
+        .from('shares')
+        .select('id, entry_id, trip_id, shared_with')
+        .eq('shared_by', userId));
+    } catch (err) {
+      console.error('8w/me: could not load your shares', err);
+      return [];
+    }
     return data.map((r) => ({ entryId: r.entry_id || null, tripId: r.trip_id || null, userId: r.shared_with }));
   }
 
@@ -388,11 +442,16 @@ const AteWithMeStorage = (() => {
   async function listSharesToMe() {
     const userId = await currentUserId();
     if (!userId) return [];
-    const { data, error } = await supabaseClient
-      .from('shares')
-      .select('entry_id, created_at')
-      .eq('shared_with', userId);
-    if (error || !data) return [];
+    let data;
+    try {
+      data = await fetchAllRows(() => supabaseClient
+        .from('shares')
+        .select('id, entry_id, created_at')
+        .eq('shared_with', userId));
+    } catch (err) {
+      console.error('8w/me: could not load shares to you', err);
+      return [];
+    }
     return data.filter((r) => r.entry_id).map((r) => ({ entryId: r.entry_id, createdAt: r.created_at }));
   }
 
@@ -454,11 +513,15 @@ const AteWithMeStorage = (() => {
 
   async function getOtherEntrySignatures() {
     const userId = await currentUserId();
-    const { data, error } = await supabaseClient
-      .from('entry_signatures')
-      .select('id, owner_id, place_name, ate_on, coords, created_at')
-      .neq('owner_id', userId);
-    return (error || !data) ? [] : data;
+    try {
+      return await fetchAllRows(() => supabaseClient
+        .from('entry_signatures')
+        .select('id, owner_id, place_name, ate_on, coords, created_at')
+        .neq('owner_id', userId));
+    } catch (err) {
+      console.error('8w/me: could not load entry signatures', err);
+      return [];
+    }
   }
 
   async function getEntrySignature(entryId) {
