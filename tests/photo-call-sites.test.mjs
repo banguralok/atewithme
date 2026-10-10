@@ -69,6 +69,13 @@ test('everything that draws covers for the trip and year share cards links them 
   assert.match(source['year-review.js'], /attachCovers\([^)]*\)[\s\S]{0,200}renderPage\(/);
 });
 
+test('the trip page links the covers of its own entries before it draws their cards', () => {
+  const text = source['trip-view.js'];
+  assert.match(text, /attachCovers\(tripEntries\(\)\)[\s\S]{0,200}renderTripEntries\(\)/);
+  assert.match(text, /class="entry-media"/, 'each card has a picture area');
+  assert.match(text, /entry-plate/, 'an entry without a photo gets the tinted plate, like the entries list');
+});
+
 test('the entry page loads its one entry with every link (it shows all the media)', () => {
   assert.doesNotMatch(source['entry-view.js'], /listEntries\(/);
   assert.match(source['entry-view.js'], /getEntry\(/);
