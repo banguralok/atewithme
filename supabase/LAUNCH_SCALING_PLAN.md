@@ -275,7 +275,7 @@ Done: A3 (migration 023, on production), A4 (paged journal and photo modes, live
 
 ## Resume here (written 2026-10-10 evening)
 
-**State.** Live: `multiuser-edition` at `f2f33ac` (Step 2 Release A, B-1, trip page work, release notes). Production database: migration 023 applied, nothing pending. This plan update is committed locally on `multiuser-edition` (two docs-only commits ahead of the live site, not pushed; they go out with the next push, and docs alone need no release notes entry). Beta stage: 1,501 entries for your login, 600 with seeded photo references, 4 LOADTEST trips; the beta dev server on port 5175 may need restarting (`python3 scripts/dev-server.py 5175 --beta`).
+**State.** Live: `multiuser-edition` at `f2f33ac` (Step 2 Release A, B-1, trip page work, release notes). Production database: migration 023 applied, nothing pending. This plan update is committed locally on `multiuser-edition` (a few docs-only commits ahead of the live site (`git log origin/multiuser-edition..multiuser-edition`), not pushed; they go out with the next push, and docs alone need no release notes entry). Beta stage: 1,501 entries for your login, 600 with seeded photo references, 4 LOADTEST trips; the beta dev server on port 5175 may need restarting (`python3 scripts/dev-server.py 5175 --beta`).
 
 **Questions for you to answer to start.**
 1. Order of work. My suggestion: you start A1, A6, A7 (dashboard) while I do A2 (AI limits, migration 024 on the beta first), then B1 (directory search), then A5 (thumbnails).
