@@ -1388,6 +1388,21 @@
     color: var(--text-2); font-size: .95rem; line-height: 1.5;
   }
   .trip-photo-nudge[hidden] { display: none; }
+
+  /* the "Add entries" picker on a trip: a box that scrolls on its own, so the trip's own meals stay in view below it */
+  .add-entries-search { margin-top: 10px; inline-size: 100%; }
+  .add-entries-scroll {
+    max-block-size: min(38vh, 300px); overflow-y: auto; overscroll-behavior: contain;
+    padding: 6px 8px 6px 4px; border-radius: var(--r-md, 14px); border: 1px solid var(--line); background: var(--well);
+    /* an always-visible scrollbar: the page's thin, auto-hiding one would leave this box looking like it can't scroll */
+    scrollbar-width: auto; scrollbar-color: auto;
+  }
+  .add-entries-scroll::-webkit-scrollbar { inline-size: 12px; }
+  .add-entries-scroll::-webkit-scrollbar-track { background: color-mix(in oklab, var(--line) 60%, transparent); border-radius: 8px; }
+  .add-entries-scroll::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 8px; border: 3px solid transparent; background-clip: padding-box; }
+  .add-entries-scroll::-webkit-scrollbar-thumb:hover { background: var(--accent); background-clip: padding-box; }
+  @supports (-moz-appearance: none) { .add-entries-scroll { scrollbar-width: thin; scrollbar-color: var(--line-strong) var(--well); } }
+  .add-entries-scroll .chip[disabled] { opacity: .5; }
   .trip-photo-nudge p { margin: 0; }
   .trip-photo-nudge .icn { margin: 3px 0 0; color: var(--accent); flex: none; }
   /* the top row leaves room for the hover actions; the title and chips below use the full width */
