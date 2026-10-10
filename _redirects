@@ -23,3 +23,10 @@
 # Netlify publishes the whole repo root.
 /android/*     /index.html   404!
 /ios/*         /index.html   404!
+
+# Project plumbing that is in the repo but is not part of the website: the
+# release scripts, git/Claude hooks, and the repo's working instructions.
+/scripts/*     /index.html   404!
+/.githooks/*   /index.html   404!
+/.claude/*     /index.html   404!
+/CLAUDE.md     /index.html   404!

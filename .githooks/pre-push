@@ -1,0 +1,20 @@
+#!/bin/sh
+# Release gate. Netlify deploys the site from these branches, so a push to one of
+# them IS a production deploy. Rule: database first, code second -- every
+# migration in the tree must already be verified on the beta stage and applied to
+# production. Other branches (like scaling-fixes) can be pushed freely.
+#
+# Enable once per clone:  git config core.hooksPath .githooks
+# Emergency bypass (then say so in the commit/ROADMAP): git push --no-verify
+
+while read local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/multiuser-edition|refs/heads/main)
+      python3 "$(git rev-parse --show-toplevel)/scripts/release_status.py" --require-complete || exit 1
+      if [ -d "$(git rev-parse --show-toplevel)/tests" ] && [ -f "$(git rev-parse --show-toplevel)/package.json" ]; then
+        (cd "$(git rev-parse --show-toplevel)" && node --test tests/) || { echo "BLOCKED: tests failed." >&2; exit 1; }
+      fi
+      ;;
+  esac
+done
+exit 0
