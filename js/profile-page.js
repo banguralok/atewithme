@@ -119,7 +119,7 @@ document.addEventListener('atewithme:ready', () => {
   // ---------- Pause / delete account ----------
 
   pauseAccountBtn.addEventListener('click', async () => {
-    if (!confirm("Pause your account? You'll be hidden from everyone until you come back and resume — nothing is deleted.")) return;
+    if (!confirm("Pause your account? Nobody will be able to find you to share with, and what you've already shared stays with the people you shared it with. Nothing is deleted, and you can resume any time.")) return;
     pauseAccountBtn.disabled = true;
     const ok = await AteWithMeProfile.updateField('account_paused', true)
       && await AteWithMeProfile.updateField('paused_at', new Date().toISOString());

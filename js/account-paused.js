@@ -27,14 +27,14 @@ document.addEventListener('atewithme:ready', () => {
       stateKicker.textContent = 'scheduled for deletion';
       stateHeading.textContent = '🗑️ Your Account Will Be Deleted';
       pausedSinceLine.textContent = `Requested ${dateLabel(profile.deletionRequestedAt)} — permanently erased on ${dateLabel(eraseOn.toISOString())} unless you resume before then.`;
-      stateExplanation.textContent = "Until then, this behaves exactly like a pause: nobody can find you, and anything you'd already shared is hidden. Entries nobody else ever saw will be permanently erased on that date. Entries you'd shared become the other person's own, so what you shared with them never disappears. Sign back in and resume any time before the date above to cancel this completely — nothing is touched until then.";
+      stateExplanation.textContent = "Until then, this behaves like a pause: nobody can find you to start a new share, and entries you've already shared stay with the people you shared them with. Entries nobody else ever saw will be permanently erased on that date. Entries you'd shared become the other person's own, so what you shared with them never disappears. Sign back in and resume any time before the date above to cancel this completely — nothing is touched until then.";
       resumeBtn.textContent = '▶️ Cancel Deletion & Resume';
       deleteOfferWrap.style.display = 'none';
     } else if (profile.pausedAt) {
       stateKicker.textContent = 'taking a break';
       stateHeading.textContent = '⏸️ Your Account Is Paused';
       pausedSinceLine.textContent = `Paused since ${dateLabel(profile.pausedAt)}.`;
-      stateExplanation.textContent = "Nobody can find you to start a new share, and anything you'd already shared is hidden from the people you shared it with — for now. Nothing has been deleted: every entry and photo you've ever logged is exactly where you left it, and resuming brings it all back instantly.";
+      stateExplanation.textContent = "Nobody can find you to start a new share. Entries you've already shared stay with the people you shared them with. Nothing has been deleted: every entry and photo you've ever logged is exactly where you left it, and resuming makes you findable again.";
       resumeBtn.textContent = '▶️ Resume My Account';
       deleteOfferWrap.style.display = 'block';
     }
