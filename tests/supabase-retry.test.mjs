@@ -123,3 +123,33 @@ test('a short Retry-After is honoured; a long one is not allowed to stall the pa
   await long.fetchThroughClient(REST, { method: 'GET' });
   assert.ok(long.waits[0] >= 300 && long.waits[0] <= 450, `waited ${long.waits[0]}`);
 });
+
+test('rpc calls that only read are repeated; every other rpc is not', async () => {
+  const rpc = (name) => `https://x.supabase.co/rest/v1/rpc/${name}`;
+  for (const name of ['bb_my_access', 'bb_recommend_places', 'admin_overview', 'admin_people', 'admin_retention', 'admin_funnel', 'admin_pages', 'admin_weekly', 'admin_sharing', 'admin_list_roles']) {
+    const { fetchThroughClient, calls } = setup((n) => (n < 2 ? res(503) : res(200)));
+    assert.equal((await fetchThroughClient(rpc(name), { method: 'POST', body: '{}' })).status, 200, name);
+    assert.equal(calls.length, 2, name);
+  }
+  for (const name of ['claim_pending_invites', 'resolve_duplicate_by_removing_mine', 'report_possible_duplicate', 'some_future_rpc', 'bb_my_access_extra']) {
+    const { fetchThroughClient, calls } = setup(() => res(503));
+    await fetchThroughClient(rpc(name), { method: 'POST', body: '{}' });
+    assert.equal(calls.length, 1, `${name} must not be repeated`);
+  }
+});
+
+test('every rpc the app calls is either on the read list or known to write (a new one has to be classified)', () => {
+  const fs = readFileSync;
+  const used = new Set();
+  for (const f of ['storage.js', 'insights.js', 'profile.js', 'login.js', 'profile-page.js', 'engagement.js', 'auth.js', 'track.js', 'partials.js', 'index-gate.js', 'reset-password.js', 'ai.js']) {
+    const src = fs(new URL(`../js/${f}`, import.meta.url), 'utf8');
+    for (const m of src.matchAll(/\.rpc\(\s*'([A-Za-z0-9_]+)'/g)) used.add(m[1]);
+  }
+  const insights = fs(new URL('../js/insights.js', import.meta.url), 'utf8');
+  for (const m of insights.matchAll(/rpc\('([A-Za-z0-9_]+)'\)/g)) used.add(m[1]);
+  const reads = new Set(['bb_my_access', 'bb_recommend_places', 'admin_overview', 'admin_people', 'admin_retention', 'admin_funnel', 'admin_pages', 'admin_weekly', 'admin_sharing', 'admin_list_roles']);
+  const writes = new Set(['claim_pending_invites', 'resolve_duplicate_by_removing_mine', 'report_possible_duplicate']);
+  const unknown = [...used].filter((n) => !reads.has(n) && !writes.has(n));
+  assert.deepEqual(unknown, [], `classify these rpcs as read or write (and add reads to READ_RPCS): ${unknown.join(', ')}`);
+  assert.ok(used.size >= 6, `found ${[...used].join(', ')}`);
+});
