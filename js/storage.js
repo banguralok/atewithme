@@ -779,13 +779,18 @@ const AteWithMeStorage = (() => {
   }
 
   async function reportPossibleDuplicate(myEntryId, otherOwnerId, otherEntryId, type, message) {
-    const { error } = await supabaseClient.rpc('report_possible_duplicate', {
-      p_my_entry_id: myEntryId,
-      p_other_owner_id: otherOwnerId,
-      p_other_entry_id: otherEntryId,
-      p_type: type,
-      p_message: message,
-    });
+    // Safe to repeat since migration 026: while a notification for the pair is still pending, the
+    // database skips the insert, so a repeat after a lost reply creates nothing new.
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.rpc('report_possible_duplicate', {
+        p_my_entry_id: myEntryId,
+        p_other_owner_id: otherOwnerId,
+        p_other_entry_id: otherEntryId,
+        p_type: type,
+        p_message: message,
+      }),
+      { idempotent: true }
+    );
     return !error;
   }
 
