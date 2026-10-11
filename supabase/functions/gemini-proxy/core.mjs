@@ -12,14 +12,18 @@
 //      through. A signed-in person with a script cannot use the shared key for
 //      anything else (other models' features, tools, huge outputs);
 //   4. daily cap: ai_take_slot() in the database counts the call against the
-//      signed-in person, using THEIR token (no service role needed). Over the
-//      cap answers {reason: 'daily_cap'};
+//      signed-in person, using THEIR token (no service role needed). The limit is
+//      the constant DAILY_AI_LIMIT below (5 a day). Over the cap answers
+//      {reason: 'daily_cap'};
 //   5. only then the Gemini call, with a timeout.
 // Failures that come from Gemini keep their old shape ({ok:false, status, error}).
 
 export const GEMINI_MODEL = 'gemini-3.6-flash';
 export const MAX_BODY_BYTES = 4 * 1024 * 1024;
-export const DEFAULT_DAILY_LIMIT = 30;
+// The daily allowance: how many AI requests one person may make per UTC day. It lives here, in code, on
+// purpose: change this number and redeploy the function to change the limit. (An admin portal that edits
+// it without a deploy is planned for later; until then this is the one place to change it.)
+export const DAILY_AI_LIMIT = 5;
 export const GEMINI_TIMEOUT_MS = 55000;
 
 const MAX_CONTENTS = 100;     // chat history in "Ask your journal" grows by two per question
@@ -104,11 +108,6 @@ export function shapeProblem(body) {
   return null;
 }
 
-export function dailyLimit(env) {
-  const n = parseInt(env('AI_DAILY_LIMIT') || '', 10);
-  return Number.isFinite(n) && n >= 1 && n <= 1000 ? n : DEFAULT_DAILY_LIMIT;
-}
-
 export function aiPaused(env) {
   return /^(false|0|off|no)$/i.test((env('AI_ENABLED') || '').trim());
 }
@@ -139,7 +138,7 @@ async function readCapped(req) {
   return { text: new TextDecoder().decode(all) };
 }
 
-async function takeSlot(req, env, doFetch, limit) {
+async function takeSlot(req, env, doFetch) {
   const auth = req.headers.get('authorization');
   const url = env('SUPABASE_URL');
   const anon = env('SUPABASE_ANON_KEY') || req.headers.get('apikey');
@@ -149,7 +148,7 @@ async function takeSlot(req, env, doFetch, limit) {
     res = await doFetch(`${url}/rest/v1/rpc/ai_take_slot`, {
       method: 'POST',
       headers: { apikey: anon, Authorization: auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_limit: limit }),
+      body: JSON.stringify({ p_limit: DAILY_AI_LIMIT }),
     });
   } catch (_e) {
     return { error: true };
@@ -197,8 +196,7 @@ export async function handleRequest(req, { env, fetch: doFetch }) {
     return jsonResponse({ ok: false, status: 400, reason: 'bad_request', error: `Not a request this app makes: ${problem}.` });
   }
 
-  const limit = dailyLimit(env);
-  const slot = await takeSlot(req, env, doFetch, limit);
+  const slot = await takeSlot(req, env, doFetch);
   if (slot.error) {
     return jsonResponse({ ok: false, status: 503, reason: 'usage_check_failed', error: 'Could not check the AI allowance. Try again in a moment.' });
   }
