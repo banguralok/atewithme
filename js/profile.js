@@ -99,10 +99,11 @@ const AteWithMeProfile = (() => {
     const { data: sessionData } = await supabaseClient.auth.getSession();
     if (!sessionData.session) return false;
     const userId = sessionData.session.user.id;
-    const { error } = await supabaseClient
-      .from('profiles')
-      .update({ [column]: value, updated_at: new Date().toISOString() })
-      .eq('id', userId);
+    const changedAt = new Date().toISOString();
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.from('profiles').update({ [column]: value, updated_at: changedAt }).eq('id', userId),
+      { idempotent: true }
+    );
     if (!error && cached) {
       const cacheKey = FIELD_TO_CACHE_KEY[column];
       if (cacheKey) cached[cacheKey] = value;
@@ -143,19 +144,22 @@ const AteWithMeProfile = (() => {
     const userId = sessionData.session.user.id;
     const nowIso = new Date().toISOString();
 
-    const { error } = await supabaseClient
-      .from('profiles')
-      .update({
-        name: profile.name,
-        avatar: profile.avatar,
-        birthday: profile.birthday,
-        anniversary: profile.anniversary,
-        home_address: profile.homeAddress,
-        home_coords: profile.homeCoords,
-        family_members: profile.familyMembers || [],
-        updated_at: nowIso,
-      })
-      .eq('id', userId);
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient
+        .from('profiles')
+        .update({
+          name: profile.name,
+          avatar: profile.avatar,
+          birthday: profile.birthday,
+          anniversary: profile.anniversary,
+          home_address: profile.homeAddress,
+          home_coords: profile.homeCoords,
+          family_members: profile.familyMembers || [],
+          updated_at: nowIso,
+        })
+        .eq('id', userId),
+      { idempotent: true }
+    );
 
     if (!error) {
       // isAdmin is never part of what gets saved — it is not a profile column
