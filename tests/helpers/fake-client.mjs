@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 // STORAGE_JS_PATH points the tests at another copy of storage.js (to check that they fail on an old one).
 export const STORAGE_JS = readFileSync(process.env.STORAGE_JS_PATH || new URL('../../js/storage.js', import.meta.url), 'utf8');
 export const ME = 'user-me';
+const WRITE_RETRY_JS = readFileSync(new URL('../../js/write-retry.js', import.meta.url), 'utf8');
 
 // ---------- a fake Supabase that behaves like the real API where it matters here ----------
 export function fakeClient({ tables, maxRows = 1000, onRequest = () => {}, failRequests = [], storage } = {}) {
@@ -53,13 +54,15 @@ export function fakeClient({ tables, maxRows = 1000, onRequest = () => {}, failR
   };
 }
 
-export function loadStorage(client) {
+export function loadStorage(client, extra = {}) {
   const logs = { warn: [], error: [] };
   const context = vm.createContext({
     supabaseClient: client,
     console: { warn: (...a) => logs.warn.push(a.join(' ')), error: (...a) => logs.error.push(a.join(' ')), log() {} },
     crypto: globalThis.crypto, atob: globalThis.atob, Blob: globalThis.Blob, setTimeout,
+    ...extra,
   });
+  vm.runInContext(`${WRITE_RETRY_JS}\n;globalThis.AteWithMeWrites = AteWithMeWrites;`, context);   // storage.js's writes go through it
   const api = vm.runInContext(`${STORAGE_JS}\n;AteWithMeStorage`, context);
   return { api, logs };
 }
