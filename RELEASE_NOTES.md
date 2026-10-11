@@ -4,6 +4,40 @@ Newest first. One entry for every deploy to https://atewithme.netlify.app (the A
 
 ---
 
+## 2026-10-11 (third release) — Small thumbnails: card-sized pictures stop downloading full-size photos
+
+### What changed for you
+- **New photos now also get a small copy, and lists use it.** When you add a photo, the app makes a small version (about 480 pixels wide) next to the full-size one. The pictures on the cards in My Entries, Ranking, Trips, a trip's meals, the year page and "on this day" use the small copy, so those pages load much faster and use far less mobile data. They look the same at card size.
+- **Nothing else changes where you see photos.** The meal's own page still shows the full-size photo, and share cards (the trip story and the year in review) still use the full-size photo so they stay sharp.
+- **Photos you already added keep working exactly as before.** They have no small copy, so lists keep showing them full-size until a future clean-up makes small copies for them.
+- **Pages with lots of photos no longer pile up requests.** If the photo service is overloaded, a page used to ask for every photo one by one, which made things worse (one test page sent 334 requests). It now backs off. A photo whose file no longer exists used to cost a request of its own; now it costs none.
+- Everything else looks and works as before. Nothing about who can see what has changed: the small copy sits in the same private folder as its photo, so exactly the same people can see it, and deleting a meal or an account removes it too.
+
+### Under the hood
+- The small copy is a 480 pixel, quality 0.7 JPEG made in the browser from the same decoded image as the full-size photo, uploaded beside it (`…-thumb.jpg`) with a one-year cache. If it cannot be made or uploaded, the photo saves without one and the next save tries again.
+- Where it is stored: a `thumbPath` next to the photo's path in the entry's own photo record, so no database change was needed.
+- Pages ask for one link per cover, and the small copy's link when there is one, with the original as the fallback.
+- Photo links: a batch that is still refused after its retries is not turned into one request per photo; and the service's wording for a missing file ("Either the object does not exist or you do not have access to it") is recognised as an answer.
+
+### Database
+- No database change.
+
+### Known gaps, not changed in this release
+- Photos added before this release have no small copy. A one-off clean-up could make them (production has only a handful); until then lists use their full-size files.
+- Ranking still prepares a link for every cover up front (to avoid pictures appearing late while you scroll or search). With small copies that is about 24 MB instead of 163 MB for a very large journal, but loading only what is on screen is still a separate decision.
+- Still to come from the scaling plan: limits on AI requests (built, waiting for its database step), people search, and sign-up email setup.
+
+### How it was checked
+- 133 app tests (114 at the last release): 14 for thumbnail creation and saving, plus the page-by-page checks that each list picture uses the small copy, share cards request the full-size photo, and the entry page never uses the small copy. The new signing tests fail on the previous code.
+- A simulated journal of a heavy user (photos saved with small copies): the first 20 cards 3.8 MB to 0.6 MB, Ranking 163 MB to 24 MB, the year page's strip 1.6 MB to 0.2 MB. Photos without small copies are unchanged. These numbers come from a simulation (`scripts/measure-page-loads.mjs`), not from real devices.
+- On the test copy of the database, with the real service: a large photo saved through the app's own code stored both files, My Entries loaded the small copy (25 KB instead of the 80 KB original) and the meal's page loaded the original. My Entries on a 1,503-entry journal went from 108 photo-link requests and 14 seconds to 1 request and 1 second once the missing-file fix was in.
+- Not tried yet: a real phone photo (for example its rotation).
+
+### If something looks wrong
+- The previous version can be restored from Netlify (Deploys, pick the earlier one, Publish deploy). There is no database change to undo; small copies already made stay in storage, unused.
+
+---
+
 ## 2026-10-11 (second release) — Saving is safe to repeat, and a share can't be doubled
 
 ### What changed for you
