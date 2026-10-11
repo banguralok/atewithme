@@ -125,9 +125,12 @@ const AteWithMeStorage = (() => {
     const userId = await currentUserId();
     const blob = dataUrlToBlob(dataUrl);
     const path = `${userId}/${entryId}/${newId()}-${filename}`;
-    const { error } = await supabaseClient.storage
-      .from(PHOTOS_BUCKET)
-      .upload(path, blob, { contentType: blob.type, upsert: false });
+    // The path is made once, so a repeat after a lost reply meets the file the first try stored and
+    // gets "already exists", which counts as done (upsert stays false: it can never replace another file).
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.storage.from(PHOTOS_BUCKET).upload(path, blob, { contentType: blob.type, upsert: false }),
+      { idempotent: true, duplicateIsSuccess: true }
+    );
     if (error) throw error;
     return path;
   }
@@ -310,16 +313,70 @@ const AteWithMeStorage = (() => {
     return mapRowToEntry(data);
   }
 
+  // Saves of one entry run one at a time, in the order asked, so a repeat of an older save can never
+  // land after a newer one.
+  const entrySaveTails = new Map();
+
   async function saveEntry(entry) {
     const ownerId = await currentUserId();
     if (!ownerId) return false;
+    const id = entry && entry.id;
+    const run = (entrySaveTails.get(id) || Promise.resolve()).catch(() => {}).then(() => saveEntryNow(entry, ownerId));
+    entrySaveTails.set(id, run);
+    try {
+      return await run;
+    } finally {
+      if (entrySaveTails.get(id) === run) entrySaveTails.delete(id);
+    }
+  }
+
+  async function saveEntryNow(entry, ownerId) {
     const row = await mapEntryToRow(entry, ownerId);
-    const { error } = await supabaseClient.from('entries').upsert(row);
+    const { error } = await upsertEntryRow(row);
     return !error;
   }
 
+  // Compares values the way the database returns them: timestamps by moment, objects by content
+  // (jsonb does not keep key order).
+  function canonical(value) {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (value && typeof value === 'object') {
+      return Object.keys(value).sort().reduce((out, key) => { out[key] = canonical(value[key]); return out; }, {});
+    }
+    return value === undefined ? null : value;
+  }
+
+  function sameStoredValue(key, ours, stored) {
+    if (/_at$/.test(key)) return Date.parse(ours) === Date.parse(stored);
+    return JSON.stringify(canonical(ours)) === JSON.stringify(canonical(stored));
+  }
+
+  // After a save whose outcome is unknown (the reply was lost): what is stored for this entry?
+  //   newer   : the stored copy was saved later than ours, so repeating would overwrite newer data
+  //   landed  : the stored copy is ours, so the first try worked
+  //   absent  : neither, so it is safe to save again
+  //   unknown : could not look
+  async function verifyEntrySaved(row) {
+    const { data, error } = await supabaseClient.from('entries').select('*').eq('id', row.id).maybeSingle();
+    if (error) return 'unknown';
+    if (!data) return 'absent';
+    if (row.updated_at && data.updated_at && Date.parse(data.updated_at) > Date.parse(row.updated_at)) return 'newer';
+    return Object.keys(row).every((key) => sameStoredValue(key, row[key], data[key])) ? 'landed' : 'absent';
+  }
+
+  function upsertEntryRow(row) {
+    return AteWithMeWrites.write(
+      () => supabaseClient.from('entries').upsert(row),
+      { idempotent: true, verify: () => verifyEntrySaved(row) }
+    );
+  }
+
   async function deleteEntry(id) {
-    await supabaseClient.from('entries').delete().eq('id', id);
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.from('entries').delete().eq('id', id),
+      { idempotent: true }
+    );
+    return !error;
   }
 
   // How much media gets a viewing link when a list is loaded. Links are the costly part
@@ -417,6 +474,8 @@ const AteWithMeStorage = (() => {
     if (!ownerId) return { ok: false, error: 'You need to be signed in to import.' };
 
     if (mode === 'replace') {
+      // Not repeated on purpose: "replace" deletes everything and then re-adds, which is not atomic, so it
+      // is not a write that is safe to repeat blind (planned: one server function).
       await supabaseClient.from('entries').delete().eq('owner_id', ownerId);
     }
 
@@ -424,7 +483,7 @@ const AteWithMeStorage = (() => {
     let successCount = 0;
     for (const entry of entries) {
       const row = await mapEntryToRow(entry, ownerId);
-      const { error } = await supabaseClient.from('entries').upsert(row);
+      const { error } = await upsertEntryRow(row);
       if (!error) successCount += 1;
     }
 
@@ -471,10 +530,10 @@ const AteWithMeStorage = (() => {
   async function setRankingOrder(orderedIds) {
     const userId = await currentUserId();
     if (!userId) return false;
-    const { error } = await supabaseClient
-      .from('profiles')
-      .update({ ranking_order: orderedIds })
-      .eq('id', userId);
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.from('profiles').update({ ranking_order: orderedIds }).eq('id', userId),
+      { idempotent: true }
+    );
     return !error;
   }
 
@@ -556,18 +615,21 @@ const AteWithMeStorage = (() => {
   async function shareEntry(entryId, userId) {
     const ownerId = await currentUserId();
     if (!ownerId) return false;
-    const { error } = await supabaseClient
-      .from('shares')
-      .insert({ entry_id: entryId, shared_with: userId, shared_by: ownerId });
+    // One id for every attempt: a repeat after a lost reply meets the stored row (same id, or the
+    // unique entry+person rule from migration 025) and gets "duplicate", which means already shared.
+    const shareId = newId();
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.from('shares').insert({ id: shareId, entry_id: entryId, shared_with: userId, shared_by: ownerId }),
+      { idempotent: true, duplicateIsSuccess: true }
+    );
     return !error;
   }
 
   async function unshareEntry(entryId, userId) {
-    const { error } = await supabaseClient
-      .from('shares')
-      .delete()
-      .eq('entry_id', entryId)
-      .eq('shared_with', userId);
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.from('shares').delete().eq('entry_id', entryId).eq('shared_with', userId),
+      { idempotent: true }
+    );
     return !error;
   }
 
@@ -576,18 +638,23 @@ const AteWithMeStorage = (() => {
   async function createInvite({ entryId, phone, email }) {
     const ownerId = await currentUserId();
     if (!ownerId) return null;
-    const { data, error } = await supabaseClient
-      .from('invites')
-      .insert({
-        entry_id: entryId,
-        invited_by: ownerId,
-        invited_phone: phone || null,
-        invited_email: email || null,
-        channel: phone ? 'sms' : 'email',
-      })
-      .select('id')
-      .single();
-    return (error || !data) ? null : data.id;
+    const inviteId = newId();
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient
+        .from('invites')
+        .insert({
+          id: inviteId,
+          entry_id: entryId,
+          invited_by: ownerId,
+          invited_phone: phone || null,
+          invited_email: email || null,
+          channel: phone ? 'sms' : 'email',
+        })
+        .select('id')
+        .single(),
+      { idempotent: true, duplicateOnRepeatIsSuccess: true }
+    );
+    return error ? null : inviteId;
   }
 
   async function listInvitesForEntry(entryId) {
@@ -690,10 +757,10 @@ const AteWithMeStorage = (() => {
   }
 
   async function updateNotificationStatus(id, status) {
-    const { error } = await supabaseClient
-      .from('notifications')
-      .update({ status })
-      .eq('id', id);
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.from('notifications').update({ status }).eq('id', id),
+      { idempotent: true }
+    );
     return !error;
   }
 
@@ -721,31 +788,54 @@ const AteWithMeStorage = (() => {
     const userId = await currentUserId();
     if (!userId) return undefined;
     if (current && current.kind === kind) {
-      const { error } = await supabaseClient.from('reactions').delete().eq('id', current.id);
+      const { error } = await AteWithMeWrites.write(
+        () => supabaseClient.from('reactions').delete().eq('id', current.id),
+        { idempotent: true }
+      );
       return error ? undefined : null;
     }
     if (current) {
-      const { error } = await supabaseClient.from('reactions').update({ kind }).eq('id', current.id);
+      const { error } = await AteWithMeWrites.write(
+        () => supabaseClient.from('reactions').update({ kind }).eq('id', current.id),
+        { idempotent: true }
+      );
       return error ? undefined : { id: current.id, kind };
     }
-    const { data, error } = await supabaseClient
-      .from('reactions')
-      .insert({ entry_id: entryId, user_id: userId, kind })
-      .select('id')
-      .single();
-    return (error || !data) ? undefined : { id: data.id, kind };
+    // One reaction per person per entry is a database rule, so "duplicate" means one is already
+    // there (our own earlier try, or another device): use it, and set the kind asked for.
+    const reactionId = newId();
+    const made = await AteWithMeWrites.write(
+      () => supabaseClient.from('reactions').insert({ id: reactionId, entry_id: entryId, user_id: userId, kind }).select('id').single(),
+      { idempotent: true, duplicateIsSuccess: true }
+    );
+    if (made.error) return undefined;
+    if (made.outcome !== 'duplicate') return { id: reactionId, kind };
+    const { data: existing, error: lookupError } = await supabaseClient
+      .from('reactions').select('id, kind').eq('entry_id', entryId).eq('user_id', userId).maybeSingle();
+    if (lookupError || !existing) return undefined;
+    if (existing.kind !== kind) {
+      const { error } = await AteWithMeWrites.write(
+        () => supabaseClient.from('reactions').update({ kind }).eq('id', existing.id),
+        { idempotent: true }
+      );
+      if (error) return undefined;
+    }
+    return { id: existing.id, kind };
   }
 
   // Looking at an entry is how the notifications about it get answered — a
   // reaction to your own meal, or someone sharing one with you — so they stop
   // lighting the bell once you have been to see it.
   async function markEntryNotificationsSeen(entryId) {
-    const { error } = await supabaseClient
-      .from('notifications')
-      .update({ status: 'actioned' })
-      .eq('entry_id', entryId)
-      .in('type', ['reaction', 'shared_with_you'])
-      .eq('status', 'pending');
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient
+        .from('notifications')
+        .update({ status: 'actioned' })
+        .eq('entry_id', entryId)
+        .in('type', ['reaction', 'shared_with_you'])
+        .eq('status', 'pending'),
+      { idempotent: true }
+    );
     return !error;
   }
 
@@ -785,31 +875,45 @@ const AteWithMeStorage = (() => {
   async function createTrip(name, opts) {
     const userId = await currentUserId();
     if (!userId) return null;
-    const { data, error } = await supabaseClient
-      .from('trips')
-      .insert({
-        id: newId(),
-        owner_id: userId,
-        name,
-        starts_on: (opts && opts.startsOn) || null,
-        ends_on: (opts && opts.endsOn) || null,
-        city: (opts && opts.city) || null,
-      })
-      .select('id, name, created_at, starts_on, ends_on, city')
-      .single();
-    return (error || !data) ? null : mapTripRow(data);
+    const tripId = newId();
+    const TRIP_COLUMNS = 'id, name, created_at, starts_on, ends_on, city';
+    const made = await AteWithMeWrites.write(
+      () => supabaseClient
+        .from('trips')
+        .insert({
+          id: tripId,
+          owner_id: userId,
+          name,
+          starts_on: (opts && opts.startsOn) || null,
+          ends_on: (opts && opts.endsOn) || null,
+          city: (opts && opts.city) || null,
+        })
+        .select(TRIP_COLUMNS)
+        .single(),
+      { idempotent: true, duplicateOnRepeatIsSuccess: true }
+    );
+    if (made.error) return null;
+    let row = made.data;
+    if (!row) {   // our earlier try stored it and its reply was lost: read it back
+      const found = await supabaseClient.from('trips').select(TRIP_COLUMNS).eq('id', tripId).single();
+      row = found.error ? null : found.data;
+    }
+    return row ? mapTripRow(row) : null;
   }
 
   async function deleteTrip(id) {
-    const { error } = await supabaseClient.from('trips').delete().eq('id', id);
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.from('trips').delete().eq('id', id),
+      { idempotent: true }
+    );
     return !error;
   }
 
   async function assignEntryToTrip(entryId, tripId) {
-    const { error } = await supabaseClient
-      .from('entries')
-      .update({ trip_id: tripId })
-      .eq('id', entryId);
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.from('entries').update({ trip_id: tripId }).eq('id', entryId),
+      { idempotent: true }
+    );
     return !error;
   }
 
@@ -834,19 +938,22 @@ const AteWithMeStorage = (() => {
     if (!userId || !placeName) return false;
     const trimmed = (note || '').trim();
     if (!trimmed) {
-      const { error } = await supabaseClient
-        .from('place_notes')
-        .delete()
-        .eq('owner_id', userId)
-        .eq('place_name', placeName);
+      const { error } = await AteWithMeWrites.write(
+        () => supabaseClient.from('place_notes').delete().eq('owner_id', userId).eq('place_name', placeName),
+        { idempotent: true }
+      );
       return !error;
     }
-    const { error } = await supabaseClient
-      .from('place_notes')
-      .upsert(
-        { owner_id: userId, place_name: placeName, note: trimmed, updated_at: new Date().toISOString() },
-        { onConflict: 'owner_id,place_name' }
-      );
+    const savedAt = new Date().toISOString();
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient
+        .from('place_notes')
+        .upsert(
+          { owner_id: userId, place_name: placeName, note: trimmed, updated_at: savedAt },
+          { onConflict: 'owner_id,place_name' }
+        ),
+      { idempotent: true }
+    );
     return !error;
   }
 
@@ -902,25 +1009,38 @@ const AteWithMeStorage = (() => {
   async function createWish(wish) {
     const userId = await currentUserId();
     if (!userId) return null;
-    const { data, error } = await supabaseClient
-      .from('wishlist')
-      .insert({
-        id: newId(),
-        owner_id: userId,
-        kind: wish.kind || 'place',
-        title: wish.title,
-        place_name: wish.placeName || null,
-        city: wish.city || null,
-        recommended_by: wish.recommendedBy || null,
-        note: wish.note || null,
-      })
-      .select('*')
-      .single();
-    return (error || !data) ? null : mapWishRow(data);
+    const wishId = newId();
+    const made = await AteWithMeWrites.write(
+      () => supabaseClient
+        .from('wishlist')
+        .insert({
+          id: wishId,
+          owner_id: userId,
+          kind: wish.kind || 'place',
+          title: wish.title,
+          place_name: wish.placeName || null,
+          city: wish.city || null,
+          recommended_by: wish.recommendedBy || null,
+          note: wish.note || null,
+        })
+        .select('*')
+        .single(),
+      { idempotent: true, duplicateOnRepeatIsSuccess: true }
+    );
+    if (made.error) return null;
+    let row = made.data;
+    if (!row) {   // our earlier try stored it and its reply was lost: read it back
+      const found = await supabaseClient.from('wishlist').select('*').eq('id', wishId).single();
+      row = found.error ? null : found.data;
+    }
+    return row ? mapWishRow(row) : null;
   }
 
   async function deleteWish(id) {
-    const { error } = await supabaseClient.from('wishlist').delete().eq('id', id);
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.from('wishlist').delete().eq('id', id),
+      { idempotent: true }
+    );
     return !error;
   }
 
@@ -945,10 +1065,10 @@ const AteWithMeStorage = (() => {
     const saved = await saveEntry(entry);
     if (!saved) return null;
 
-    const { error } = await supabaseClient
-      .from('wishlist')
-      .update({ status: 'done', entry_id: entry.id, updated_at: now })
-      .eq('id', wish.id);
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.from('wishlist').update({ status: 'done', entry_id: entry.id, updated_at: now }).eq('id', wish.id),
+      { idempotent: true }
+    );
     // The entry itself is already saved at this point — returning null here
     // would hide a real draft entry from the caller (and risk a duplicate
     // orphan draft if they retry, thinking nothing happened). The wishlist
@@ -959,10 +1079,11 @@ const AteWithMeStorage = (() => {
   }
 
   async function reopenWish(id) {
-    const { error } = await supabaseClient
-      .from('wishlist')
-      .update({ status: 'open', entry_id: null, updated_at: new Date().toISOString() })
-      .eq('id', id);
+    const reopenedAt = new Date().toISOString();
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.from('wishlist').update({ status: 'open', entry_id: null, updated_at: reopenedAt }).eq('id', id),
+      { idempotent: true }
+    );
     return !error;
   }
 
