@@ -284,6 +284,41 @@ begin
       v_rep := v_rep || E'INFO  shares 025: migration 025 not applied here, its checks were skipped\n';
     end if;
 
+    -- ---------- reporting a possible duplicate is safe to repeat (only after migration 026) ----------
+    if exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'notifications_pending_pair_uniq') then
+      v_rep := v_rep
+        || test_harness.line('report 026: a first report works', test_harness.as_user(a, 'authenticated',
+             format($q$select 'ok' from (select public.report_possible_duplicate(%L, %L, %L, 'possible_duplicate', 'm')) x$q$, e1, d, e3)), 'ok')
+        || test_harness.line('report 026: the reporter has one pending notification', test_harness.as_user(a, 'authenticated',
+             format($q$select count(*)::text from public.notifications where type = 'possible_duplicate' and entry_id = %L and other_entry_id = %L and status = 'pending'$q$, e1, e3)), '1')
+        || test_harness.line('report 026: the other owner has one pending notification', test_harness.as_user(d, 'authenticated',
+             format($q$select count(*)::text from public.notifications where type = 'possible_duplicate' and entry_id = %L and other_entry_id = %L and status = 'pending'$q$, e3, e1)), '1')
+        || test_harness.line('report 026: reporting the same pair again is accepted', test_harness.as_user(a, 'authenticated',
+             format($q$select 'ok' from (select public.report_possible_duplicate(%L, %L, %L, 'possible_duplicate', 'm')) x$q$, e1, d, e3)), 'ok')
+        || test_harness.line('report 026: ...and creates no second notification for the reporter', test_harness.as_user(a, 'authenticated',
+             format($q$select count(*)::text from public.notifications where type = 'possible_duplicate' and entry_id = %L and other_entry_id = %L$q$, e1, e3)), '1')
+        || test_harness.line('report 026: ...nor for the other owner', test_harness.as_user(d, 'authenticated',
+             format($q$select count(*)::text from public.notifications where type = 'possible_duplicate' and entry_id = %L and other_entry_id = %L$q$, e3, e1)), '1')
+        || test_harness.line('report 026: a different kind for the same pair is a new notification', test_harness.as_user(a, 'authenticated',
+             format($q$select 'ok' from (select public.report_possible_duplicate(%L, %L, %L, 'missing_details', 'm')) x$q$, e1, d, e3)), 'ok')
+        || test_harness.line('report 026: ...and is stored once for the reporter', test_harness.as_user(a, 'authenticated',
+             format($q$select count(*)::text from public.notifications where type = 'missing_details' and entry_id = %L and other_entry_id = %L$q$, e1, e3)), '1')
+        || test_harness.line('report 026: a stranger cannot report on an entry that is not theirs', test_harness.as_user(c, 'authenticated',
+             format($q$select 'ok' from (select public.report_possible_duplicate(%L, %L, %L, 'possible_duplicate', 'm')) x$q$, e1, d, e3)), 'ERR:P0001')
+        || test_harness.line('report 026: an owner that does not match the other entry is refused', test_harness.as_user(a, 'authenticated',
+             format($q$select 'ok' from (select public.report_possible_duplicate(%L, %L, %L, 'possible_duplicate', 'm')) x$q$, e1, c, e3)), 'ERR:P0001')
+        || test_harness.line('report 026: the reporter can answer (action) their notification', test_harness.as_user(a, 'authenticated',
+             format($q$with u as (update public.notifications set status = 'actioned' where type = 'possible_duplicate' and entry_id = %L and other_entry_id = %L returning 1) select count(*)::text from u$q$, e1, e3)), '1')
+        || test_harness.line('report 026: after it is answered, a later report of the pair creates a fresh pending one (as before)', test_harness.as_user(a, 'authenticated',
+             format($q$select 'ok' from (select public.report_possible_duplicate(%L, %L, %L, 'possible_duplicate', 'm')) x$q$, e1, d, e3)), 'ok')
+        || test_harness.line('report 026: ...so the reporter now has one answered and one pending', test_harness.as_user(a, 'authenticated',
+             format($q$select count(*) filter (where status = 'pending')::text || '/' || count(*)::text from public.notifications where type = 'possible_duplicate' and entry_id = %L and other_entry_id = %L$q$, e1, e3)), '1/2')
+        || test_harness.line('report 026: the signed-out cannot call it', test_harness.as_user(null, 'anon',
+             format($q$select 'ok' from (select public.report_possible_duplicate(%L, %L, %L, 'possible_duplicate', 'm')) x$q$, e1, d, e3)), 'ERR:42501');
+    else
+      v_rep := v_rep || E'INFO  report 026: migration 026 not applied here, its checks were skipped\n';
+    end if;
+
     -- ---------- shape of the catalog (only true after migration 023) ----------
     select count(*) into v_n from pg_policies
      where schemaname = 'public'
