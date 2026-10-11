@@ -4,6 +4,73 @@ Newest first. One entry for every deploy to https://atewithme.netlify.app (the A
 
 ---
 
+## 2026-10-11 (second release) — Saving is safe to repeat, and a share can't be doubled
+
+### What changed for you
+- **Saving no longer fails just because the server blinked.** If the server is overloaded or the connection drops for a moment while you save a meal, share it, react to it, add it to a trip, or upload a photo, the app now tries again by itself (up to three more times, about 3.5 seconds in all) instead of reporting a failure straight away.
+- **A repeat can never save something twice or overwrite something newer.** Each kind of save was checked for what a repeat would do. Where the first try may already have gone through (the reply was lost), the app first looks at what is stored: if it is already there it stops; if something newer was saved meanwhile (from another device, say) it leaves that alone; only if nothing is stored does it save again. Saves of the same meal also run one at a time, in the order you made them.
+- **You can share one meal with as many people as you like, but only once with each person.** Sharing the same meal with the same person again no longer creates a second copy of the share; the app simply tells you it is already shared. Un-sharing and sharing again still works, and people you share with can still only read.
+- Everything else looks and works as before. Nothing about who can see what has changed.
+
+### Under the hood
+- A new small helper (`js/write-retry.js`) decides whether a failed write may be repeated: a refused request (the server was too busy to run it) is always safe to repeat; a request whose outcome is unknown (timeout, lost reply) is repeated only if repeating gives the same stored result or the stored copy was checked first; anything else (a rule said no, bad data) is reported at once.
+- New things made by the app (shares, reactions, invites, trips, wishes) now carry their own id from the start, so a repeat meets the row the first try stored instead of adding another. Photo uploads reuse the same file path on a repeat.
+- Deliberately not repeated: the "you haven't logged in a while" nudges and usage analytics (a duplicate is worse than a missed one), the two duplicate-meal database functions, sign-in and password changes, and the "replace everything" import (it deletes first, so it isn't safe to repeat blind). A test fails if a new write is added without being classified.
+
+### Database
+- **Migration 025** (applied to the test copy first, then to production on 2026-10-11): one meal (or trip) can be shared with a given person only once, enforced by the database. It changes no data and refuses to run if duplicates already exist; production had 7 shares and none were duplicates.
+
+### Known gaps, not changed in this release
+- Two devices editing the same meal at the same moment still means the last save wins, as before; the retry only avoids making that worse.
+- The duplicate-meal reports (a database function that creates two notifications) are not repeated yet; making them safe to repeat needs a database change.
+- A save that still fails after the retries is reported as before, and a photo uploaded for a save that then failed stays in storage unused (cleanup is still to come).
+- "Replace everything" import is still delete-then-add, so a failure part-way can leave a partly imported journal.
+- Still to come from the scaling plan: limits on AI requests, thumbnails, people search, and sign-up email setup.
+
+### How it was checked
+- 114 app tests (82 at the last release). 32 are new and 22 of them fail on the previous code. They run the real app code against a strict fake database that can commit a write and then lose the reply: exactly one row is stored, a newer edit is never overwritten, saves of one meal never overlap, and every share, trip, wish, invite, reaction and photo upload comes out as one.
+- On the test copy of the database, with the real service: a share, a trip and entry saves whose replies were dropped on purpose each ended with exactly one row; sharing the same meal with the same person twice left one row; a newer edit made between a lost reply and the repeat survived untouched; a write refused twice was saved on the third try. The test data was removed afterwards.
+- Migration 025: 83 access checks passed on the test copy (9 new ones for sharing), then the same SQL on production, whose share indexes were then compared with the test copy's (identical), with all row counts unchanged.
+
+### If something looks wrong
+- The previous version can be restored from Netlify (Deploys, pick the earlier one, Publish deploy). The migration only adds two indexes; to undo it: `drop index if exists public.shares_entry_recipient_uniq, public.shares_trip_recipient_uniq;`
+
+---
+
+## 2026-10-11 — Pictures stop going missing when the server is busy
+
+### What changed for you
+- **A photo that sometimes did not show now shows.** Some trips (for example the cover of an older trip) could come up without their picture, and it would only appear after you opened the trip and came back. The cause was the photo service refusing a burst of requests for a moment ("too many connections") and the app giving up silently. The app now waits a fraction of a second and asks again, and reloads a picture that failed to load. When everything works first time, nothing is different and nothing waits.
+- **Lists and pages that read from the server retry too.** If the server is briefly overloaded or the connection hiccups, a page now repeats the read (up to three more times, about 3.5 seconds in all) instead of showing an empty list straight away.
+- **Saving is not touched.** Nothing that changes your data (saving a meal, sharing, reacting, uploading) is ever repeated automatically. That needs its own safety check, so it is a separate piece of work.
+- Everything else looks and works as before. Nothing about who can see what has changed.
+
+### Under the hood
+- One retrying request function now sits under every call to the database: only reads (GET, HEAD, and the 10 database functions that only read) are repeated, on a refusal (429, 502, 503, 504) or a network failure, with short random waits (0.3, 0.8 and 1.8 seconds), a short `Retry-After` honoured, and a cancelled request never repeated. A test makes any newly added database function say whether it reads or writes before it can be repeated.
+- Photo links: a refused signing request is repeated; a file reported as missing is no longer asked for a second time; and the one-by-one fallback runs three at a time instead of all at once (with hundreds of paths that burst was itself what made the service refuse).
+- A signed photo that fails to load is reloaded up to three times, after 0.6, 2 and 5 seconds.
+- The test copy of the app now runs the exact database setup that ships, with only the project address and key swapped.
+
+### Database
+- No database change.
+
+### Known gaps, not changed in this release
+- If the failure lasts longer than about 3.5 seconds, the page still shows what it showed before (an empty list, or a missing picture, which the picture reload may still recover).
+- Writes are not retried yet. Planned: retry only when it cannot apply a change twice or overwrite a newer edit.
+- A page that is offline now shows its error about 3.5 seconds later than before, because it tries a few times first.
+- The photo service's connection limit is a real capacity limit on the current plan. If it keeps showing at launch volume, the fix is more capacity, not more retries. Small thumbnails (still to come) also cut the number of requests.
+- Still to come from the scaling plan: limits on AI requests, thumbnails, people search, and sign-up email setup.
+
+### How it was checked
+- 82 app tests (63 at the last release). The new ones fail on the previous code: 8 for photo links and picture reload, 11 for the read retry (reads repeated, writes never, every database function classified).
+- On the test copy of the database: reads refused twice on purpose came back after about 1.6 seconds; a write refused once was attempted once and reported at once. The missing-picture problem was reproduced there (the photo service refused 16 of 40 simultaneous requests) and no longer produced a missing picture in later runs, though it is intermittent so this is not proof it can never recur.
+- A syntax check of all scripts.
+
+### If something looks wrong
+- The previous version can be restored from Netlify (Deploys, pick the earlier one, Publish deploy). There is no database change to undo.
+
+---
+
 ## 2026-10-10 — Trips are easier to build, and pages ask for far fewer photo links
 
 ### What changed for you
