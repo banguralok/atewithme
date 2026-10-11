@@ -50,7 +50,7 @@ export function fakeDb({ tables = {}, unique = {}, faults = () => null, readFaul
         if (at >= 0) rows(table)[at] = { ...rows(table)[at], ...row }; else rows(table).push(row);
         return { data: null, error: null, status: 201 };
       }
-      if (st.kind === 'update') { matches().forEach((r) => Object.assign(r, copy(st.values))); return { data: null, error: null, status: 204 }; }
+      if (st.kind === 'update') { const hit = matches(); hit.forEach((r) => Object.assign(r, copy(st.values))); return st.returning ? shaped(hit) : { data: null, error: null, status: 204 }; }
       if (st.kind === 'delete') { const gone = new Set(matches()); tables[table] = rows(table).filter((r) => !gone.has(r)); return { data: null, error: null, status: 204 }; }
       return null;
     }
@@ -118,6 +118,7 @@ export function fakeDb({ tables = {}, unique = {}, faults = () => null, readFaul
     auth: { getSession: async () => ({ data: { session: { user: { id: 'user-me' } } } }) },
     storage: {
       from: () => ({
+        createSignedUrls: async (paths) => ({ data: paths.map((p) => ({ path: p, signedUrl: `https://files.test/${p}` })), error: null }),
         upload: async (path, blob) => {
           uploadNo += 1;
           const fault = uploadFaults(uploadNo, { path }) || null;
@@ -135,7 +136,7 @@ export function fakeDb({ tables = {}, unique = {}, faults = () => null, readFaul
 }
 
 // Loads the real write-retry.js and storage.js against the fake, with a clock that does not wait.
-export function loadWithDb(dbOptions = {}) {
+export function loadWithDb(dbOptions = {}, extraContext = {}) {
   const db = fakeDb(dbOptions);
   const waits = [];
   const context = vm.createContext({
@@ -143,6 +144,7 @@ export function loadWithDb(dbOptions = {}) {
     console: { warn() {}, error() {}, log() {} },
     crypto: globalThis.crypto, atob: globalThis.atob, Blob: globalThis.Blob,
     setTimeout: (fn, ms) => { waits.push(ms); fn(); return 0; },
+    ...extraContext,
   });
   vm.runInContext(`${WRITE_RETRY_JS}\n;globalThis.AteWithMeWrites = AteWithMeWrites;`, context);
   const api = vm.runInContext(`${STORAGE_JS}\n;AteWithMeStorage`, context);

@@ -637,6 +637,27 @@ function makeThumbnail(img, width, height, thumbDim) {
   }
 }
 
+// The same small copy, made from a photo that was saved before thumbnails existed: its bytes are
+// downloaded again and shrunk here (see backfillThumbnails in js/storage.js). Resolves {} when no
+// small copy is needed or the image cannot be read; never rejects.
+function makeThumbnailFromBlob(blob, thumbDim) {
+  const dim = thumbDim || THUMB_MAX_DIM;
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const made = makeThumbnail(img, img.width, img.height, dim);
+      URL.revokeObjectURL(url);
+      resolve(made);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve({});
+    };
+    img.src = url;
+  });
+}
+
 function compressImageFile(file, options) {
   const maxDim = (options && options.maxDim) || 1024;
   const maxBytes = (options && options.maxBytes) || 700 * 1024;
