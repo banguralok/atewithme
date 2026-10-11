@@ -10,9 +10,9 @@
 // `supabase functions deploy gemini-proxy`. Secrets (Edge Functions > Secrets):
 //   GEMINI_API_KEY   required
 //   AI_ENABLED       optional; "false" pauses all AI calls at once (the kill switch)
-//   AI_DAILY_LIMIT   optional; calls per person per UTC day, default 30
 // SUPABASE_URL and SUPABASE_ANON_KEY are injected by Supabase itself.
-// Needs migration 024 (the ai_usage table and ai_take_slot()) applied first.
+// The per-person daily limit is the constant DAILY_AI_LIMIT in core.mjs (currently 5): change it there and
+// redeploy. Needs migration 024 (the ai_usage table and ai_take_slot()) applied first.
 //
 // Deployed with JWT verification on (the default) — Supabase rejects any call
 // without a valid signed-in user's token before this code ever runs, so this

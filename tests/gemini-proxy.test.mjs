@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import {
-  handleRequest, shapeProblem, dailyLimit, aiPaused, MAX_BODY_BYTES, DEFAULT_DAILY_LIMIT,
+  handleRequest, shapeProblem, aiPaused, MAX_BODY_BYTES, DAILY_AI_LIMIT,
 } from '../supabase/functions/gemini-proxy/core.mjs';
 
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -52,33 +52,45 @@ test('a normal call reaches Gemini once, counted for the caller with the caller\
   assert.equal(s.calls.slot.length, 1);
   assert.equal(s.calls.slot[0].headers.Authorization, 'Bearer user-token');
   assert.equal(s.calls.slot[0].headers.apikey, 'anon');
-  assert.equal(s.calls.slot[0].body.p_limit, DEFAULT_DAILY_LIMIT);
+  assert.equal(s.calls.slot[0].body.p_limit, DAILY_AI_LIMIT);
   assert.ok(s.calls.gemini[0].signal, 'the Gemini call has a timeout');
 });
 
 test('over the daily cap: a plain answer, Gemini is never called', async () => {
-  const s = setup({ used: DEFAULT_DAILY_LIMIT });
+  const s = setup({ used: DAILY_AI_LIMIT });
   const out = await s.call(TEXT);
   assert.equal(out.ok, false);
   assert.equal(out.status, 429);
   assert.equal(out.reason, 'daily_cap');
-  assert.match(out.error, /30/);
+  assert.match(out.error, new RegExp(String(DAILY_AI_LIMIT)));
   assert.equal(s.calls.gemini.length, 0);
 });
 
-test('the cap holds across a run of calls: exactly the limit get through', async () => {
-  const s = setup({ env: { AI_DAILY_LIMIT: '5' } });
+test('the daily limit is 5, set in code', () => {
+  assert.equal(DAILY_AI_LIMIT, 5);
+});
+
+test('the cap holds across a run of calls: exactly five get through, the rest are refused', async () => {
+  const s = setup();
   const results = [];
   for (let i = 0; i < 8; i++) results.push((await s.call(TEXT)).ok);
   assert.deepEqual(results, [true, true, true, true, true, false, false, false]);
   assert.equal(s.calls.gemini.length, 5);
 });
 
-test('AI_DAILY_LIMIT changes the limit; nonsense falls back to the default', () => {
-  assert.equal(dailyLimit((k) => ({ AI_DAILY_LIMIT: '12' }[k])), 12);
-  assert.equal(dailyLimit((k) => ({ AI_DAILY_LIMIT: 'lots' }[k])), DEFAULT_DAILY_LIMIT);
-  assert.equal(dailyLimit((k) => ({ AI_DAILY_LIMIT: '0' }[k])), DEFAULT_DAILY_LIMIT);
-  assert.equal(dailyLimit(() => undefined), DEFAULT_DAILY_LIMIT);
+test('the refusal names the limit', async () => {
+  const s = setup({ used: DAILY_AI_LIMIT });
+  const out = await s.call(TEXT);
+  assert.equal(out.reason, 'daily_cap');
+  assert.equal(out.limit, DAILY_AI_LIMIT);
+  assert.match(out.error, /5 AI requests/);
+});
+
+test('no secret or caller can change the limit: an AI_DAILY_LIMIT secret is ignored, and the proxy always sends the constant', async () => {
+  const s = setup({ env: { AI_DAILY_LIMIT: '500' } });
+  for (let i = 0; i < 7; i++) await s.call(TEXT);
+  assert.equal(s.calls.gemini.length, 5);
+  assert.ok(s.calls.slot.every((c) => c.body.p_limit === DAILY_AI_LIMIT));
 });
 
 test('if the allowance cannot be checked, nothing is sent to Gemini', async () => {
