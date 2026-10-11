@@ -31,6 +31,7 @@ import http.server
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -102,12 +103,15 @@ class DevHandler(http.server.SimpleHTTPRequestHandler):
             return super().send_head()
 
         if BETA and self.path.split('?')[0] == '/js/supabase-config.js':
-            body = (
-                "// served by scripts/dev-server.py --beta (not the file on disk)\n"
-                f"const SUPABASE_URL = {json.dumps(BETA_CONFIG['url'])};\n"
-                f"const SUPABASE_ANON_KEY = {json.dumps(BETA_CONFIG['key'])};\n"
-                "const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);\n"
-            ).encode()
+            # The real file with only the project URL and key swapped, so the beta runs exactly the
+            # client setup that ships (including the retrying fetch).
+            with open(os.path.join(ROOT, 'js', 'supabase-config.js'), encoding='utf-8') as f:
+                real = f.read()
+            real, n_url = re.subn(r"const SUPABASE_URL = '[^']*';", lambda m: f"const SUPABASE_URL = {json.dumps(BETA_CONFIG['url'])};", real)
+            real, n_key = re.subn(r"const SUPABASE_ANON_KEY = '[^']*';", lambda m: f"const SUPABASE_ANON_KEY = {json.dumps(BETA_CONFIG['key'])};", real)
+            if n_url != 1 or n_key != 1:
+                sys.exit('js/supabase-config.js no longer has the one-line SUPABASE_URL / SUPABASE_ANON_KEY constants the beta server swaps.')
+            body = ("// served by scripts/dev-server.py --beta: js/supabase-config.js with the beta project's URL and key\n" + real).encode()
             self.send_response(200)
             self.send_header('Content-Type', 'application/javascript; charset=utf-8')
             self.send_header('Content-Length', str(len(body)))
