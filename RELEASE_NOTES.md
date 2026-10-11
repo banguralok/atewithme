@@ -4,6 +4,40 @@ Newest first. One entry for every deploy to https://atewithme.netlify.app (the A
 
 ---
 
+## 2026-10-11 — Pictures stop going missing when the server is busy
+
+### What changed for you
+- **A photo that sometimes did not show now shows.** Some trips (for example the cover of an older trip) could come up without their picture, and it would only appear after you opened the trip and came back. The cause was the photo service refusing a burst of requests for a moment ("too many connections") and the app giving up silently. The app now waits a fraction of a second and asks again, and reloads a picture that failed to load. When everything works first time, nothing is different and nothing waits.
+- **Lists and pages that read from the server retry too.** If the server is briefly overloaded or the connection hiccups, a page now repeats the read (up to three more times, about 3.5 seconds in all) instead of showing an empty list straight away.
+- **Saving is not touched.** Nothing that changes your data (saving a meal, sharing, reacting, uploading) is ever repeated automatically. That needs its own safety check, so it is a separate piece of work.
+- Everything else looks and works as before. Nothing about who can see what has changed.
+
+### Under the hood
+- One retrying request function now sits under every call to the database: only reads (GET, HEAD, and the 10 database functions that only read) are repeated, on a refusal (429, 502, 503, 504) or a network failure, with short random waits (0.3, 0.8 and 1.8 seconds), a short `Retry-After` honoured, and a cancelled request never repeated. A test makes any newly added database function say whether it reads or writes before it can be repeated.
+- Photo links: a refused signing request is repeated; a file reported as missing is no longer asked for a second time; and the one-by-one fallback runs three at a time instead of all at once (with hundreds of paths that burst was itself what made the service refuse).
+- A signed photo that fails to load is reloaded up to three times, after 0.6, 2 and 5 seconds.
+- The test copy of the app now runs the exact database setup that ships, with only the project address and key swapped.
+
+### Database
+- No database change.
+
+### Known gaps, not changed in this release
+- If the failure lasts longer than about 3.5 seconds, the page still shows what it showed before (an empty list, or a missing picture, which the picture reload may still recover).
+- Writes are not retried yet. Planned: retry only when it cannot apply a change twice or overwrite a newer edit.
+- A page that is offline now shows its error about 3.5 seconds later than before, because it tries a few times first.
+- The photo service's connection limit is a real capacity limit on the current plan. If it keeps showing at launch volume, the fix is more capacity, not more retries. Small thumbnails (still to come) also cut the number of requests.
+- Still to come from the scaling plan: limits on AI requests, thumbnails, people search, and sign-up email setup.
+
+### How it was checked
+- 82 app tests (63 at the last release). The new ones fail on the previous code: 8 for photo links and picture reload, 11 for the read retry (reads repeated, writes never, every database function classified).
+- On the test copy of the database: reads refused twice on purpose came back after about 1.6 seconds; a write refused once was attempted once and reported at once. The missing-picture problem was reproduced there (the photo service refused 16 of 40 simultaneous requests) and no longer produced a missing picture in later runs, though it is intermittent so this is not proof it can never recur.
+- A syntax check of all scripts.
+
+### If something looks wrong
+- The previous version can be restored from Netlify (Deploys, pick the earlier one, Publish deploy). There is no database change to undo.
+
+---
+
 ## 2026-10-10 — Trips are easier to build, and pages ask for far fewer photo links
 
 ### What changed for you
