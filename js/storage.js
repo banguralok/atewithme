@@ -121,13 +121,21 @@ const AteWithMeStorage = (() => {
     return new Blob([bytes], { type: mimeType });
   }
 
-  async function uploadMedia(entryId, dataUrl, filename) {
+  // Photos never change once uploaded (every file gets its own unique name), so they can be
+  // cached for a year.
+  const PHOTO_CACHE_SECONDS = '31536000';
+
+  async function uploadMedia(entryId, dataUrl, filename, opts) {
     const userId = await currentUserId();
     const blob = dataUrlToBlob(dataUrl);
-    const path = `${userId}/${entryId}/${newId()}-${filename}`;
+    const path = (opts && opts.path) || `${userId}/${entryId}/${newId()}-${filename}`;
     const { error } = await supabaseClient.storage
       .from(PHOTOS_BUCKET)
-      .upload(path, blob, { contentType: blob.type, upsert: false });
+      .upload(path, blob, {
+        contentType: blob.type,
+        upsert: !!(opts && opts.upsert),
+        ...(opts && opts.cacheControl ? { cacheControl: opts.cacheControl } : {}),
+      });
     if (error) throw error;
     return path;
   }
@@ -140,19 +148,40 @@ const AteWithMeStorage = (() => {
     return error ? null : data.signedUrl;
   }
 
+  // The small copy that goes with a new photo (see makeThumbnail in js/labels.js). It lives in the
+  // same folder, named after the original, so whoever may see the photo may see it, and erasing
+  // the entry's folder erases it. Best effort: if it cannot be saved the photo is saved without
+  // one and the original is used everywhere, exactly as for photos from before thumbnails.
+  async function ensureThumbnail(entryId, photo) {
+    if (photo.thumbPath || !photo.thumbDataUrl || !photo.path) return photo.thumbPath || null;
+    const thumbPath = /-photo\.jpg$/.test(photo.path)
+      ? photo.path.replace(/-photo\.jpg$/, '-thumb.jpg')
+      : `${photo.path}-thumb.jpg`;
+    try {
+      await uploadMedia(entryId, photo.thumbDataUrl, 'thumb.jpg', { path: thumbPath, upsert: true, cacheControl: PHOTO_CACHE_SECONDS });
+      photo.thumbPath = thumbPath;
+      delete photo.thumbDataUrl;   // uploaded: no need to keep it in memory
+    } catch (err) {
+      console.warn('8w/me: could not save a thumbnail; the full photo is used instead', err);
+    }
+    return photo.thumbPath || null;
+  }
+
   async function preparePhotosForSave(entryId, photos) {
     const results = [];
     for (const photo of photos || []) {
       const caption = photo.caption || null;
-      if (photo.path) {
-        results.push({ path: photo.path, width: photo.width, height: photo.height, size: photo.size, caption });
-      } else if (photo.dataUrl) {
-        const path = await uploadMedia(entryId, photo.dataUrl, 'photo.jpg');
+      if (!photo.path && photo.dataUrl) {
         // Remember where it landed on the caller's object too, so the next save
         // of the same entry reuses the file instead of uploading it again.
-        photo.path = path;
-        results.push({ path, width: photo.width, height: photo.height, size: photo.size, caption });
+        photo.path = await uploadMedia(entryId, photo.dataUrl, 'photo.jpg', { cacheControl: PHOTO_CACHE_SECONDS });
       }
+      if (!photo.path) continue;
+      const thumbPath = await ensureThumbnail(entryId, photo);
+      results.push({
+        path: photo.path, width: photo.width, height: photo.height, size: photo.size, caption,
+        ...(thumbPath ? { thumbPath } : {}),
+      });
     }
     return results;
   }
@@ -216,8 +245,13 @@ const AteWithMeStorage = (() => {
 
   const withUrl = (item, urls) => ({ ...item, url: urls.get(item.path) || null });
 
+  // `url` is the original; `thumbUrl` is the small copy, present only when it was asked for
+  // (cover mode / attachCovers) and the photo has one.
   function resolvePhotosForDisplay(photos, urls) {
-    return (photos || []).map((photo) => withUrl(photo, urls));
+    return (photos || []).map((photo) => ({
+      ...withUrl(photo, urls),
+      thumbUrl: photo.thumbPath ? (urls.get(photo.thumbPath) || null) : null,
+    }));
   }
 
   function resolveVideosForDisplay(videos, urls) {
@@ -278,7 +312,8 @@ const AteWithMeStorage = (() => {
   // How much media gets a viewing link when a list is loaded. Links are the costly part
   // (one signed link per file, signed before the page can draw), and most pages show none:
   //   'none'  - no links. Photos and videos keep their paths and counts; `url` is null. (default)
-  //   'cover' - a link for each entry's first photo only
+  //   'cover' - a link for each entry's first photo only: its thumbnail (`thumbUrl`) when it has
+  //             one, else the original (`url`). Small card views show `thumbUrl || url`.
   //   'all'   - every photo, video and attached file
   // A page picks the least it needs. One that shows photos for a small, known set of
   // entries (a trip's thumbnails) loads 'none' and calls attachCovers() on exactly those
@@ -293,7 +328,8 @@ const AteWithMeStorage = (() => {
     if (mode === 'all') return mediaPaths(row);
     if (mode === 'cover') {
       const first = (row.photos || [])[0];
-      return first && first.path ? [first.path] : [];
+      const wanted = first && (first.thumbPath || first.path);
+      return wanted ? [wanted] : [];
     }
     return [];
   }
@@ -309,18 +345,38 @@ const AteWithMeStorage = (() => {
     }
     rows.sort(newestUpdateFirst);
     const urls = mode === 'none' ? new Map() : await signPaths(rows.flatMap((row) => pathsForMode(row, mode)));
+    if (mode === 'cover') {
+      // A thumbnail that could not be linked (say its file is gone) falls back to the original.
+      const fallback = rows
+        .map((row) => (row.photos || [])[0])
+        .filter((first) => first && first.thumbPath && first.path && !urls.get(first.thumbPath))
+        .map((first) => first.path);
+      if (fallback.length) (await signPaths(fallback)).forEach((url, path) => urls.set(path, url));
+    }
     return Promise.all(rows.map((row) => mapRowToEntry(row, urls)));
   }
 
-  // Gives the first photo of each of these entries its viewing link (one batch), for
-  // entries loaded with 'none'. Entries that already have one, or have no photo, are left
-  // alone. Changes the entries in place and returns them.
-  async function attachCovers(entries) {
+  // Gives the first photo of each of these entries its viewing link (one batch), for entries
+  // loaded with 'none'. By default that is the thumbnail when the photo has one (`thumbUrl`),
+  // else the original (`url`); `{ original: true }` links the original (`url`) regardless, for
+  // the share cards, which draw the full photo. Entries that already have the link, or have no
+  // photo, are left alone. Changes the entries in place and returns them.
+  async function attachCovers(entries, opts) {
+    const original = !!(opts && opts.original);
     const list = (entries || []).filter(Boolean);
-    const need = list.filter((e) => e.photos && e.photos[0] && e.photos[0].path && !e.photos[0].url);
+    const lacks = (p) => (original ? !p.url : !(p.thumbUrl || p.url));
+    const need = list.filter((e) => e.photos && e.photos[0] && e.photos[0].path && lacks(e.photos[0]));
     if (!need.length) return list;
-    const urls = await signPaths(need.map((e) => e.photos[0].path));
-    need.forEach((e) => { e.photos[0].url = urls.get(e.photos[0].path) || null; });
+    const wantedPath = (p) => ((!original && p.thumbPath) ? p.thumbPath : p.path);
+    const urls = await signPaths(need.map((e) => wantedPath(e.photos[0])));
+    const fallback = need.map((e) => e.photos[0]).filter((p) => wantedPath(p) !== p.path && !urls.get(wantedPath(p))).map((p) => p.path);
+    if (fallback.length) (await signPaths(fallback)).forEach((url, path) => urls.set(path, url));
+    need.forEach((e) => {
+      const p = e.photos[0];
+      const thumb = wantedPath(p) !== p.path ? urls.get(wantedPath(p)) : null;
+      if (thumb) p.thumbUrl = thumb;
+      else p.url = urls.get(p.path) || null;
+    });
     return list;
   }
 

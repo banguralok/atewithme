@@ -31,7 +31,7 @@ function rng(seed) { let s = seed; return () => { s = (s * 1664525 + 1013904223)
 const pad = (i) => String(i).padStart(6, '0');
 const TOKEN = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.' + 'x'.repeat(230) + '.' + 'y'.repeat(43);   // a signed link carries a ~300 character token
 
-function journal({ entries, photoShare, avgPhotos, videoShare, fileShare, sharedIn, owners, people, trips, mediaYear }) {
+function journal({ entries, photoShare, avgPhotos, videoShare, fileShare, sharedIn, owners, people, trips, mediaYear, thumbShare = 0 }) {
   const rand = rng(entries * 31 + 7);
   const ownerIds = Array.from({ length: owners }, (_, i) => `owner${pad(i)}`);
   const rows = [];
@@ -51,7 +51,7 @@ function journal({ entries, photoShare, avgPhotos, videoShare, fileShare, shared
       drinks: 'water', city: 'Some City', country: 'Some Country', food_source: 'restaurant', ai_parsed: false,
       trip_id: mine && trips && i % 9 === 0 ? `t${(i / 9 | 0) % trips}` : null,
       created_at: day.toISOString(), updated_at: new Date(day.getTime() + 3600000).toISOString(),
-      photos: Array.from({ length: nPhotos }, (_, k) => ({ path: `${owner}/${id}/${k}-photo.jpg`, width: 1600, height: 1200, size: 270000, caption: null })),
+      photos: Array.from({ length: nPhotos }, (_, k) => ({ path: `${owner}/${id}/${k}-photo.jpg`, width: 1600, height: 1200, size: 270000, caption: null, ...(rand() < thumbShare ? { thumbPath: `${owner}/${id}/${k}-thumb.jpg` } : {}) })),
       videos: rand() < videoShare ? [{ kind: 'file', path: `${owner}/${id}/clip.mp4`, name: 'clip.mp4', type: 'video/mp4', size: 4000000 }] : [],
       ingredients_file: rand() < fileShare ? { path: `${owner}/${id}/menu.pdf`, name: 'menu.pdf', type: 'application/pdf', size: 90000 } : null,
     });
@@ -68,6 +68,7 @@ const SCENARIOS = {
   'Today (the biggest real journal: 11 entries, 22 people)': journal({ entries: 11, photoShare: 0.3, avgPhotos: 2, videoShare: 0, fileShare: 0, sharedIn: 3, owners: 3, people: 22, trips: 1, mediaYear: 2026 }),
   'A year in (300 entries, 300 people)': journal({ entries: 300, photoShare: 0.35, avgPhotos: 2.2, videoShare: 0.04, fileShare: 0.03, sharedIn: 40, owners: 12, people: 300, trips: 6, mediaYear: 2026 }),
   'Heavy logger (1,500 entries, 2,000 people)': journal({ entries: 1500, photoShare: 0.4, avgPhotos: 2.5, videoShare: 0.08, fileShare: 0.05, sharedIn: 150, owners: 30, people: 2000, trips: 12, mediaYear: 2026 }),
+  'Heavy logger, photos uploaded with thumbnails': journal({ entries: 1500, photoShare: 0.4, avgPhotos: 2.5, videoShare: 0.08, fileShare: 0.05, sharedIn: 150, owners: 30, people: 2000, trips: 12, mediaYear: 2026, thumbShare: 1 }),
 };
 
 // ---------- a counting fake of the Supabase API ----------
@@ -121,27 +122,30 @@ function load(src, client) {
 }
 
 // ---------- the pages: what each one does when it opens ----------
-// Each page has a `before` (the live code) and an `after` (this branch) that make the same storage
-// calls the page script makes, and return the picture links the page would draw (`drawn`) and the
-// names it would show (`names`). Source lines are given so the model can be checked against the code.
+// Each page's `after` function makes the storage calls the page script makes today and returns the
+// picture links it would draw (`drawn`) and the names it would show (`names`); the same function is
+// run against the live storage.js and this branch's. (`before` functions are kept for history only:
+// they model the pages as they were before B-1.) Source lines are given so the model can be
+// checked against the code.
 const owners = (list, myId) => [...new Set(list.map((e) => e.ownerId).filter((id) => id && id !== myId))];
 const first = (e) => e.photos && e.photos[0];
+const cu = (p) => p && (p.thumbUrl || p.url);   // the small-card picture: thumbnail, else original
 // The names a page shows are the owners' names, however it fetched them.
 const ownerNames = (list, dir) => owners(list, ME).map((id) => [id, (dir.find((p) => p.id === id) || {}).name]).sort();
 
 const PAGES = [
   { page: 'Entries list', src: 'entries-list.js:228-236',
-    before: async (api) => { const dir = await api.listDirectory(); const list = await api.listEntries(); return { drawn: list.map((e) => first(e) && first(e).url).filter(Boolean), names: ownerNames(list, dir) }; },
-    after: async (api) => { const list = await api.listEntries({ photos: 'cover' }); const dir = await api.getDirectoryEntries(owners(list, ME)); return { drawn: list.map((e) => first(e) && first(e).url).filter(Boolean), names: ownerNames(list, dir) }; } },
+    before: async (api) => { const dir = await api.listDirectory(); const list = await api.listEntries(); return { drawn: list.map((e) => first(e) && cu(first(e))).filter(Boolean), firstScreen: list.slice(0, 20).map((e) => first(e) && cu(first(e))).filter(Boolean), names: ownerNames(list, dir) }; },
+    after: async (api) => { const list = await api.listEntries({ photos: 'cover' }); const dir = await api.getDirectoryEntries(owners(list, ME)); return { drawn: list.map((e) => first(e) && cu(first(e))).filter(Boolean), firstScreen: list.slice(0, 20).map((e) => first(e) && cu(first(e))).filter(Boolean), names: ownerNames(list, dir) }; } },
   { page: 'Ranking', src: 'ranking.js:131',
-    before: async (api) => ({ drawn: (await api.listEntries()).map((e) => first(e) && first(e).url).filter(Boolean) }),
-    after: async (api) => ({ drawn: (await api.listEntries({ photos: 'cover' })).map((e) => first(e) && first(e).url).filter(Boolean) }) },
+    before: async (api) => ({ drawn: (await api.listEntries()).map((e) => first(e) && cu(first(e))).filter(Boolean) }),
+    after: async (api) => ({ drawn: (await api.listEntries({ photos: 'cover' })).map((e) => first(e) && cu(first(e))).filter(Boolean) }) },
   { page: 'Trips', src: 'trips.js:48-75',
-    before: async (api) => { const list = (await api.listEntries()).filter((e) => e.ownerId === ME); return { drawn: tripCovers(list).flat().map((p) => p.url) }; },
-    after: async (api) => { const list = (await api.listEntries({ photos: 'none' })).filter((e) => e.ownerId === ME); await api.attachCovers(tripCoverEntries(list)); return { drawn: tripCovers(list).flat().map((p) => p.url) }; } },
+    before: async (api) => { const list = (await api.listEntries()).filter((e) => e.ownerId === ME); return { drawn: tripCovers(list).flat().map((p) => p.thumbUrl || p.url) }; },
+    after: async (api) => { const list = (await api.listEntries({ photos: 'none' })).filter((e) => e.ownerId === ME); await api.attachCovers(tripCoverEntries(list)); return { drawn: tripCovers(list).flat().map((p) => p.thumbUrl || p.url) }; } },
   { page: 'Year review', src: 'year-review.js:285-300',
-    before: async (api) => { const list = (await api.listEntries()).filter((e) => e.ownerId === ME); return { drawn: yearCovers(list).map((e) => first(e).url) }; },
-    after: async (api) => { const list = (await api.listEntries({ photos: 'none' })).filter((e) => e.ownerId === ME); await api.attachCovers(yearCovers(list)); return { drawn: yearCovers(list).map((e) => first(e).url) }; } },
+    before: async (api) => { const list = (await api.listEntries()).filter((e) => e.ownerId === ME); return { drawn: yearCovers(list).map((e) => cu(first(e))) }; },
+    after: async (api) => { const list = (await api.listEntries({ photos: 'none' })).filter((e) => e.ownerId === ME); await api.attachCovers(yearCovers(list)); return { drawn: yearCovers(list).map((e) => cu(first(e))) }; } },
   { page: 'Stats', src: 'stats.js:143 (already text-only)',
     before: async (api) => { await api.listEntries({ media: false }); return { drawn: [] }; },
     after: async (api) => { await api.listEntries({ photos: 'none' }); return { drawn: [] }; } },
@@ -163,14 +167,12 @@ const PAGES = [
   { page: 'Log a meal (capture)', src: 'capture.js:196',
     before: async (api) => { await api.listEntries(); return { drawn: [] }; },
     after: async (api) => { await api.listEntries({ photos: 'none' }); return { drawn: [] }; } },
-  // The trip page used never to draw a picture; it now draws each of its entries' covers (a deliberate,
-  // separate change, so this row is allowed to differ and says so).
-  { page: 'Trip page (adds thumbnails)', src: 'trip-view.js:122-124', intended: 'each card gets its cover',
+  { page: 'Trip page', src: 'trip-view.js:122-124',
     before: async (api) => { await api.listEntries(); return { drawn: [] }; },
-    after: async (api) => { const list = (await api.listEntries({ photos: 'none' })).filter((e) => e.ownerId === ME); const t = tripsOf(list)[0]; const inTrip = list.filter((e) => e.tripId === t); await api.attachCovers(inTrip); return { drawn: inTrip.filter((e) => first(e)).map((e) => first(e).url) }; } },
+    after: async (api) => { const list = (await api.listEntries({ photos: 'none' })).filter((e) => e.ownerId === ME); const t = tripsOf(list)[0]; const inTrip = list.filter((e) => e.tripId === t); await api.attachCovers(inTrip); return { drawn: inTrip.filter((e) => first(e)).map((e) => cu(first(e))) }; } },
   { page: 'Trip share card (tap Share)', src: 'trip-view.js:139-150',
     before: async (api) => { const list = (await api.listEntries()).filter((e) => e.ownerId === ME); return { drawn: shareCovers(list).map((e) => first(e).url) }; },
-    after: async (api) => { const list = (await api.listEntries({ photos: 'none' })).filter((e) => e.ownerId === ME); await api.attachCovers(shareCovers(list)); return { drawn: shareCovers(list).map((e) => first(e).url) }; } },
+    after: async (api) => { const list = (await api.listEntries({ photos: 'none' })).filter((e) => e.ownerId === ME); await api.attachCovers(shareCovers(list), { original: true }); return { drawn: shareCovers(list).map((e) => first(e).url) }; } },
   { page: 'Header search (first use, any page)', src: 'search.js:33',
     before: async (api) => { await api.listEntries(); return { drawn: [] }; },
     after: async (api) => { await api.listEntries({ photos: 'none' }); return { drawn: [] }; } },
@@ -192,6 +194,17 @@ function tripsOf(list) { return [...new Set(list.map((e) => e.tripId).filter(Boo
 function yearCovers(list) { return list.filter((e) => String(e.ateOn).startsWith('2026') && e.status === 'complete').filter((e) => first(e)).slice(0, 6); }   // year-review.js: six covers
 function shareCovers(list) { return list.filter((e) => e.tripId === tripsOf(list)[0]).filter((e) => first(e)).slice(0, 4); }   // the card draws four
 
+// ---------- image bytes: what the pictures a page draws weigh ----------
+// An original is what the upload left (photo.size, about 270 KB here); a thumbnail is about 40 KB.
+const THUMB_BYTES = 40000;
+const pathOf = (url) => { const m = /\/sign\/photos\/(.*?)\?token/.exec(url || ''); return m ? m[1] : null; };
+const normalise = (urls) => (urls || []).map((u) => String(u).replace(/\?token=.*$/, '').replace(/-(thumb|photo)\.jpg$/, ''));
+function imageBytes(data, urls) {
+  const sizes = new Map();
+  data.rows.forEach((r) => r.photos.forEach((p) => { sizes.set(p.path, p.size); if (p.thumbPath) sizes.set(p.thumbPath, THUMB_BYTES); }));
+  return (urls || []).reduce((n, u) => n + (sizes.get(pathOf(u)) || 0), 0);
+}
+
 // ---------- run ----------
 async function measure(src, run, data) {
   const { client, m } = countingClient(data);
@@ -203,10 +216,13 @@ async function measure(src, run, data) {
 const results = [];
 for (const [scenario, data] of Object.entries(SCENARIOS)) {
   for (const p of PAGES) {
-    const before = await measure(BEFORE_SRC, p.before, data);
+    // Since B-1 the live code and this branch make the same page calls; what differs is storage.js.
+    const before = await measure(BEFORE_SRC, p.after, data);
     const after = await measure(AFTER_SRC, p.after, data);
-    const same = p.intended ? true : JSON.stringify(before.out.drawn) === JSON.stringify(after.out.drawn) && JSON.stringify(before.out.names) === JSON.stringify(after.out.names);
-    results.push({ scenario, page: p.page, src: p.src, before: before.m, after: after.m, drawn: p.intended ? after.out.drawn.length : before.out.drawn.length, same, intended: p.intended || null });
+    const same = p.intended ? true : JSON.stringify(normalise(before.out.drawn)) === JSON.stringify(normalise(after.out.drawn)) && JSON.stringify(before.out.names) === JSON.stringify(after.out.names);
+    const imgBefore = imageBytes(data, before.out.firstScreen || before.out.drawn);
+    const imgAfter = imageBytes(data, after.out.firstScreen || after.out.drawn);
+    results.push({ scenario, page: p.page, src: p.src, before: before.m, after: after.m, drawn: p.intended ? after.out.drawn.length : before.out.drawn.length, same, intended: p.intended || null, imageBytes: { before: imgBefore, after: imgAfter } });
   }
 }
 
@@ -218,14 +234,14 @@ for (const scenario of Object.keys(SCENARIOS)) {
   console.log(`\n=== ${scenario}: ${d.rows.length} entries visible, ${withPhotos} with photos, ${files} media files, ${d.directory.length} people in the directory`);
   const rowsKB = results.find((x) => x.scenario === scenario).before.entryBytes;
   console.log(`    (the journal itself, ${kb(rowsKB)} KB of rows, is downloaded the same way before and after)`);
-  console.log('page'.padEnd(36) + 'links signed'.padStart(18) + 'signing KB'.padStart(18) + 'people rows'.padStart(16) + 'pictures drawn'.padStart(16) + '  same?');
+  console.log('page'.padEnd(36) + 'links signed'.padStart(18) + 'signing KB'.padStart(18) + 'people rows'.padStart(16) + 'pictures drawn'.padStart(16) + 'image MB'.padStart(14) + '  same?');
   for (const r of results.filter((x) => x.scenario === scenario)) {
     console.log(
       r.page.padEnd(36) +
       `${r.before.links} → ${r.after.links}`.padStart(18) +
       `${kb(r.before.linkBytes)} → ${kb(r.after.linkBytes)}`.padStart(18) +
       `${r.before.dirRows} → ${r.after.dirRows}`.padStart(16) +
-      String(r.drawn).padStart(16) + (r.intended ? `  new: ${r.intended}` : (r.same ? '  same' : '  DIFFERENT')));
+      String(r.drawn).padStart(16) + `${(r.imageBytes.before / 1e6).toFixed(1)} → ${(r.imageBytes.after / 1e6).toFixed(1)}`.padStart(14) + (r.intended ? `  new: ${r.intended}` : (r.same ? '  same' : '  DIFFERENT')));
   }
 }
 const different = results.filter((r) => !r.same);

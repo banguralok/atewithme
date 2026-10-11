@@ -276,7 +276,7 @@ const AteWithMeYear = (() => {
     const strip = document.getElementById('year-photos');
     if (stats.photos.length) {
       strip.style.display = 'grid';
-      strip.innerHTML = stats.photos.map((p) => `<img src="${p.url}" alt="">`).join('');
+      strip.innerHTML = stats.photos.map((p) => `<img src="${p.thumbUrl || p.url}" alt="">`).join('');
     } else {
       strip.style.display = 'none';
     }
@@ -307,6 +307,8 @@ const AteWithMeYear = (() => {
       const label = shareBtn.innerHTML;
       shareBtn.textContent = 'Preparing...';
       try {
+        // The card draws the photos at full size, not the thumbnails the strip shows.
+        await AteWithMeStorage.attachCovers(coverEntries(stats.entries), { original: true });
         await AteWithMeShare.shareYear(stats);
       } finally {
         setTimeout(() => {

@@ -70,7 +70,7 @@ document.addEventListener('atewithme:ready', async () => {
   // photos straight away. The same card styles as the entries list (js/entries-list.js).
   function entryMediaHtml(entry, viewHref, title) {
     const hasPhoto = !!(entry.photos && entry.photos.length);
-    const cover = entry.photos && entry.photos[0] && entry.photos[0].url;
+    const cover = entry.photos && entry.photos[0] && (entry.photos[0].thumbUrl || entry.photos[0].url);
     if (hasPhoto) {
       const count = entry.photos.length;
       return `<a class="entry-media" href="${viewHref}" tabindex="-1" aria-hidden="true">${cover
@@ -235,8 +235,9 @@ document.addEventListener('atewithme:ready', async () => {
     const label = shareTripBtn.innerHTML;
     shareTripBtn.textContent = 'Preparing...';
     try {
-      // The card draws the first four covers; link just those (the button already says "Preparing...").
-      await AteWithMeStorage.attachCovers(entries.filter((e) => e.photos && e.photos[0]).slice(0, 4));
+      // The card draws the first four covers at full size; link the originals of just those
+      // (the button already says "Preparing...").
+      await AteWithMeStorage.attachCovers(entries.filter((e) => e.photos && e.photos[0]).slice(0, 4), { original: true });
       await AteWithMeShare.shareTrip(trip, entries);
     } finally {
       setTimeout(() => {

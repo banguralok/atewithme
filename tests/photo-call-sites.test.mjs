@@ -50,7 +50,7 @@ test('a page that loads no links never reads a photo link unless it links its co
     if (!modes.includes('none')) continue;
     if (file === 'capture.js') continue;   // its own test below
     const text = source[file];
-    const readsLink = /photos\[\d\]\.url|photo\.url|\bp\.url\b|\.videos?\b[^;\n]*\.url|ingredientsFile\.url/.test(text);
+    const readsLink = /photos\[\d\]\.(thumbU|u)rl|photo\.(thumbU|u)rl|\bp\.(thumbU|u)rl\b|\.videos?\b[^;\n]*\.url|ingredientsFile\.url/.test(text);
     if (readsLink) assert.match(text, /attachCovers\(/, `${file} reads a photo link but never calls attachCovers`);
   }
 });
@@ -105,4 +105,18 @@ test('the capture screen shows links only for the entry being edited, never for 
     const withoutTheCall = line.replace(/listEntries\([^)]*\)/g, '');   // its option says "photos: 'none'"
     assert.doesNotMatch(withoutTheCall, /photos|videos|ingredientsFile|\.url\b/, line.trim());
   });
+});
+
+test('small covers show the thumbnail (falling back to the original); share cards ask for the original', () => {
+  // every place that draws a card-sized cover
+  for (const file of ['entries-list.js', 'occasions.js', 'ranking.js', 'trips.js', 'trip-view.js', 'year-review.js']) {
+    assert.match(source[file], /thumbUrl \|\| /, `${file} should draw thumbUrl, falling back to url`);
+    assert.doesNotMatch(source[file].replace(/\(?[\w.\[\]]*thumbUrl \|\| [\w.\[\]]*\.url\)?/g, ''), /(photos\[0\]|photo|\bp)\.url\b/, `${file} still reads a bare .url for a cover`);
+  }
+  // the share cards draw the full photo, so they link originals first
+  assert.match(source['trip-view.js'], /attachCovers\([\s\S]{0,160}?\{ original: true \}\)[\s\S]{0,200}shareTrip\(/);
+  assert.match(source['year-review.js'], /attachCovers\([\s\S]{0,160}?\{ original: true \}\)[\s\S]{0,200}shareYear\(/);
+  // the entry page and share-card.js read the original (`url`) and never the thumbnail
+  assert.doesNotMatch(source['entry-view.js'], /thumbUrl/);
+  assert.doesNotMatch(source['share-card.js'], /thumbUrl/);
 });
