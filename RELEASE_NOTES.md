@@ -4,6 +4,38 @@ Newest first. One entry for every deploy to https://atewithme.netlify.app (the A
 
 ---
 
+## 2026-10-11 (fourth release) — Older photos get their small copy, and reporting a duplicate can't double up
+
+### What changed for you
+- **Your older photos now get a small copy too, quietly.** The last release made small copies for new photos only. Now, a few seconds after you open My Entries, the app works through your own older photos in the background (the first photo of each meal, up to three per visit): it downloads the original, shrinks it here, saves the small copy next to it, and from then on that meal's card loads the light version. Nothing on screen changes except that cards get lighter. It uses a few hundred kilobytes of data per visit until your older photos are done.
+- **Nothing about your meals changes while it does this.** It only records where the small copy is; it never changes a meal's date or edit time, so your journal keeps its order. If you happen to edit that meal at the same moment, your edit wins and the app simply tries that photo again on a later visit.
+- **Reporting a "possible duplicate" can no longer create the notifications twice.** If the first request went through but its reply was lost, the app's automatic retry used to be able to create a second pair of notifications. The database now keeps just one pending notification per person for the same pair of meals, so a repeat adds nothing.
+- Everything else looks and works as before. Nothing about who can see what has changed; the small copies sit in the same private folder as their photos.
+
+### Under the hood
+- The backfill works only on your own entries, only the first photo of each, three per visit, one at a time. It re-reads the meal first, merges the small copy's location into the meal's current photo list, and writes only if the meal has not changed since (its edit time must still match), so a photo you add at the same moment is kept. The small copy is saved before it is recorded, so a meal can never point at a file that is not there.
+- A photo that cannot be shrunk, or whose file is gone, is left alone after a few visits on that device, so one broken meal cannot hold up the ones behind it. Photos that are already small are skipped.
+- The duplicate-report database function skips an insert when a pending notification for the same person, kind and pair of meals already exists, enforced by a unique index so two requests at the same instant cannot both insert. After a notification is dismissed or answered, a later report of the same pair creates a fresh one, as before. The app now repeats that request after a lost reply.
+
+### Database
+- **Migration 026** (applied to the test copy first, then to production on 2026-10-11): the unique index and the updated function. It changes no data and refuses to run if pending duplicates already exist; production had none. The signed-out still cannot call the function.
+
+### Known gaps, not changed in this release
+- The backfill only runs when the owner opens My Entries. Photos of someone who never opens it stay full-size until they do. Photos shared with you are made light by their owner's visits, not yours.
+- Only each meal's first photo gets a small copy (it is the only one a card shows); the other photos on a meal's own page stay full-size, as intended.
+- Removing your own duplicate and accepting an invite are still not repeated automatically (a repeat could remove or claim twice).
+- Still to come from the scaling plan: limits on AI requests (built, waiting for its database step), people search, and sign-up email setup.
+
+### How it was checked
+- 151 app tests (133 at the last release): 14 new for the backfill, 4 new for the duplicate report. The backfill tests all fail on the previous code, and three deliberate breakages (dropping the "meal unchanged" check, overwriting the whole photo list, skipping the stored-first check) are each caught by a test.
+- On the test copy of the database, with the real service, on a 1,503-entry journal: one My Entries visit gave three older photos their small copy (for example a 418 KB photo got a 39 KB copy); the edit time of every meal was identical before and after, and meal and photo counts did not change. A duplicate report whose reply was dropped on purpose was sent twice and stored once for each person.
+- Migration 026: 97 access checks passed on the test copy (14 new), then the same SQL on production, whose function text, settings, permissions and index were then compared with the test copy's (identical), with all row counts unchanged.
+
+### If something looks wrong
+- The previous version can be restored from Netlify (Deploys, pick the earlier one, Publish deploy). The small copies already made stay in storage, harmlessly. To undo the migration: `drop index if exists public.notifications_pending_pair_uniq;` and restore the function from migration 016.
+
+---
+
 ## 2026-10-11 (third release) — Small thumbnails: card-sized pictures stop downloading full-size photos
 
 ### What changed for you
