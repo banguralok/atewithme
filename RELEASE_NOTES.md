@@ -4,6 +4,39 @@ Newest first. One entry for every deploy to https://atewithme.netlify.app (the A
 
 ---
 
+## 2026-10-11 (second release) — Saving is safe to repeat, and a share can't be doubled
+
+### What changed for you
+- **Saving no longer fails just because the server blinked.** If the server is overloaded or the connection drops for a moment while you save a meal, share it, react to it, add it to a trip, or upload a photo, the app now tries again by itself (up to three more times, about 3.5 seconds in all) instead of reporting a failure straight away.
+- **A repeat can never save something twice or overwrite something newer.** Each kind of save was checked for what a repeat would do. Where the first try may already have gone through (the reply was lost), the app first looks at what is stored: if it is already there it stops; if something newer was saved meanwhile (from another device, say) it leaves that alone; only if nothing is stored does it save again. Saves of the same meal also run one at a time, in the order you made them.
+- **You can share one meal with as many people as you like, but only once with each person.** Sharing the same meal with the same person again no longer creates a second copy of the share; the app simply tells you it is already shared. Un-sharing and sharing again still works, and people you share with can still only read.
+- Everything else looks and works as before. Nothing about who can see what has changed.
+
+### Under the hood
+- A new small helper (`js/write-retry.js`) decides whether a failed write may be repeated: a refused request (the server was too busy to run it) is always safe to repeat; a request whose outcome is unknown (timeout, lost reply) is repeated only if repeating gives the same stored result or the stored copy was checked first; anything else (a rule said no, bad data) is reported at once.
+- New things made by the app (shares, reactions, invites, trips, wishes) now carry their own id from the start, so a repeat meets the row the first try stored instead of adding another. Photo uploads reuse the same file path on a repeat.
+- Deliberately not repeated: the "you haven't logged in a while" nudges and usage analytics (a duplicate is worse than a missed one), the two duplicate-meal database functions, sign-in and password changes, and the "replace everything" import (it deletes first, so it isn't safe to repeat blind). A test fails if a new write is added without being classified.
+
+### Database
+- **Migration 025** (applied to the test copy first, then to production on 2026-10-11): one meal (or trip) can be shared with a given person only once, enforced by the database. It changes no data and refuses to run if duplicates already exist; production had 7 shares and none were duplicates.
+
+### Known gaps, not changed in this release
+- Two devices editing the same meal at the same moment still means the last save wins, as before; the retry only avoids making that worse.
+- The duplicate-meal reports (a database function that creates two notifications) are not repeated yet; making them safe to repeat needs a database change.
+- A save that still fails after the retries is reported as before, and a photo uploaded for a save that then failed stays in storage unused (cleanup is still to come).
+- "Replace everything" import is still delete-then-add, so a failure part-way can leave a partly imported journal.
+- Still to come from the scaling plan: limits on AI requests, thumbnails, people search, and sign-up email setup.
+
+### How it was checked
+- 114 app tests (82 at the last release). 32 are new and 22 of them fail on the previous code. They run the real app code against a strict fake database that can commit a write and then lose the reply: exactly one row is stored, a newer edit is never overwritten, saves of one meal never overlap, and every share, trip, wish, invite, reaction and photo upload comes out as one.
+- On the test copy of the database, with the real service: a share, a trip and entry saves whose replies were dropped on purpose each ended with exactly one row; sharing the same meal with the same person twice left one row; a newer edit made between a lost reply and the repeat survived untouched; a write refused twice was saved on the third try. The test data was removed afterwards.
+- Migration 025: 83 access checks passed on the test copy (9 new ones for sharing), then the same SQL on production, whose share indexes were then compared with the test copy's (identical), with all row counts unchanged.
+
+### If something looks wrong
+- The previous version can be restored from Netlify (Deploys, pick the earlier one, Publish deploy). The migration only adds two indexes; to undo it: `drop index if exists public.shares_entry_recipient_uniq, public.shares_trip_recipient_uniq;`
+
+---
+
 ## 2026-10-11 — Pictures stop going missing when the server is busy
 
 ### What changed for you
