@@ -53,12 +53,13 @@ export function fakeClient({ tables, maxRows = 1000, onRequest = () => {}, failR
   };
 }
 
-export function loadStorage(client) {
+export function loadStorage(client, extra = {}) {
   const logs = { warn: [], error: [] };
   const context = vm.createContext({
     supabaseClient: client,
     console: { warn: (...a) => logs.warn.push(a.join(' ')), error: (...a) => logs.error.push(a.join(' ')), log() {} },
     crypto: globalThis.crypto, atob: globalThis.atob, Blob: globalThis.Blob, setTimeout,
+    ...extra,
   });
   const api = vm.runInContext(`${STORAGE_JS}\n;AteWithMeStorage`, context);
   return { api, logs };
