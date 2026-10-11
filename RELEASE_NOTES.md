@@ -4,6 +4,41 @@ Newest first. One entry for every deploy to https://atewithme.netlify.app (the A
 
 ---
 
+## 2026-10-11 (fifth release) — The AI features get a daily allowance and a guard
+
+### What changed for you
+- **Each person can now make 5 AI requests a day.** That counts across everything that uses AI: smart entry, Ask your journal, insights, smart search, duplicate clean-up, menu lookup and web recommendations. The count resets at midnight UTC. When you reach it, the app says so plainly ("You've used today's 5 AI requests") and everything else keeps working. Before this there was no limit at all.
+- **A busy AI is retried once.** If Google's AI answers "too busy", the app now waits a moment and asks once more before giving up.
+- **A paused AI says so.** If the AI features are ever switched off for everyone (a kill switch exists for emergencies), you see "paused for a short while", not a vague error.
+- Everything else looks and works as before. Nothing about who can see what has changed.
+
+### Under the hood
+- The AI helper that sits between the app and Google now (1) refuses any request shape the app never sends, so a script with a valid login can't use the shared key for anything else, (2) refuses bodies over 4 MB (photos travel with a request, so normal ones are far below), (3) gives up on a Google call that takes more than 55 seconds, (4) counts the call against the signed-in person before anything is sent to Google, and (5) can be paused for everyone with one setting (`AI_ENABLED=false`).
+- The limit is a number in the helper's code (`DAILY_AI_LIMIT`, currently 5), not a setting in a screen: changing it means editing that number and redeploying the helper. An admin screen for it is planned for later.
+- The count is kept per person per day in the database and checked and increased in one step, so two requests at the same instant can't both take the last one. Nobody can read or change another person's count; a person can read only their own.
+- A size guard on the usage analytics: one event can carry at most 2,000 bytes (the largest today is 60).
+- A stray second copy of the AI helper that was on the server (an old unprotected copy that used the same Google key and could have been used to get around the limit) has been replaced by a stub that answers "retired" and never touches the key. The app never called it. It still needs to be deleted in the Supabase dashboard.
+
+### Database
+- **Migration 024** (applied to the test copy first, then to production on 2026-10-11): the usage table, the function that takes one request from the allowance, and the analytics size guard. It only adds things; it changes no existing data. It was applied to production **without a separate full backup** (the Free plan has none; a manual backup procedure is agreed for future migrations). Undo: `alter table public.events drop constraint if exists events_props_size_chk; drop function if exists public.ai_take_slot(integer); drop table if exists public.ai_usage;`
+
+### Known gaps, not changed in this release
+- Changing the limit needs a code change and a redeploy of the helper until the admin screen exists.
+- A request that Google then fails (or that finds the AI key missing) still uses one of the 5; the count is simple, not a strict fairness meter.
+- A budget alert and quota cap on the Google AI key (in Google's console) are still to be set by the owner; this release limits how much each person can use, not what Google charges.
+- The stray helper copy is stubbed, not deleted, until the owner removes it in the dashboard.
+- Still to come from the scaling plan: people search, and sign-up email setup.
+
+### How it was checked
+- 170 app tests (151 at the last release): the helper's rules (shape, size, kill switch, timeout, the cap holding across a run of calls, the secret that used to set the limit being ignored) and the app's messages and retry, run against the real helper code with a fake database and a fake Google. Every request the app builds is checked against the allow-list, so a new AI feature that sends a new shape fails a test instead of failing for people.
+- On the test copy, with the real service: calls 1 to 5 went through the allowance and the 6th was refused naming the limit; an unusual request shape and a 4.3 MB and a 9 MB body were refused (the last two exposed a hang, fixed before release); a person calling the database function directly with a bigger limit gained nothing. 74 access checks passed for migration 024.
+- On production after the change (read-only, no test data): the new table, function, permissions, policy and analytics guard are identical to the test copy's, with all row counts unchanged; the live helper refuses an odd request shape, refuses a request without a login before reaching Google, answers a 4.3 MB body immediately, and the retired copy answers "retired".
+
+### If something looks wrong
+- The previous app version can be restored from Netlify (Deploys, pick the earlier one, Publish deploy). To switch the AI off for everyone at once, set the secret `AI_ENABLED` to `false` in the Supabase dashboard (Edge Functions, Secrets). To change the daily number, edit `DAILY_AI_LIMIT` in `supabase/functions/gemini-proxy/core.mjs` and redeploy the function. The database undo is above.
+
+---
+
 ## 2026-10-11 (fourth release) — Older photos get their small copy, and reporting a duplicate can't double up
 
 ### What changed for you
