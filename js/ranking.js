@@ -7,7 +7,7 @@ function escapeHtmlRank(str) {
 function miniEntryRowHtml(entry) {
   const photo = entry.photos && entry.photos[0];
   const thumbHtml = photo
-    ? `<img class="ranking-thumb" src="${photo.url}" alt="">`
+    ? `<img class="ranking-thumb" src="${photo.thumbUrl || photo.url}" alt="">`
     : `<div class="ranking-thumb-placeholder">🍽️</div>`;
   return `
     <div class="ranking-row">
@@ -157,7 +157,7 @@ document.addEventListener('atewithme:ready', async () => {
       row.className = 'ranking-row';
       const photo = entry.photos && entry.photos[0];
       const thumbHtml = photo
-        ? `<img class="ranking-thumb" src="${photo.url}" alt="">`
+        ? `<img class="ranking-thumb" src="${photo.thumbUrl || photo.url}" alt="">`
         : `<div class="ranking-thumb-placeholder">🍽️</div>`;
 
       row.innerHTML = `

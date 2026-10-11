@@ -70,7 +70,7 @@ function renderOnThisDay(entries) {
   container.innerHTML = matches.map(({ entry, yearsAgo }) => {
     const photo = entry.photos && entry.photos[0];
     const thumbHtml = photo
-      ? `<img class="on-this-day-photo" src="${photo.url}" alt="">`
+      ? `<img class="on-this-day-photo" src="${photo.thumbUrl || photo.url}" alt="">`
       : `<div class="on-this-day-photo-placeholder">🍽️</div>`;
     const metaBits = [entry.placeName, ratingStarsLabel(entry.rating)].filter(Boolean).join(' · ');
     return `
@@ -420,7 +420,7 @@ document.addEventListener('atewithme:ready', async () => {
       if (!isComplete) chips.push(`<span class="entry-continue">Continue →</span>`);
 
       // Photo if there is one; otherwise a plate tinted by what it was.
-      const photo = entry.photos && entry.photos[0] && entry.photos[0].url;
+      const photo = entry.photos && entry.photos[0] && (entry.photos[0].thumbUrl || entry.photos[0].url);
       const plateEmoji = ((cuisLabel || '').split(' ')[0] || '').match(/\p{Extended_Pictographic}/u) ? cuisLabel.split(' ')[0] : '🍽️';
       // Appetising hues only: reds, oranges, golds, greens — picked by what it was.
       const HUES = [6, 16, 26, 36, 46, 58, 92, 128, 350];

@@ -610,14 +610,43 @@ async function decodePhotoForUpload(file, compressOptions) {
   }
 }
 
+// A small copy of the photo for lists and cards (js/storage.js saves it beside the original as
+// `thumbPath`), so a page of cards downloads tens of kilobytes per picture instead of hundreds.
+// Drawn from the full-size decode, not from the already shrunk canvas. A photo that is already
+// small gets none (the original is just as cheap). Never throws: no thumbnail just means the
+// original is used.
+const THUMB_MAX_DIM = 480;
+const THUMB_QUALITY = 0.7;
+function makeThumbnail(img, width, height, thumbDim) {
+  try {
+    const longEdge = Math.max(width, height);
+    if (longEdge <= thumbDim) return {};
+    const scale = thumbDim / longEdge;
+    const thumbWidth = Math.max(1, Math.round(width * scale));
+    const thumbHeight = Math.max(1, Math.round(height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = thumbWidth;
+    canvas.height = thumbHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, thumbWidth, thumbHeight);
+    const thumbDataUrl = canvas.toDataURL('image/jpeg', THUMB_QUALITY);
+    return { thumbDataUrl, thumbWidth, thumbHeight, thumbSize: Math.round(thumbDataUrl.length * 0.75) };
+  } catch (err) {
+    return {};
+  }
+}
+
 function compressImageFile(file, options) {
   const maxDim = (options && options.maxDim) || 1024;
   const maxBytes = (options && options.maxBytes) || 700 * 1024;
+  const thumbDim = (options && options.thumbDim) || THUMB_MAX_DIM;
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
       let { width, height } = img;
+      const thumb = makeThumbnail(img, width, height, thumbDim);
       if (width > maxDim || height > maxDim) {
         if (width >= height) {
           height = Math.round(height * (maxDim / width));
@@ -642,7 +671,7 @@ function compressImageFile(file, options) {
         dataUrl = canvas.toDataURL('image/jpeg', quality);
         estBytes = Math.round(dataUrl.length * 0.75);
       }
-      resolve({ dataUrl, width, height, size: estBytes });
+      resolve({ dataUrl, width, height, size: estBytes, ...thumb });
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);

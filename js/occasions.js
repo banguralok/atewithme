@@ -130,7 +130,7 @@ const AteWithMeOccasions = (() => {
     container.innerHTML = upcoming.map((o) => {
       const photo = o.lastTime && o.lastTime.photos && o.lastTime.photos[0];
       const thumb = photo
-        ? `<img class="on-this-day-photo" src="${photo.url}" alt="">`
+        ? `<img class="on-this-day-photo" src="${photo.thumbUrl || photo.url}" alt="">`
         : `<div class="on-this-day-photo-placeholder">${o.icon}</div>`;
 
       const meta = o.lastTime
