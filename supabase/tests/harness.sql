@@ -232,6 +232,58 @@ begin
       || test_harness.line('user_roles: admin can remove', test_harness.as_user(z, 'authenticated',
            format($q$with u as (delete from public.user_roles where user_id = %L returning 1) select count(*)::text from u$q$, a)), '1');
 
+    -- ---------- AI allowance and the events size guard (only exist after migration 024) ----------
+    if to_regclass('public.ai_usage') is not null then
+      v_rep := v_rep
+        || test_harness.line('ai cap: 1st call is counted', test_harness.as_user(a, 'authenticated', $q$select public.ai_take_slot(3)->>'used'$q$), '1')
+        || test_harness.line('ai cap: 2nd call is counted', test_harness.as_user(a, 'authenticated', $q$select public.ai_take_slot(3)->>'used'$q$), '2')
+        || test_harness.line('ai cap: 3rd call (the last slot) is allowed', test_harness.as_user(a, 'authenticated', $q$select public.ai_take_slot(3)->>'ok'$q$), 'true')
+        || test_harness.line('ai cap: 4th call is refused', test_harness.as_user(a, 'authenticated', $q$select public.ai_take_slot(3)->>'ok'$q$), 'false')
+        || test_harness.line('ai cap: a refused call is not counted', test_harness.as_user(a, 'authenticated', $q$select public.ai_take_slot(3)->>'used'$q$), '3')
+        || test_harness.line('ai cap: another person has their own allowance', test_harness.as_user(b, 'authenticated', $q$select public.ai_take_slot(3)->>'ok'$q$), 'true')
+        || test_harness.line('ai cap: a limit of 0 allows nothing', test_harness.as_user(c, 'authenticated', $q$select public.ai_take_slot(0)->>'ok'$q$), 'false')
+        || test_harness.line('ai cap: a huge limit is clamped to 1000', test_harness.as_user(c, 'authenticated', $q$select public.ai_take_slot(1000000)->>'limit'$q$), '1000')
+        || test_harness.line('ai cap: signed-out cannot take a slot', test_harness.as_user(null, 'anon', $q$select public.ai_take_slot(3)->>'ok'$q$), 'ERR:42501')
+        || test_harness.line('ai cap: a person reads only their own count', test_harness.as_user(a, 'authenticated',
+             format($q$select string_agg(calls::text, ',') from public.ai_usage where user_id in (%L, %L)$q$, a, b)), '3')
+        || test_harness.line('ai cap: signed-out reads no counts', test_harness.as_user(null, 'anon', 'select count(*)::text from public.ai_usage'), '0', 'ERR:42501')
+        || test_harness.line('ai cap: a person cannot write their own count', test_harness.as_user(a, 'authenticated',
+             format($q$insert into public.ai_usage (user_id, day, calls) values (%L, current_date - 1, 0) returning 'x'$q$, a)), 'ERR:42501')
+        || test_harness.line('ai cap: a person cannot reset their own count', test_harness.as_user(a, 'authenticated',
+             format($q$with u as (update public.ai_usage set calls = 0 where user_id = %L returning 1) select count(*)::text from u$q$, a)), 'ERR:42501')
+        || test_harness.line('events: a normal event is accepted', test_harness.as_user(a, 'authenticated',
+             format($q$with i as (insert into public.events (user_id, name, props) values (%L, 'test_event', '{"page":"x"}') returning 1) select count(*)::text from i$q$, a)), '1')
+        || test_harness.line('events: an oversize payload is refused', test_harness.as_user(a, 'authenticated',
+             format($q$with i as (insert into public.events (user_id, name, props) values (%L, 'test_event', jsonb_build_object('x', repeat('y', 3000))) returning 1) select count(*)::text from i$q$, a)), 'ERR:23514');
+    else
+      v_rep := v_rep || E'INFO  ai cap: migration 024 not applied here, its checks were skipped\n';
+    end if;
+
+    -- ---------- one share per entry and person (only exists after migration 025) ----------
+    if exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'shares_entry_recipient_uniq') then
+      v_rep := v_rep
+        || test_harness.line('shares 025: an owner can share one entry with a person', test_harness.as_user(a, 'authenticated',
+             format($q$with i as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from i$q$, e2, a, b)), '1')
+        || test_harness.line('shares 025: sharing the same entry with the same person again is refused', test_harness.as_user(a, 'authenticated',
+             format($q$with i as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from i$q$, e2, a, b)), 'ERR:23505')
+        || test_harness.line('shares 025: the same entry can still be shared with a different person', test_harness.as_user(a, 'authenticated',
+             format($q$with i as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from i$q$, e2, a, c)), '1')
+        || test_harness.line('shares 025: only one row exists per person after the refused repeat', test_harness.as_user(a, 'authenticated',
+             format($q$select count(*)::text from public.shares where entry_id = %L and shared_with = %L$q$, e2, b)), '1')
+        || test_harness.line('shares 025: a different entry can be shared with the same person', test_harness.as_user(a, 'authenticated',
+             format($q$with i as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from i$q$, e1, a, c)), '1')
+        || test_harness.line('shares 025: the recipient still cannot edit the shared entry', test_harness.as_user(b, 'authenticated',
+             format($q$with u as (update public.entries set food = 'hacked' where id = %L returning 1) select count(*)::text from u$q$, e2)), '0')
+        || test_harness.line('shares 025: the owner un-shares', test_harness.as_user(a, 'authenticated',
+             format($q$with u as (delete from public.shares where entry_id = %L and shared_with = %L returning 1) select count(*)::text from u$q$, e2, b)), '1')
+        || test_harness.line('shares 025: sharing again after un-sharing works', test_harness.as_user(a, 'authenticated',
+             format($q$with i as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from i$q$, e2, a, b)), '1');
+      select count(*) into v_n from pg_indexes where schemaname = 'public' and indexname in ('shares_entry_recipient_uniq', 'shares_trip_recipient_uniq');
+      v_rep := v_rep || test_harness.line('shares 025: both unique indexes exist', v_n::text, '2');
+    else
+      v_rep := v_rep || E'INFO  shares 025: migration 025 not applied here, its checks were skipped\n';
+    end if;
+
     -- ---------- shape of the catalog (only true after migration 023) ----------
     select count(*) into v_n from pg_policies
      where schemaname = 'public'
