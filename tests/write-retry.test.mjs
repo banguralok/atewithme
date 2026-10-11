@@ -311,3 +311,43 @@ test('every page that loads storage.js or profile.js loads write-retry.js first'
   }
   assert.ok(checked >= 20, `checked ${checked} script tags`);
 });
+
+// ---------- reporting a possible duplicate (migration 026 makes the database skip a pending repeat) ----------
+// Stands in for the database function: two notifications for a first report, none while they are pending.
+const reportRpc = (args, { rows }) => {
+  const mine = { user_id: 'user-me', type: args.p_type, entry_id: args.p_my_entry_id, other_entry_id: args.p_other_entry_id, status: 'pending' };
+  const theirs = { user_id: args.p_other_owner_id, type: args.p_type, entry_id: args.p_other_entry_id, other_entry_id: args.p_my_entry_id, status: 'pending' };
+  for (const row of [mine, theirs]) {
+    const exists = rows('notifications').some((r) => r.status === 'pending' && ['user_id', 'type', 'entry_id', 'other_entry_id'].every((k) => r[k] === row[k]));
+    if (!exists) rows('notifications').push(row);
+  }
+  return { data: null, error: null, status: 200 };
+};
+
+test('report duplicate: reply lost after it committed: the repeat adds nothing, and it is reported as done', async () => {
+  const { api, db } = loadWithDb({ rpcs: { report_possible_duplicate: reportRpc }, faults: (n) => (n === 1 ? LOST_REPLY : null) });
+  assert.equal(await api.reportPossibleDuplicate('e1', 'other', 'e9', 'possible_duplicate', 'm'), true);
+  assert.equal(db.rows('notifications').length, 2, 'one for each person, not four');
+  assert.equal(db.ops.length, 2, 'it was sent twice');
+});
+
+test('report duplicate: refused twice, then works: still two notifications', async () => {
+  const { api, db } = loadWithDb({ rpcs: { report_possible_duplicate: reportRpc }, faults: (n) => (n <= 2 ? REFUSED : null) });
+  assert.equal(await api.reportPossibleDuplicate('e1', 'other', 'e9', 'possible_duplicate', 'm'), true);
+  assert.equal(db.rows('notifications').length, 2);
+});
+
+test('report duplicate: a rule saying no (not your entry) is returned at once, not repeated', async () => {
+  const { api, db } = loadWithDb({ rpcs: { report_possible_duplicate: () => ({ data: null, error: { code: 'P0001', message: 'not your entry' }, status: 400 }) } });
+  assert.equal(await api.reportPossibleDuplicate('e1', 'other', 'e9', 'possible_duplicate', 'm'), false);
+  assert.equal(db.ops.length, 1);
+});
+
+test('the two database functions that remove or claim things are still never repeated', async () => {
+  const body = () => ({ data: null, error: { message: 'x' }, status: 503 });
+  const { api, db } = loadWithDb({ rpcs: { resolve_duplicate_by_removing_mine: body } });
+  assert.equal(await api.resolveDuplicateByRemovingMine('e1', 'e2', false), false);
+  assert.equal(db.ops.length, 1, 'resolve_duplicate_by_removing_mine deletes the caller\'s entry, so a repeat is not safe');
+  const src = readFileSync(new URL('../js/login.js', import.meta.url), 'utf8');
+  assert.ok(!/AteWithMeWrites[^;]*claim_pending_invites/.test(src), 'claim_pending_invites stays unrepeated');
+});

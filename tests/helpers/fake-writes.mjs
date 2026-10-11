@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 const WRITE_RETRY_JS = readFileSync(new URL('../../js/write-retry.js', import.meta.url), 'utf8');
 const STORAGE_JS = readFileSync(process.env.STORAGE_JS_PATH || new URL('../../js/storage.js', import.meta.url), 'utf8');
 
-export function fakeDb({ tables = {}, unique = {}, faults = () => null, readFaults = () => null, uploadFaults = () => null } = {}) {
+export function fakeDb({ tables = {}, unique = {}, faults = () => null, readFaults = () => null, uploadFaults = () => null, rpcs = {} } = {}) {
   const ops = [];        // every write attempt: { n, table, kind, applied, status }
   const uploads = [];    // every upload attempt
   const objects = new Map();
@@ -91,8 +91,30 @@ export function fakeDb({ tables = {}, unique = {}, faults = () => null, readFaul
     return q;
   }
 
+  // rpc() counts as a write for the fault numbering; its body is given by the test.
+  function rpc(name, args) {
+    const run = () => {
+      writeNo += 1;
+      const n = writeNo;
+      const fault = faults(n, { table: `rpc:${name}`, kind: 'rpc', values: args }) || null;
+      if (fault && !fault.applied) {
+        ops.push({ n, table: `rpc:${name}`, kind: 'rpc', applied: false, status: fault.status, values: args });
+        return { data: null, error: { message: fault.status ? `HTTP ${fault.status}` : 'TypeError: Failed to fetch' }, status: fault.status };
+      }
+      const body = rpcs[name];
+      if (!body) return { data: null, error: { code: '42883', message: `no such function ${name}` }, status: 404 };
+      const result = body(args, { rows, copy });
+      ops.push({ n, table: `rpc:${name}`, kind: 'rpc', applied: !result.error, status: result.status || 200, values: args });
+      if (fault && fault.after) fault.after();
+      if (fault) return { data: null, error: { message: fault.status ? `HTTP ${fault.status}` : 'TypeError: Failed to fetch' }, status: fault.status };
+      return result;
+    };
+    return { then(resolve, reject) { return Promise.resolve(run()).then(resolve, reject); } };
+  }
+
   const client = {
     from: builder,
+    rpc,
     auth: { getSession: async () => ({ data: { session: { user: { id: 'user-me' } } } }) },
     storage: {
       from: () => ({
