@@ -83,6 +83,57 @@ test('if Storage keeps refusing, it gives up after three more tries and the page
   await api.attachCovers([e]);
   assert.equal(e.photos[0].url, null);
   assert.equal(calls.batch.length, 4, 'one try and three retries');
+  assert.equal(calls.single.length, 0, 'and no request per path afterwards: that would pile onto a service that said it is overloaded');
+});
+
+test('a big batch that is still refused after the retries does not turn into one request per photo', async () => {
+  const clock = instantClock();
+  const rows = Array.from({ length: 500 }, (_, i) => ({ photos: [{ path: `p${i}` }] }));
+  const { storage, calls } = scripted({ batch: () => refused, single: () => refused });
+  const { api } = loadStorage(fakeClient({ tables: { entries: [] }, storage }), { setTimeout: clock.setTimeout });
+  await api.attachCovers(rows);
+  assert.equal(calls.batch.length, 4);
+  assert.equal(calls.single.length, 0);
+  assert.ok(rows.every((r) => r.photos[0].url === null), 'they show without a link, as before');
+});
+
+test('a batch that fails for a reason a repeat cannot fix still falls back to single requests, a few at a time', async () => {
+  const clock = instantClock();
+  const { storage, calls } = scripted({
+    batch: () => ({ data: null, error: { message: 'bad request', statusCode: '400' } }),
+    single: (path) => ({ data: { signedUrl: link(path) }, error: null }),
+  });
+  const { api } = loadStorage(fakeClient({ tables: { entries: [] }, storage }), { setTimeout: clock.setTimeout });
+  const rows = ['a', 'b', 'c', 'd'].map((p) => ({ photos: [{ path: p }] }));
+  await api.attachCovers(rows);
+  assert.equal(calls.single.length, 4);
+  rows.forEach((r, i) => assert.equal(r.photos[0].url, link(['a', 'b', 'c', 'd'][i])));
+});
+
+test('the real service\'s wording for a missing file ("Either the object does not exist or you do not have access to it") is an answer too', async () => {
+  const clock = instantClock();
+  const { storage, calls } = scripted({
+    batch: (n, paths) => ({ data: paths.map((p) => (p.startsWith('gone') ? { path: p, signedUrl: null, error: 'Either the object does not exist or you do not have access to it' } : { path: p, signedUrl: link(p) })), error: null }),
+    single: () => { throw new Error('a missing file must not cost a request of its own'); },
+  });
+  const { api } = loadStorage(fakeClient({ tables: { entries: [] }, storage }), { setTimeout: clock.setTimeout });
+  const rows = [{ photos: [{ path: 'a' }] }, ...Array.from({ length: 300 }, (_, i) => ({ photos: [{ path: `gone${i}` }] }))];
+  await api.attachCovers(rows);
+  assert.equal(rows[0].photos[0].url, link('a'));
+  assert.equal(calls.single.length, 0, '300 missing files, zero extra requests');
+});
+
+test('an item that failed for a temporary reason inside a good batch is asked for again, alone', async () => {
+  const clock = instantClock();
+  const { storage, calls } = scripted({
+    batch: (n, paths) => ({ data: paths.map((p) => (p === 'flaky' ? { path: p, signedUrl: null, error: 'Too many connections issued to the database' } : { path: p, signedUrl: link(p) })), error: null }),
+    single: (path) => ({ data: { signedUrl: link(path) }, error: null }),
+  });
+  const { api } = loadStorage(fakeClient({ tables: { entries: [] }, storage }), { setTimeout: clock.setTimeout });
+  const rows = [{ photos: [{ path: 'a' }] }, { photos: [{ path: 'flaky' }] }];
+  await api.attachCovers(rows);
+  assert.deepEqual(calls.single, ['flaky']);
+  assert.equal(rows[1].photos[0].url, link('flaky'));
 });
 
 test('a file the batch reports as not found is not asked for again (no request per missing file)', async () => {

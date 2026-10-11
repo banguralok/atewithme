@@ -267,6 +267,7 @@ const AteWithMeStorage = (() => {
     const urls = new Map();
     if (!unique.length) return urls;
     const settled = new Set();
+    let overloaded = false;
     const bucket = supabaseClient.storage.from(PHOTOS_BUCKET);
     if (typeof bucket.createSignedUrls === 'function') {
       const { data, error } = await signWithRetry(() => bucket.createSignedUrls(unique, 3600));
@@ -274,17 +275,26 @@ const AteWithMeStorage = (() => {
         data.forEach((d) => {
           if (!d || !d.path) return;
           if (d.signedUrl) urls.set(d.path, d.signedUrl);
-          // "not found" is an answer: asking again for a missing file only adds a request
-          if (d.signedUrl || /not.?found/i.test(String(d.error || ''))) settled.add(d.path);
+          // An item that came back with a reason (the real service says "Either the object does not
+          // exist or you do not have access to it") is an answer: asking again for it one by one only
+          // adds a request. Only a reason that sounds temporary is asked for again.
+          if (d.signedUrl || (d.error && !/connection|timeout|timed out|too many|try again|unavailable/i.test(String(d.error)))) settled.add(d.path);
         });
+      } else if (error && signErrorRetryable(error)) {
+        // Still refused after the retries: Storage is struggling. One request per path would be
+        // hundreds more requests to a service that just said it is overloaded (seen on the beta:
+        // 334 requests for one page), so give up on this batch; those photos show without a link.
+        overloaded = true;
       }
     }
     // Anything the batch did not settle is asked for one at a time, a few at once (it used to be
     // all at once, which with hundreds of paths is itself what makes Storage refuse).
-    await runLimited(unique.filter((p) => !settled.has(p)), SIGN_FALLBACK_CONCURRENCY, async (p) => {
-      const url = await resolveSignedUrl(p);
-      if (url) urls.set(p, url);
-    });
+    if (!overloaded) {
+      await runLimited(unique.filter((p) => !settled.has(p)), SIGN_FALLBACK_CONCURRENCY, async (p) => {
+        const url = await resolveSignedUrl(p);
+        if (url) urls.set(p, url);
+      });
+    }
     return urls;
   }
 
