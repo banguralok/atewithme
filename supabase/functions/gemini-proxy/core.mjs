@@ -113,6 +113,32 @@ export function aiPaused(env) {
   return /^(false|0|off|no)$/i.test((env('AI_ENABLED') || '').trim());
 }
 
+const HARD_STOP_BYTES = 32 * 1024 * 1024;   // past this, stop reading and just answer
+
+async function readCapped(req) {
+  if (!req.body) return { text: '' };
+  const reader = req.body.getReader();
+  const chunks = [];
+  let bytes = 0;
+  let tooLarge = false;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.length;
+      if (bytes > MAX_BODY_BYTES) { tooLarge = true; chunks.length = 0; } else if (!tooLarge) { chunks.push(value); }
+      if (bytes > HARD_STOP_BYTES) { await reader.cancel(); break; }
+    }
+  } catch (_e) {
+    return { failed: true };
+  }
+  if (tooLarge) return { tooLarge: true };
+  const all = new Uint8Array(bytes);
+  let at = 0;
+  for (const c of chunks) { all.set(c, at); at += c.length; }
+  return { text: new TextDecoder().decode(all) };
+}
+
 async function takeSlot(req, env, doFetch, limit) {
   const auth = req.headers.get('authorization');
   const url = env('SUPABASE_URL');
@@ -146,19 +172,18 @@ export async function handleRequest(req, { env, fetch: doFetch }) {
     return jsonResponse({ ok: false, status: 503, reason: 'paused', error: 'AI is paused right now.' });
   }
 
-  const declared = Number(req.headers.get('content-length') || 0);
-  if (declared > MAX_BODY_BYTES) {
-    return jsonResponse({ ok: false, status: 413, reason: 'too_large', error: 'That request is too large.' });
-  }
-  let raw;
-  try {
-    raw = await req.text();
-  } catch (_e) {
+  // Read the whole upload even when it is too big: answering before the body is read leaves
+  // the connection hanging (seen on the real runtime with a 4.3 MB body), so a person who
+  // sends too much would wait forever instead of being told. Only the first MAX_BODY_BYTES
+  // are ever kept.
+  const upload = await readCapped(req);
+  if (upload.failed) {
     return jsonResponse({ ok: false, status: 400, error: 'Invalid JSON body.' });
   }
-  if (raw.length > MAX_BODY_BYTES) {
+  if (upload.tooLarge) {
     return jsonResponse({ ok: false, status: 413, reason: 'too_large', error: 'That request is too large.' });
   }
+  const raw = upload.text;
 
   let body;
   try {

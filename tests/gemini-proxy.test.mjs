@@ -120,6 +120,21 @@ test('a body over the size cap is refused without parsing it or counting it', as
   assert.equal(s.calls.gemini.length, 0);
 });
 
+test('an oversize upload is read to the end before the refusal (answering early hangs the real runtime)', async () => {
+  let pulled = 0;
+  const chunk = new TextEncoder().encode('x'.repeat(64 * 1024));
+  const total = Math.ceil((MAX_BODY_BYTES + 200000) / chunk.length);
+  const stream = new ReadableStream({
+    pull(controller) { if (pulled < total) { pulled += 1; controller.enqueue(chunk); } else controller.close(); },
+  });
+  const req = new Request('https://x.supabase.co/functions/v1/gemini-proxy', {
+    method: 'POST', body: stream, duplex: 'half', headers: { authorization: 'Bearer t', 'content-length': String(total * chunk.length) },
+  });
+  const res = await handleRequest(req, { env: (k) => ({ GEMINI_API_KEY: 'k' }[k]), fetch: async () => { throw new Error('must not be called'); } });
+  assert.equal((await res.json()).reason, 'too_large');
+  assert.equal(pulled, total, 'every chunk of the upload was consumed');
+});
+
 test('invalid JSON is refused', async () => {
   const s = setup();
   const out = await s.call('{not json');
