@@ -706,4 +706,11 @@ document.addEventListener('atewithme:ready', async () => {
     const mine = allEntriesCache.filter((e) => e.ownerId === myId && e.status === 'complete').length;
     if (mine) sub.textContent = `${mine} meal${mine === 1 ? '' : 's'} remembered. Pick one up, or log something new.`;
   }
+
+  // Quietly give your older photos their small copy (your own entries only, a few per visit, a few
+  // seconds after the page is up, when the browser is idle). Nothing on screen changes.
+  if (typeof AteWithMeStorage.backfillThumbnails === 'function') {
+    const whenIdle = window.requestIdleCallback ? (fn) => window.requestIdleCallback(fn, { timeout: 10000 }) : (fn) => setTimeout(fn, 0);
+    setTimeout(() => whenIdle(() => { AteWithMeStorage.backfillThumbnails(allEntriesCache); }), 5000);
+  }
 });

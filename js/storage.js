@@ -195,15 +195,15 @@ const AteWithMeStorage = (() => {
     await Promise.all(workers);
   }
 
+  const thumbPathFor = (path) => (/-photo\.jpg$/.test(path) ? path.replace(/-photo\.jpg$/, '-thumb.jpg') : `${path}-thumb.jpg`);
+
   // The small copy that goes with a new photo (see makeThumbnail in js/labels.js). It lives in the
   // same folder, named after the original, so whoever may see the photo may see it, and erasing
   // the entry's folder erases it. Best effort: if it cannot be saved the photo is saved without
   // one and the original is used everywhere, exactly as for photos from before thumbnails.
   async function ensureThumbnail(entryId, photo) {
     if (photo.thumbPath || !photo.thumbDataUrl || !photo.path) return photo.thumbPath || null;
-    const thumbPath = /-photo\.jpg$/.test(photo.path)
-      ? photo.path.replace(/-photo\.jpg$/, '-thumb.jpg')
-      : `${photo.path}-thumb.jpg`;
+    const thumbPath = thumbPathFor(photo.path);
     try {
       await uploadMedia(entryId, photo.thumbDataUrl, 'thumb.jpg', { path: thumbPath, upsert: true, cacheControl: PHOTO_CACHE_SECONDS });
       photo.thumbPath = thumbPath;
@@ -1161,6 +1161,117 @@ const AteWithMeStorage = (() => {
     return !error;
   }
 
+
+  // ---------- small copies for photos saved before thumbnails existed ----------
+  // Run from the My Entries page, in the background, for the signed-in person's OWN entries only. For
+  // each entry's first photo (the only one a card ever shows) that has no small copy yet: download
+  // the original, shrink it in the browser, save the copy beside it (same private folder), and record
+  // it as `thumbPath` on the entry. Nothing a person sees changes except that cards get lighter.
+  //
+  // Safety:
+  //  - it touches ONLY the `photos` column, and never `updated_at`, so the order of the journal is
+  //    unchanged;
+  //  - it re-reads the entry first and writes only if the entry has not changed since that read
+  //    (`updated_at` must still match), merging into the fresh photo list, so an edit made at the
+  //    same moment is never overwritten; if the entry moved on, it is simply tried again next time;
+  //  - the small copy is uploaded before it is recorded, so an entry never points at a missing file;
+  //  - a few photos per visit, one at a time, and a photo that cannot be shrunk is remembered and
+  //    not tried again on this device.
+  const BACKFILL_MAX_PER_RUN = 3;
+  const BACKFILL_SKIP_KEY = 'atewithme:thumb-skip';
+  const BACKFILL_FAIL_KEY = 'atewithme:thumb-fail';
+  const BACKFILL_GIVE_UP_AFTER = 3;   // failed visits (missing file, no link, download error) before a photo is left alone
+  const backfillTried = new Set();   // photos already attempted during this page view
+
+  function backfillSkipList() {
+    try { return JSON.parse(localStorage.getItem(BACKFILL_SKIP_KEY) || '[]'); } catch (e) { return []; }
+  }
+
+  function backfillRememberSkip(path) {
+    try {
+      const list = backfillSkipList().filter((p) => p !== path);
+      list.push(path);
+      localStorage.setItem(BACKFILL_SKIP_KEY, JSON.stringify(list.slice(-500)));
+    } catch (e) { /* storage blocked: it just tries again next visit */ }
+  }
+
+  function backfillFailures() {
+    try { return JSON.parse(localStorage.getItem(BACKFILL_FAIL_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+
+  // Counted per photo, so one entry whose file is gone cannot hold up the entries behind it.
+  function backfillNoteFailure(path) {
+    try {
+      const failures = backfillFailures();
+      failures[path] = (failures[path] || 0) + 1;
+      const kept = Object.keys(failures).slice(-500).reduce((out, key) => { out[key] = failures[key]; return out; }, {});
+      localStorage.setItem(BACKFILL_FAIL_KEY, JSON.stringify(kept));
+    } catch (e) { /* storage blocked: it just tries again next visit */ }
+  }
+
+  function backfillIsSmall(photo) {
+    const edge = Math.max(Number(photo.width) || 0, Number(photo.height) || 0);
+    const limit = typeof THUMB_MAX_DIM === 'number' ? THUMB_MAX_DIM : 480;
+    return edge > 0 && edge <= limit;   // as cheap to show as its own small copy
+  }
+
+  async function attachThumbPath(entryId, path, thumbPath) {
+    const { data: fresh, error } = await supabaseClient.from('entries').select('photos, updated_at').eq('id', entryId).maybeSingle();
+    if (error || !fresh) return false;
+    const photos = Array.isArray(fresh.photos) ? fresh.photos : [];
+    if (!photos.some((p) => p && p.path === path && !p.thumbPath)) return false;   // already done, or the photo is gone
+    const next = photos.map((p) => (p && p.path === path && !p.thumbPath ? { ...p, thumbPath } : p));
+    const result = await AteWithMeWrites.write(
+      () => supabaseClient.from('entries').update({ photos: next }).eq('id', entryId).eq('updated_at', fresh.updated_at).select('id'),
+      { idempotent: true }
+    );
+    if (result.error) return false;
+    return Array.isArray(result.data) ? result.data.length === 1 : true;
+  }
+
+  async function backfillOne(entry) {
+    const first = entry.photos[0];
+    backfillTried.add(first.path);
+    const url = (await signPaths([first.path])).get(first.path);
+    if (!url) { backfillNoteFailure(first.path); return false; }
+    const response = await fetch(url);
+    if (!response.ok) { backfillNoteFailure(first.path); return false; }
+    const made = await makeThumbnailFromBlob(await response.blob());
+    if (!made || !made.thumbDataUrl) { backfillRememberSkip(first.path); return false; }
+    const photo = { path: first.path, thumbDataUrl: made.thumbDataUrl };
+    const thumbPath = await ensureThumbnail(entry.id, photo);
+    if (!thumbPath) return false;
+    return attachThumbPath(entry.id, first.path, thumbPath);
+  }
+
+  // Returns how many photos got a small copy. Never throws.
+  async function backfillThumbnails(entries, opts) {
+    try {
+      if (typeof makeThumbnailFromBlob !== 'function' || typeof fetch !== 'function') return 0;
+      const me = await currentUserId();
+      if (!me) return 0;
+      const skip = new Set(backfillSkipList());
+      const failures = backfillFailures();
+      const todo = (entries || []).filter((e) => {
+        const first = e && e.ownerId === me && Array.isArray(e.photos) ? e.photos[0] : null;
+        return first && first.path && !first.thumbPath && !backfillTried.has(first.path) && !skip.has(first.path)
+          && (failures[first.path] || 0) < BACKFILL_GIVE_UP_AFTER && !backfillIsSmall(first);
+      }).slice(0, (opts && opts.max) || BACKFILL_MAX_PER_RUN);
+      let done = 0;
+      for (const entry of todo) {
+        try {
+          if (await backfillOne(entry)) done += 1;
+        } catch (err) {
+          backfillNoteFailure(entry.photos[0].path);
+          console.warn('8w/me: could not make a small copy of a photo, will try again later', err);
+        }
+      }
+      return done;
+    } catch (err) {
+      return 0;
+    }
+  }
+
   // ---------- photos that fail to load once ----------
   // A signed photo link stays valid for an hour, yet a picture sometimes fails on its first
   // request (a connection dropped while moving between pages) and loads fine a moment later;
@@ -1202,6 +1313,7 @@ const AteWithMeStorage = (() => {
     deleteEntry,
     listEntries,
     attachCovers,
+    backfillThumbnails,
     exportAllAsJson,
     importFromJson,
     duplicateForLogAgain,
