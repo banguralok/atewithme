@@ -132,12 +132,53 @@ const AteWithMeStorage = (() => {
     return path;
   }
 
+  // Storage opens a database connection for every signing request and refuses with HTTP 429
+  // ("Too many connections issued to the database") when too many arrive together. That
+  // happens in ordinary use: moving from one busy page to the next leaves the old page's
+  // requests still in flight. Before, a refusal was swallowed and the picture stayed
+  // missing until the next visit (a trip's cover drawn as <img src="null">). Now a refused
+  // request is repeated after a short, slightly random wait, up to three more times. A
+  // request that works the first time is unchanged, and a missing file still ends as "no link".
+  const SIGN_RETRY_DELAYS_MS = [300, 800, 1800];
+  const SIGN_FALLBACK_CONCURRENCY = 3;
+
+  function signErrorRetryable(error) {
+    if (!error) return false;
+    const status = Number(error.statusCode || error.status);
+    if (status) return status === 429 || status >= 500;
+    return /fetch|network|timeout/i.test(String(error.message || ''));
+  }
+
+  const signPause = (ms) => new Promise((resolve) => setTimeout(resolve, ms + Math.random() * ms * 0.5));
+
+  async function signWithRetry(call) {
+    for (let attempt = 0; ; attempt += 1) {
+      let result;
+      try {
+        result = await call();
+      } catch (err) {
+        result = { data: null, error: { message: String((err && err.message) || err) } };
+      }
+      if (!result.error || !signErrorRetryable(result.error) || attempt >= SIGN_RETRY_DELAYS_MS.length) return result;
+      await signPause(SIGN_RETRY_DELAYS_MS[attempt]);
+    }
+  }
+
   async function resolveSignedUrl(path) {
     if (!path) return null;
-    const { data, error } = await supabaseClient.storage
+    const { data, error } = await signWithRetry(() => supabaseClient.storage
       .from(PHOTOS_BUCKET)
-      .createSignedUrl(path, 3600);
-    return error ? null : data.signedUrl;
+      .createSignedUrl(path, 3600));
+    return error || !data ? null : data.signedUrl;
+  }
+
+  // At most `limit` of `fn(item)` running at once.
+  async function runLimited(items, limit, fn) {
+    const queue = items.slice();
+    const workers = Array.from({ length: Math.min(limit, queue.length) }, async () => {
+      while (queue.length) await fn(queue.shift());
+    });
+    await Promise.all(workers);
   }
 
   async function preparePhotosForSave(entryId, photos) {
@@ -190,19 +231,25 @@ const AteWithMeStorage = (() => {
     const unique = Array.from(new Set((paths || []).filter(Boolean)));
     const urls = new Map();
     if (!unique.length) return urls;
+    const settled = new Set();
     const bucket = supabaseClient.storage.from(PHOTOS_BUCKET);
     if (typeof bucket.createSignedUrls === 'function') {
-      try {
-        const { data, error } = await bucket.createSignedUrls(unique, 3600);
-        if (!error && Array.isArray(data)) {
-          data.forEach((d) => { if (d && d.path && d.signedUrl) urls.set(d.path, d.signedUrl); });
-        }
-      } catch (err) { /* fall back to one at a time below */ }
+      const { data, error } = await signWithRetry(() => bucket.createSignedUrls(unique, 3600));
+      if (!error && Array.isArray(data)) {
+        data.forEach((d) => {
+          if (!d || !d.path) return;
+          if (d.signedUrl) urls.set(d.path, d.signedUrl);
+          // "not found" is an answer: asking again for a missing file only adds a request
+          if (d.signedUrl || /not.?found/i.test(String(d.error || ''))) settled.add(d.path);
+        });
+      }
     }
-    await Promise.all(unique.filter((p) => !urls.has(p)).map(async (p) => {
+    // Anything the batch did not settle is asked for one at a time, a few at once (it used to be
+    // all at once, which with hundreds of paths is itself what makes Storage refuse).
+    await runLimited(unique.filter((p) => !settled.has(p)), SIGN_FALLBACK_CONCURRENCY, async (p) => {
       const url = await resolveSignedUrl(p);
       if (url) urls.set(p, url);
-    }));
+    });
     return urls;
   }
 
@@ -918,6 +965,33 @@ const AteWithMeStorage = (() => {
       .eq('id', id);
     return !error;
   }
+
+  // ---------- photos that fail to load once ----------
+  // A signed photo link stays valid for an hour, yet a picture sometimes fails on its first
+  // request (a connection dropped while moving between pages) and loads fine a moment later;
+  // before this, it stayed a broken box until the person left the page and came back. A
+  // failed photo is now asked for again, three times at most. Pictures that load first time are
+  // unaffected, and a dead link (an expired or missing file) just fails the same way as before.
+  const PHOTO_RETRY_DELAYS_MS = [600, 2000, 5000];
+
+  function installPhotoRetry() {
+    if (typeof document === 'undefined' || !document.addEventListener) return;
+    document.addEventListener('error', (event) => {
+      const img = event.target;
+      if (!img || img.tagName !== 'IMG') return;
+      const src = img.getAttribute('src') || '';
+      if (src.indexOf('/storage/v1/object/sign/') === -1) return;
+      const tried = Number(img.dataset.photoRetry || 0);
+      if (tried >= PHOTO_RETRY_DELAYS_MS.length) return;
+      img.dataset.photoRetry = String(tried + 1);
+      setTimeout(() => {
+        if (!img.isConnected || img.getAttribute('src') !== src) return;
+        img.removeAttribute('src');
+        img.src = src;
+      }, PHOTO_RETRY_DELAYS_MS[tried]);
+    }, true);
+  }
+  installPhotoRetry();
 
   return {
     newId,
