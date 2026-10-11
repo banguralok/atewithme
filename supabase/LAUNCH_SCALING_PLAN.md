@@ -15,7 +15,7 @@ at the deploy windows marked below.
 
 ## Progress log
 
-**2026-10-11 (late) — update: the Warbler fix, read retry, write retry (with migration 025) and thumbnails (A5) are all live. A2 (AI limits, migration 024) is still built and waiting; the user deferred it.** The notes below were written earlier the same day.
+**2026-10-11 (later still) — also live: the thumbnail backfill for older photos and the idempotent duplicate report (migration 026). Earlier the same day: the Warbler fix, read retry, write retry (with migration 025) and thumbnails (A5) went live. A2 (AI limits, migration 024) is still built and waiting; the user deferred it.** The notes below were written earlier the same day.
 
 **2026-10-11 — three things in flight, none on production yet.**
 - **Missing trip photo ("At Warbler Way") found and fixed on a branch.** Cause, reproduced on the beta: Storage answers HTTP 429 *"Too many connections issued to the database"* when several signing requests arrive together (10 at once: 3 refused; 40 at once: 16 refused), and `signPaths` swallowed it, so the page drew `<img src="null">` until the next visit. It happens in ordinary use right after a heavy page (My Entries, Ranking). Fix on branch `fix-photo-load-retry`: refused signing requests are retried (3 times, short random waits), a file the batch reports "not found" is not asked for again, per-path fallbacks run 3 at a time, and a signed photo that fails to load is reloaded up to 3 times. Normal case unchanged (one request, no waiting). **This is a scaling finding, not only a bug:** Storage's database connection pool is small on the free/nano compute, so photo-heavy pages hit it first; the compute add-on is the lever if it persists after A5.
