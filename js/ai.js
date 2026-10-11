@@ -77,7 +77,12 @@ const AteWithMeAI = (() => {
     return lastRawResponse;
   }
 
-  async function callGemini(body) {
+  // The proxy answers 429 for two different reasons: Gemini itself is busy (worth one
+  // more try after a short pause) or this person has used today's allowance (a retry
+  // can only fail again, so it says so at once). `reason` tells them apart.
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  async function callGemini(body, attempt = 0) {
     const { data, error } = await supabaseClient.functions.invoke('gemini-proxy', { body });
 
     if (error) {
@@ -98,8 +103,16 @@ const AteWithMeAI = (() => {
 
     if (!data || !data.ok) {
       const status = data && data.status;
+      const reason = data && data.reason;
+      if (status === 429 && !reason && attempt === 0) {
+        await sleep(1200 + Math.random() * 1500);
+        return callGemini(body, 1);
+      }
       const err = new Error((data && data.error) || `Proxy error ${status}`);
-      if (status === 429) err.code = 'RATE_LIMIT';
+      if (reason === 'daily_cap') err.code = 'DAILY_CAP';
+      else if (reason === 'paused') err.code = 'AI_PAUSED';
+      else if (reason === 'too_large') err.code = 'TOO_LARGE';
+      else if (status === 429) err.code = 'RATE_LIMIT';
       else if (status === 404) err.code = 'MODEL_ERROR';
       else if (status >= 500) err.code = 'NETWORK';
       else err.code = 'API_ERROR';
@@ -536,6 +549,15 @@ const AteWithMeAI = (() => {
     }
     if (err && err.code === 'RATE_LIMIT') {
       return 'Hit the free rate limit — wait a minute and try again.';
+    }
+    if (err && err.code === 'DAILY_CAP') {
+      return `${err.message || "You've used today's AI requests."} Everything else in the app keeps working.`;
+    }
+    if (err && err.code === 'AI_PAUSED') {
+      return 'The AI features are paused for a short while. Everything else in the app keeps working — try again later.';
+    }
+    if (err && err.code === 'TOO_LARGE') {
+      return 'That is too much to send to the AI in one go. Try a smaller question or fewer photos.';
     }
     if (err && err.code === 'NETWORK') {
       return `Couldn't reach the AI. ${(err.message || '').replace('Could not reach the AI proxy — ', '') || 'Check your connection and try again.'}`;
