@@ -3,6 +3,17 @@
 Written 2026-10-09. Launch target: 3 days out. Lives under `supabase/` on purpose: `_redirects` returns 404 for
 `/supabase/*`, so the policy and table details below are not served by Netlify.
 
+> ## LAUNCH BLOCKER (recorded 2026-10-11): A1, sign-up email
+> **Do not open sign-up to the public until A1 is done.** The app sends sign-up confirmation, password-reset and (hidden for now)
+> magic-link emails through Supabase's built-in test sender, which only delivers to addresses on your own Supabase team and has a
+> tiny hourly send limit. A stranger who signs up, or forgets a password, would never get the email and would be locked out.
+> Everything else the plan called a blocker is now live (A2 AI limits, A3 database speed, A4 paging, A5 thumbnails); A1 is the one
+> that remains, together with the owner's A6 (backups/Pro) decision.
+> - **Status:** not started. Waiting on decision D2: does the owner have a domain? (Resend or Postmark with a domain; Brevo with one verified sender without.)
+> - **Owner:** you (dashboard work); I verify afterwards from the auth logs.
+> - **Steps:** pick the provider; verify the sender (DNS records if a domain); Supabase dashboard, Authentication, Emails, SMTP Settings: enable custom SMTP with the provider's host, port, user and password; Authentication, Rate Limits: raise the email and sign-in limits to match the provider; then test from an address that is NOT on the team: sign-up, password reset and magic link must each arrive within a minute and not land in spam.
+> - **Done when:** all three emails reach an outside address. This is the first line of the go/no-go checklist below.
+
 **Where we start.** Supabase org is on the **free plan** (checked via the API). Sign-up is **open**. The database is tiny
 today, so none of this hurts yet; everything below is about not falling over when strangers arrive.
 Figures marked (est.) are my estimates from reading the code and the advisors, not measurements. The load test in
@@ -213,7 +224,7 @@ If time runs short, the access matrix (steps 1–2) is the last thing to be cut.
 
 ## Go / no-go checklist (Day 3 evening)
 
-- [ ] Outside-address sign-up, magic link and reset emails arrive
+- [ ] **HARD STOP, A1:** outside-address sign-up, magic link and reset emails arrive
 - [ ] Backup taken; Pro decision made and applied (or accepted risk written down)
 - [ ] Migration 023 live; advisor clean of the performance warnings listed
 - [ ] AI cap and kill switch tested; Gemini budget alert set
@@ -227,7 +238,7 @@ If time runs short, the access matrix (steps 1–2) is the last thing to be cut.
 Done: A3 (migration 023, on production), A4 (paged journal and photo modes, live), pause/delete wording, beta stage, release trail, CI on the beta stage.
 
 **Launch blockers (workstream A), still open**
-- [ ] **A1 sign-up email, YOU (dashboard):** custom SMTP, raise the email and sign-in rate limits, test from an outside address.
+- [ ] **A1 sign-up email, YOU (dashboard), LAUNCH BLOCKER (recorded 2026-10-11, not started, waiting on D2):** custom SMTP, raise the email and sign-in rate limits, test from an outside address. Public sign-up must not open before this is done.
 - [x] **A2 AI hardening, ME:** live 2026-10-11 (fifth release; migration 024 applied to production without a backup, the new proxy deployed, `clever-service` stubbed). Remaining for you: delete `clever-service` in the dashboard, set a budget alert on the Gemini key. Original notes follow: Allow-list and size cap on `gemini-proxy`; per-user daily cap of **5 a day, a constant in `supabase/functions/gemini-proxy/core.mjs` (`DAILY_AI_LIMIT`)**; `ai_usage` + `ai_take_slot(p_limit)` (migration 024); kill switch (`AI_ENABLED=false`); the stray `clever-service` function on production (a copy of the old unprotected proxy that used the same Gemini key) was replaced by a stub that answers HTTP 410 and never touches the key, on 2026-10-11 with the user's yes; the user deletes it in the dashboard later (the stub is not in the repo); YOU set a budget alert on the Gemini key. Decided 2026-10-11: the limit lives in code, not in a setting or a UI; an admin portal that edits it comes later. A parked design for that (an `app_settings` table, `ai_take_slot()` reading it, `admin_get_ai_limit` / `admin_set_ai_limit`, an Insights control) is on the local branch `step9-ai-limit-setting` (its migration 027 was applied to the beta and removed again); reuse it when the portal is built.
 - [x] **A5 thumbnails at upload, ME:** done and live 2026-10-11 (third release). New photos get a 480 px copy beside the original; list cards use it; old photos fall back to the original. Optional: a backfill for existing photos (production has about 6 files).
 - [ ] **A6 backups, YOU:** Pro (daily backups, no pausing when idle), or accept the risk; take a manual backup before migration 024.
