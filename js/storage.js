@@ -898,15 +898,16 @@ const AteWithMeStorage = (() => {
   }
 
   // Looking at an entry is how the notifications about it get answered — a
-  // reaction to your own meal, or someone sharing one with you — so they stop
-  // lighting the bell once you have been to see it.
+  // reaction to your own meal, someone sharing one with you, or an entry
+  // that became fully yours when its old owner's account was erased — so
+  // they stop lighting the bell once you have been to see it.
   async function markEntryNotificationsSeen(entryId) {
     const { error } = await AteWithMeWrites.write(
       () => supabaseClient
         .from('notifications')
         .update({ status: 'actioned' })
         .eq('entry_id', entryId)
-        .in('type', ['reaction', 'shared_with_you'])
+        .in('type', ['reaction', 'shared_with_you', 'entry_transferred'])
         .eq('status', 'pending'),
       { idempotent: true }
     );
