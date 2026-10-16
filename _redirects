@@ -32,3 +32,24 @@
 /CLAUDE.md     /index.html   404!
 /.github/*     /index.html   404!
 /tests/*       /index.html   404!
+
+# Internal working documents (the roadmap, feature notes, the App Store launch
+# guide, the project vision and the technical README) and build-only files
+# (npm's lock files, the Capacitor native-app config) -- none of these is read
+# by the deployed web app or the Android build at runtime, they just happen to
+# sit in the repo root that Netlify publishes whole. RELEASE_NOTES.md is
+# deliberately NOT here: it is written for, and meant to be read by, the
+# people who use 8w/me (see its own first line).
+/ROADMAP.md                  /index.html   404!
+/FEATURES.md                 /index.html   404!
+/VISION.md                   /index.html   404!
+/README.md                   /index.html   404!
+/APP_STORE_LAUNCH_GUIDE.md   /index.html   404!
+/package.json                /index.html   404!
+/package-lock.json           /index.html   404!
+/capacitor.config.json       /index.html   404!
+
+# Two old source-tree archives, superseded by git history, with no reason to
+# be downloadable. Scanned for secrets before this rule was added: none found.
+/_bb5.tar.gz    /index.html   404!
+/_bb5b.tar.gz   /index.html   404!
