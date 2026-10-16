@@ -23,6 +23,19 @@ document.addEventListener('DOMContentLoaded', () => {
   let mode = 'password';
   const inviteId = new URLSearchParams(window.location.search).get('invite');
 
+  // The "redirect" URL param is attacker-controlled (anyone can craft a link
+  // with any value here), so it must never be handed to window.location.href
+  // as-is — that would let a crafted link send a signed-in visitor straight
+  // to another site right after they authenticate. Only a plain, same-site
+  // page name from this app is accepted; anything else (a full URL, a
+  // "//host" trick, or a non-.html path) falls back to the ordinary page.
+  function safeRedirectTarget(raw) {
+    if (typeof raw === 'string' && /^[a-z][a-z0-9-]*\.html(?:[?#][^\s]*)?$/i.test(raw)) {
+      return raw;
+    }
+    return 'entries.html';
+  }
+
   // If an invite id is on the URL, claim it right after authenticating — this
   // covers both "brand new signup" and "already had an account, just signed
   // in" with the same call, and works whether or not it resolves to a share
@@ -104,7 +117,7 @@ document.addEventListener('DOMContentLoaded', () => {
   supabaseClient.auth.getSession().then(async ({ data }) => {
     if (data.session) {
       const params = new URLSearchParams(window.location.search);
-      window.location.href = await resolveRedirect(params.get('redirect') || 'entries.html');
+      window.location.href = await resolveRedirect(safeRedirectTarget(params.get('redirect')));
     }
   });
 
@@ -134,7 +147,7 @@ document.addEventListener('DOMContentLoaded', () => {
       // Signing in is activity — see js/idle-timeout.js.
       if (typeof AteWithMeIdleTimeout !== 'undefined') AteWithMeIdleTimeout.markActive();
       const params = new URLSearchParams(window.location.search);
-      window.location.href = await resolveRedirect(params.get('redirect') || 'entries.html');
+      window.location.href = await resolveRedirect(safeRedirectTarget(params.get('redirect')));
     }
   }
 
