@@ -18,7 +18,11 @@ document.addEventListener('atewithme:ready', async () => {
   const esc = (s) => {
     const d = document.createElement('div');
     d.textContent = (s === null || s === undefined) ? '' : String(s);
-    return d.innerHTML;
+    // innerHTML alone leaves a literal quote mark untouched, which can break
+    // out of an HTML attribute (title=/value=/data-*) wherever this text is
+    // placed there rather than as plain content — so both quote styles are
+    // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
+    return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   };
   const plain = (label) => String(label || '').replace(/^[^\p{L}\p{N}]+/u, '').trim();   // "🍳 Breakfast" → "Breakfast"
   const words = (s) => String(s || '').trim().split(/\s+/).filter(Boolean).length;
