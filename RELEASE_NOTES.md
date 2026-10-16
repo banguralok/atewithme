@@ -4,6 +4,39 @@ Newest first. One entry for every deploy to https://atewithme.netlify.app (the A
 
 ---
 
+## 2026-10-16 (seventh release) — Photo rules, a consistent "no photo" look, and clearer delete screens
+
+### What changed for you
+- **Photos: JPEG, PNG or HEIC only, five per entry** (it was six). If you pick another kind of file, the app now says so instead of quietly ignoring it. Photos you already added are untouched.
+- **Videos can no longer be uploaded, only linked.** Paste a link to a video instead. Videos that were already uploaded still play.
+- **One "no photo" look everywhere.** While you are making or editing an entry the empty spot says "Add Photo"; anywhere you are only looking at an entry (My Entries, trips, the entry page, Ranking, On This Day) it says "No Photo". The guessed food emoji are gone.
+- **Delete screens say exactly what happens.** If you delete your account, an entry you shared passes in full (text, photos and any companion names) to the first person you shared it with. The profile and paused-account screens now say that plainly, and that person gets a notification that the entry is now theirs.
+- **The landing page is more careful.** It says "Delete any time — 30 days to change your mind", no longer promises "no ads", and its small buttons are bigger on touchscreens.
+- Everything else looks and works as before. Nothing about who can see what has changed.
+
+### Under the hood
+- **Photo storage now has rules of its own, not just the app's.** Each stored file may be at most 2 MB and only the kinds above (plus PDF, Word and text for the "attach a file" box) are accepted; each person's photos are capped at 250 MB in total. Before this, only the app held back oversized or odd files, so anything bypassing the app was unchecked.
+- **A file the browser cannot name** (some Word and HEIC files) is now labelled from its extension so the new rules do not wrongly turn it away.
+- **Internal working documents and two old source archives are no longer downloadable from the site.**
+
+### Database
+- **Migration 028** (applied to the beta stage first, then to production on 2026-10-16, before this app change): the photo storage limits above. Deleting or viewing photos is unchanged, and someone at the 250 MB cap can still delete to make room.
+
+### Known gaps, not changed in this release
+- On the beta stage the storage service's own refusal of an oversize or wrong-type file could not be watched happening over the web (no password login exists there), so that part is a checked setting rather than an observed behaviour.
+- A person who reaches the 250 MB cap would see a general "couldn't save" message rather than "storage full". Nobody is near it (production holds about 2 MB in total).
+- The other items from the launch-readiness review (sign-up email, privacy policy, backups and more) are still open.
+
+### How it was checked
+- Migration 028: 111 access checks passed on the beta stage (0 failed, 1 already-known), including 9 new ones for the cap. After applying it to production, the settings and rules there matched the beta stage exactly, and the number of entries, people and stored photos was unchanged.
+- 189 automated tests pass, 14 of them new (including one that fails if the app's list of allowed files and the server's ever disagree).
+- The entry editor was driven in a browser: wrong kinds refused with a message, a sixth photo refused, attachment rules, no video-upload button.
+
+### If something looks wrong
+- The previous app version can be restored from Netlify (Deploys, pick the earlier one, Publish deploy). Migration 028's undo steps are in its header.
+
+---
+
 ## 2026-10-16 (sixth release) — Three security fixes, found in a launch-readiness review
 
 ### What changed for you
