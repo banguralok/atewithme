@@ -174,6 +174,46 @@ begin
       || test_harness.line('invites: but creates no share on the entry it falsely named', test_harness.as_user(c, 'authenticated',
            format($q$select count(*)::text from public.shares where entry_id = %L and shared_with = %L$q$, e1, c)), '0');
 
+    -- ---------- photo storage: size limit, allowed types, per-person total (028) ----------
+    -- Before 028 the bucket had no size limit, no type list and no per-person total. The size
+    -- limit and the type list are enforced by the storage service itself, not by SQL, so they
+    -- can only be CHECKED here (the configuration is what the service reads); the per-person
+    -- total is a database rule and is exercised for real. Seeded as the database owner: c is put
+    -- exactly at the line (250 MB already stored), a is not.
+    insert into storage.objects (bucket_id, name, metadata)
+      values ('photos', c::text || '/' || e1::text || '/seed-photo.jpg', '{"size": 262144000}'::jsonb);
+    v_rep := v_rep
+      || test_harness.line('photo storage: bucket limit is 2 MB per file',
+           (select file_size_limit::text from storage.buckets where id = 'photos'), '2097152')
+      || test_harness.line('photo storage: bucket lists JPEG, PNG and HEIC, and no video or SVG',
+           (select (allowed_mime_types @> array['image/jpeg','image/png','image/heic']
+                    and not (allowed_mime_types && array['video/mp4','video/quicktime','video/webm','image/svg+xml','image/gif','image/webp']))::text
+              from storage.buckets where id = 'photos'), 'true')
+      || test_harness.line('photo storage: someone under the cap can still upload', test_harness.as_user(a, 'authenticated',
+           format($q$with i as (insert into storage.objects (bucket_id, name, metadata) values ('photos', %L, '{"size": 100000}'::jsonb) returning 1) select count(*)::text from i$q$,
+                  a::text || '/' || e1::text || '/new-photo.jpg')), '1')
+      || test_harness.line('photo storage: someone at the cap cannot upload more', test_harness.as_user(c, 'authenticated',
+           format($q$with i as (insert into storage.objects (bucket_id, name, metadata) values ('photos', %L, '{"size": 100000}'::jsonb) returning 1) select count(*)::text from i$q$,
+                  c::text || '/' || e1::text || '/another.jpg')), 'ERR:42501')
+      || test_harness.line('photo storage: the cap measures only the caller (a is unaffected by c being full)', test_harness.as_user(a, 'authenticated',
+           'select public.bb_photos_within_cap()::text'), 'true')
+      || test_harness.line('photo storage: the caller at the cap is told so', test_harness.as_user(c, 'authenticated',
+           'select public.bb_photos_within_cap()::text'), 'false')
+      || test_harness.line('photo storage: the cap check cannot be called signed out', test_harness.as_user(null, 'anon',
+           'select public.bb_photos_within_cap()::text'), 'ERR:42501');
+    -- The storage service flips this switch for its own deletes; a plain SQL delete from
+    -- storage.objects is otherwise refused (42501) by a built-in guard, which is not what is
+    -- being tested here -- only whether OUR cap gets in the way of making room.
+    perform set_config('storage.allow_delete_query', 'true', true);
+    v_rep := v_rep
+      || test_harness.line('photo storage: someone at the cap can still delete to make room', test_harness.as_user(c, 'authenticated',
+           format($q$with d as (delete from storage.objects where bucket_id = 'photos' and name = %L returning 1) select count(*)::text from d$q$,
+                  c::text || '/' || e1::text || '/seed-photo.jpg')), '1')
+      || test_harness.line('photo storage: and can upload again afterwards', test_harness.as_user(c, 'authenticated',
+           format($q$with i as (insert into storage.objects (bucket_id, name, metadata) values ('photos', %L, '{"size": 100000}'::jsonb) returning 1) select count(*)::text from i$q$,
+                  c::text || '/' || e1::text || '/after-delete.jpg')), '1');
+    perform set_config('storage.allow_delete_query', 'false', true);
+
     -- Migration 018 meant to block NEW shares to a paused account. The share picker already
     -- hides paused people; the database check cannot see the recipient's profile, so it does
     -- not block. Low severity; left as is (decision 2026-10-10), so it stays a KNOWN line.

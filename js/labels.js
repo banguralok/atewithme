@@ -572,6 +572,32 @@ function isHeicFile(file) {
     || file.type === 'image/heic' || file.type === 'image/heif';
 }
 
+// The only kinds of file a person may add. Pictures: JPEG, PNG, HEIC/HEIF. The "attach a file"
+// box also takes PDF, Word and plain text. This is the same list the storage bucket itself
+// accepts (supabase/migrations/028), so the app turns a wrong file away politely here instead
+// of the server refusing it in the middle of a save. A phone usually reports the type; some
+// desktop browsers report none (or "octet-stream") for .heic or .docx, and then the file name
+// decides. A type that IS reported always wins, so photo.jpg holding a WebP is turned away.
+const PICTURE_TYPES_BY_EXTENSION = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', heif: 'image/heif' };
+const ATTACHMENT_TYPES_BY_EXTENSION = {
+  ...PICTURE_TYPES_BY_EXTENSION,
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  txt: 'text/plain',
+};
+
+// The canonical type of an accepted file, or null when the file is not one of the allowed kinds.
+function acceptedFileType(file, typesByExtension) {
+  const allowed = Object.values(typesByExtension);
+  const declared = String((file && file.type) || '').toLowerCase().replace('image/jpg', 'image/jpeg');
+  if (declared && declared !== 'application/octet-stream') return allowed.includes(declared) ? declared : null;
+  const extension = (/\.([a-z0-9]+)$/i.exec((file && file.name) || '') || [])[1];
+  return (extension && typesByExtension[extension.toLowerCase()]) || null;
+}
+const isAcceptedPhotoFile = (file) => acceptedFileType(file, PICTURE_TYPES_BY_EXTENSION) !== null;
+const acceptedAttachmentType = (file) => acceptedFileType(file, ATTACHMENT_TYPES_BY_EXTENSION);
+
 async function normalizeToDecodableImage(file) {
   if (!isHeicFile(file)) return file;
   if (typeof heic2any === 'undefined') {

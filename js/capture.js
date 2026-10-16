@@ -37,11 +37,13 @@ document.addEventListener('atewithme:ready', async () => {
     bar: $('cap-bar'), barMsg: $('cap-bar-msg'), draftBtn: $('cap-draft-btn'), saveBtn: $('cap-save-btn'),
   };
 
-  const MAX_PHOTOS = 6;
+  const MAX_PHOTOS = 5;
   const MAX_PHOTO_BYTES = 700 * 1024;
   const MAX_VIDEOS = 4;
-  const MAX_VIDEO_FILE_BYTES = 3 * 1024 * 1024;
   const MAX_FILE_BYTES = 1.5 * 1024 * 1024;
+  // A phone photo is normally 1-5 MB; anything past this is a RAW/ProRAW or a scan, which the
+  // browser cannot shrink reliably (it can run the tab out of memory), so ask for a normal photo.
+  const MAX_SOURCE_PHOTO_BYTES = 25 * 1024 * 1024;
   const DATE_RELEVANT = ['birthday', 'anniversary', 'celebration', 'other'];
 
   const profile = (typeof AteWithMeProfile !== 'undefined' && AteWithMeProfile.get()) || {};
@@ -232,14 +234,17 @@ document.addEventListener('atewithme:ready', async () => {
   // ============================================================
   // photos (shared by the box and the Photos sheet)
   // ============================================================
-  const looksLikeImage = (file) => (file.type
-    ? file.type.startsWith('image/')
-    : /\.(heic|heif|jpe?g|png|gif|webp|bmp|tiff?)$/i.test(file.name));
+  // JPEG, PNG and HEIC only (isAcceptedPhotoFile, js/labels.js) -- the storage bucket enforces the same list.
+  const looksLikeImage = isAcceptedPhotoFile;
 
   async function addPhotos(files) {
+    let turnedAway = 0;
+    let tooBig = 0;
+    let full = false;
     for (const file of Array.from(files || [])) {
-      if (entry.photos.length >= MAX_PHOTOS) { say(`Up to ${MAX_PHOTOS} photos per entry.`, 'error'); break; }
-      if (!looksLikeImage(file)) continue;
+      if (entry.photos.length >= MAX_PHOTOS) { say(`Up to ${MAX_PHOTOS} photos per entry.`, 'error'); full = true; break; }
+      if (!looksLikeImage(file)) { turnedAway += 1; continue; }
+      if (file.size > MAX_SOURCE_PHOTO_BYTES) { tooBig += 1; continue; }
       if (isHeicFile(file)) say('Converting HEIC photo…');
       try {
         const photo = await decodePhotoForUpload(file, { maxBytes: MAX_PHOTO_BYTES });
@@ -250,6 +255,8 @@ document.addEventListener('atewithme:ready', async () => {
         say(`Couldn't process that photo: ${err && err.message ? err.message : 'unknown error'}`, 'error');
       }
     }
+    if (!full && turnedAway) say(turnedAway === 1 ? 'Only JPEG, PNG or HEIC photos can be added — that file was left out.' : `Only JPEG, PNG or HEIC photos can be added — ${turnedAway} files were left out.`, 'error');
+    else if (!full && tooBig) say('That photo file is very large (over 25 MB) — try a regular photo rather than a RAW or ProRAW one.', 'error');
     renderPhotos();
     renderTiles();
     renderPreview();
@@ -284,7 +291,7 @@ document.addEventListener('atewithme:ready', async () => {
   el.box.addEventListener('drop', (e) => { if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) { e.preventDefault(); addPhotos(e.dataTransfer.files); } });
   // paste a photo straight in
   el.text.addEventListener('paste', (e) => {
-    const files = Array.from((e.clipboardData && e.clipboardData.files) || []).filter(looksLikeImage);
+    const files = Array.from((e.clipboardData && e.clipboardData.files) || []).filter((f) => /^image\//i.test(f.type));
     if (files.length) { e.preventDefault(); addPhotos(files); }
   });
 
@@ -1093,9 +1100,12 @@ document.addEventListener('atewithme:ready', async () => {
   $('d-file').addEventListener('change', () => {
     const file = $('d-file').files[0]; $('d-file').value = '';
     if (!file) return;
+    // The same list the storage bucket accepts (acceptedAttachmentType, js/labels.js).
+    const kind = acceptedAttachmentType(file);
+    if (!kind) { $('d-file-status').textContent = '⚠️ That kind of file can\'t be attached — use a JPEG, PNG or HEIC picture, or a PDF, Word or text file.'; $('d-file-status').classList.add('error'); return; }
     if (file.size > MAX_FILE_BYTES) { $('d-file-status').textContent = '⚠️ That file is a bit too big (max 1.5MB) — try a smaller one, or use a link instead.'; $('d-file-status').classList.add('error'); return; }
     const reader = new FileReader();
-    reader.onload = () => { entry.ingredientsFile = { name: file.name, type: file.type, size: file.size, dataUrl: reader.result }; touch('ingredientsFile'); $('d-file-status').textContent = `✅ “${file.name}” attached.`; $('d-file-status').classList.remove('error'); renderFile(); afterSheetChange(); };
+    reader.onload = () => { entry.ingredientsFile = { name: file.name, type: kind, size: file.size, dataUrl: reader.result }; touch('ingredientsFile'); $('d-file-status').textContent = `✅ “${file.name}” attached.`; $('d-file-status').classList.remove('error'); renderFile(); afterSheetChange(); };
     reader.onerror = () => { $('d-file-status').textContent = '⚠️ Something went wrong reading that file — mind trying again?'; $('d-file-status').classList.add('error'); };
     reader.readAsDataURL(file);
   });
@@ -1148,13 +1158,11 @@ document.addEventListener('atewithme:ready', async () => {
 
   // ---------- PHOTOS & VIDEO ----------
   makeSheet('media', 'Keep the moment', 'Photos & video', `
-    <div class="field-group"><span class="field-label">Photos</span><span class="field-sublabel">Up to ${MAX_PHOTOS} — we shrink them a little to save space.</span>
+    <div class="field-group"><span class="field-label">Photos</span><span class="field-sublabel">Up to ${MAX_PHOTOS}, JPEG, PNG or HEIC — we shrink them a little to save space.</span>
       <div class="photo-grid" id="mp-grid"></div><p class="upload-status" id="mp-status"></p></div>
-    <div class="field-group"><span class="field-label">Video</span><span class="field-sublabel">Short clips upload directly — for longer ones, paste a link.</span>
+    <div class="field-group"><span class="field-label">Video</span><span class="field-sublabel">Videos can't be uploaded — paste a link to one instead.</span>
       <div class="video-list" id="mv-list"></div>
-      <button type="button" class="file-upload-btn" id="mv-upload" style="margin-top:12px">🎬 Upload a short clip</button>
-      <input type="file" id="mv-input" accept="video/*" hidden>
-      <div class="video-link-row"><input id="mv-link" class="text-input" type="url" placeholder="…or paste a video link (YouTube, Instagram, phone backup)" autocomplete="off"><button type="button" class="btn-add-link" id="mv-add">Add</button></div>
+      <div class="video-link-row"><input id="mv-link" class="text-input" type="url" placeholder="Paste a video link" autocomplete="off"><button type="button" class="btn-add-link" id="mv-add">Add</button></div>
       <p class="upload-status" id="mv-status"></p></div>`,
     { populate: () => { renderMediaSheet(); } });
 
@@ -1171,7 +1179,7 @@ document.addEventListener('atewithme:ready', async () => {
       return `<div class="video-row"><div class="video-row-icon">${icon}</div><span class="video-row-name">${esc(v.kind === 'file' ? v.name : v.url)}</span><button type="button" class="video-row-remove" data-vrm="${i}" aria-label="Remove this video">✕</button></div>`;
     }).join('');
     const atMax = entry.videos.length >= MAX_VIDEOS;
-    $('mv-upload').disabled = atMax; $('mv-add').disabled = atMax;
+    $('mv-add').disabled = atMax;
   }
   $('sheet-media').addEventListener('click', (e) => {
     if (e.target.closest('[data-add]')) { el.photoInput.click(); return; }
@@ -1183,18 +1191,6 @@ document.addEventListener('atewithme:ready', async () => {
   $('sheet-media').addEventListener('change', (e) => {
     const cap = e.target.closest('[data-cap]');
     if (cap) { entry.photos[Number(cap.dataset.cap)].caption = cap.value.trim() || null; touch('photos'); scheduleSave(300); }
-  });
-  $('mv-upload').addEventListener('click', () => $('mv-input').click());
-  $('mv-input').addEventListener('change', () => {
-    const file = $('mv-input').files && $('mv-input').files[0]; $('mv-input').value = '';
-    if (!file) return;
-    const st = $('mv-status'); st.classList.remove('error'); st.textContent = '';
-    if (entry.videos.length >= MAX_VIDEOS) { st.textContent = `You've reached the ${MAX_VIDEOS}-video limit for this entry.`; st.classList.add('error'); return; }
-    if (file.size > MAX_VIDEO_FILE_BYTES) { st.textContent = '⚠️ That clip is a bit too big (max 3MB) — try a shorter one, or paste a link instead.'; st.classList.add('error'); return; }
-    const reader = new FileReader();
-    reader.onload = () => { entry.videos.push({ kind: 'file', name: file.name, type: file.type, size: file.size, dataUrl: reader.result }); touch('videos'); renderMediaSheet(); afterSheetChange(); };
-    reader.onerror = () => { st.textContent = '⚠️ Something went wrong reading that clip — mind trying again?'; st.classList.add('error'); };
-    reader.readAsDataURL(file);
   });
   function addVideoLink() {
     const st = $('mv-status'); const raw = $('mv-link').value.trim(); if (!raw) return;
