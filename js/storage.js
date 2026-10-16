@@ -111,10 +111,25 @@ const AteWithMeStorage = (() => {
 
   // ---------- media: upload (save) and signed-url resolution (fetch) ----------
 
-  function dataUrlToBlob(dataUrl) {
+  // The type a file is stored under when the browser could not say what it is (some systems read
+  // a .docx or .heic as "octet-stream"). The photos bucket only accepts a short list of types
+  // (supabase/migrations/028), so an unlabelled file would be refused; a name outside the list stays
+  // unlabelled and the server turns it away.
+  const MEDIA_TYPE_BY_EXTENSION = {
+    jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', heif: 'image/heif',
+    pdf: 'application/pdf', doc: 'application/msword', txt: 'text/plain',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  };
+  function mediaTypeForName(filename) {
+    const extension = (/\.([a-z0-9]+)$/i.exec(filename || '') || [])[1];
+    return (extension && MEDIA_TYPE_BY_EXTENSION[extension.toLowerCase()]) || '';
+  }
+
+  function dataUrlToBlob(dataUrl, fallbackType) {
     const [header, base64] = dataUrl.split(',');
     const mimeMatch = /data:(.*?);base64/.exec(header);
-    const mimeType = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+    const declared = mimeMatch ? mimeMatch[1] : '';
+    const mimeType = declared && declared !== 'application/octet-stream' ? declared : (fallbackType || 'application/octet-stream');
     const binary = atob(base64);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
@@ -127,7 +142,7 @@ const AteWithMeStorage = (() => {
 
   async function uploadMedia(entryId, dataUrl, filename, opts) {
     const userId = await currentUserId();
-    const blob = dataUrlToBlob(dataUrl);
+    const blob = dataUrlToBlob(dataUrl, mediaTypeForName(filename));
     const path = (opts && opts.path) || `${userId}/${entryId}/${newId()}-${filename}`;
     const options = {
       contentType: blob.type,
@@ -240,11 +255,11 @@ const AteWithMeStorage = (() => {
         results.push(video);
       } else if (video.path) {
         results.push({ kind: 'file', name: video.name, type: video.type, size: video.size, path: video.path });
-      } else if (video.dataUrl) {
-        const path = await uploadMedia(entryId, video.dataUrl, video.name || 'video');
-        video.path = path;
-        results.push({ kind: 'file', name: video.name, type: video.type, size: video.size, path });
       }
+      // A video FILE that has not been uploaded yet (video.dataUrl and no path) is dropped on
+      // purpose: videos are links only now and the storage bucket refuses video types. Nothing
+      // in the app makes one any more; this only catches a draft started before that change.
+      // Files already stored (video.path, above) are kept and still play.
     }
     return results;
   }
