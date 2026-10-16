@@ -21,7 +21,10 @@
 //     their own journal, not a dangling reference to someone who no longer
 //     exists. The memory survives; only the attribution and account go.
 //     (Why "first": with no obviously fairer rule when an entry was shared
-//     with several people, simplest-to-reason-about wins.)
+//     with several people, simplest-to-reason-about wins.) The new owner is
+//     told in their own notifications — this used to happen silently, which
+//     meant a person could wake up owning an entry (and whatever companion
+//     names are in it) with no idea it had happened.
 //   - Otherwise — nobody else ever had access — its photos/videos/files are
 //     actually removed from Storage, since nothing survives it.
 // Only after every entry is handled does the auth user itself get deleted,
@@ -66,8 +69,28 @@ async function deleteEntryPhotos(admin: ReturnType<typeof createClient>, userId:
   }
 }
 
+// Also best-effort, same reasoning: the transfer itself already happened by the time this
+// runs, so a failure to write the notification is a missed heads-up, never a reason to
+// undo or retry the real work. notifications.other_user_id references profiles(id) ON
+// DELETE SET NULL (not cascade), so this row survives the departing owner's own row being
+// deleted moments later — it does not vanish with them.
+async function notifyNewOwner(admin: ReturnType<typeof createClient>, newOwnerId: string, formerOwnerId: string, entryId: string, food: string | null) {
+  try {
+    const label = (food && food.trim()) || 'a meal';
+    await admin.from('notifications').insert({
+      user_id: newOwnerId,
+      type: 'entry_transferred',
+      entry_id: entryId,
+      other_user_id: formerOwnerId,
+      message: `📖 "${label}" is now fully yours. Its owner closed their account, so this memory — and everything in it — stays with you.`,
+    });
+  } catch (_e) {
+    // Swallow — see comment above.
+  }
+}
+
 async function eraseOneAccount(admin: ReturnType<typeof createClient>, userId: string) {
-  const { data: entries } = await admin.from('entries').select('id').eq('owner_id', userId);
+  const { data: entries } = await admin.from('entries').select('id, food').eq('owner_id', userId);
   let transferred = 0;
   let erased = 0;
 
@@ -83,6 +106,7 @@ async function eraseOneAccount(admin: ReturnType<typeof createClient>, userId: s
     if (firstShare) {
       await admin.from('entries').update({ owner_id: firstShare.shared_with }).eq('id', entry.id);
       await admin.from('shares').delete().eq('entry_id', entry.id);
+      await notifyNewOwner(admin, firstShare.shared_with, userId, entry.id, entry.food);
       transferred += 1;
     } else {
       await deleteEntryPhotos(admin, userId, entry.id);
