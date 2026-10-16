@@ -159,6 +159,18 @@
   /* hit targets: 24px floor everywhere, 44px for touch */
   @media (pointer: coarse) {
     :where(button, .chip, .btn, .tab, .icon-btn, .link-pill) { min-block-size: 44px; }
+
+    /* The :where() floor above loses to rules elsewhere that set the same or an adjacent
+       property with higher specificity (or, for .btn-sm below, equal specificity but a
+       later source position), so on a real touchscreen two of these stayed under 44px:
+       .icon-btn is 40px wide and the floor above only covers height, never width; .brand
+       isn't in the :where() list at all, so its height was only ever the logo image's own
+       height, which a later media query shrinks to 38px. (.btn-sm's fix is next to what it
+       overrides, below.) Scoped to coarse pointers only, so the deliberately compact
+       desktop sizing (a mouse needs no 44px floor) is untouched. Found and fixed
+       2026-10-16; nothing else about either of these two changes. */
+    .icon-btn { min-inline-size: 44px; }
+    .brand { min-block-size: 44px; }
   }
 
   /* Page frame shared by every screen */
@@ -619,6 +631,13 @@
   .btn-danger:hover:not(:disabled) { background: color-mix(in oklab, var(--danger) 22%, transparent); }
 
   .btn-sm { --btn-h: 38px; padding: 0 1.05rem; font-size: .88rem; }
+  /* On a real touchscreen, .btn's own min-block-size: var(--btn-h) has higher specificity
+     than the :where() touch floor above, which would otherwise be defeated here by the
+     38px default -- same cascade fact as .btn-sm being later in this file than that floor
+     rule either way. Scoped to coarse pointers only; a mouse keeps the compact 38px. */
+  @media (pointer: coarse) {
+    .btn-sm { --btn-h: 44px; }
+  }
   .btn-large { --btn-h: 58px; padding: 0 2rem; font-size: 1.04rem; }
 
   .btn-geo, .btn-add-link, .file-upload-btn, .link-pill {
