@@ -41,8 +41,9 @@ document.addEventListener('atewithme:ready', async () => {
   const MAX_PHOTO_BYTES = 700 * 1024;
   const MAX_VIDEOS = 4;
   const MAX_FILE_BYTES = 1.5 * 1024 * 1024;
-  // A phone photo is normally 1-5 MB; anything past this is a RAW/ProRAW or a scan, which the
-  // browser cannot shrink reliably (it can run the tab out of memory), so ask for a normal photo.
+  // Phone photos run 1.5-6 MB (12-24 MP), 10-20 MB at 48-50 MP; only 200 MP modes (25-40 MB) pass this
+  // line. Those decode to roughly a gigabyte of pixels, which can run the tab out of memory, so ask
+  // for a standard-resolution photo. (RAW/ProRAW is a DNG and is already refused by type.)
   const MAX_SOURCE_PHOTO_BYTES = 25 * 1024 * 1024;
   const DATE_RELEVANT = ['birthday', 'anniversary', 'celebration', 'other'];
 
@@ -256,7 +257,7 @@ document.addEventListener('atewithme:ready', async () => {
       }
     }
     if (!full && turnedAway) say(turnedAway === 1 ? 'Only JPEG, PNG or HEIC photos can be added — that file was left out.' : `Only JPEG, PNG or HEIC photos can be added — ${turnedAway} files were left out.`, 'error');
-    else if (!full && tooBig) say('That photo file is very large (over 25 MB) — try a regular photo rather than a RAW or ProRAW one.', 'error');
+    else if (!full && tooBig) say('That photo file is very large (over 25 MB), probably from a 200 MP or high-resolution camera mode — try a standard-resolution photo instead.', 'error');
     renderPhotos();
     renderTiles();
     renderPreview();
