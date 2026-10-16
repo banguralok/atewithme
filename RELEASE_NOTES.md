@@ -4,6 +4,32 @@ Newest first. One entry for every deploy to https://atewithme.netlify.app (the A
 
 ---
 
+## 2026-10-16 (sixth release) — Three security fixes, found in a launch-readiness review
+
+### What changed for you
+- Nothing looks different. This release is three fixes found while reviewing the app for the public launch, closing real gaps before they could be used against anyone. No feature, screen or wording changed.
+
+### Under the hood
+- **A crafted sign-in link could send a signed-in visitor to another site.** The link that brings someone back to a particular page after signing in (used by the invite flow) was trusted as-is. It now only accepts a plain page name of this app's own; anything else — a full web address, a `//other-site` trick, a `javascript:` link — is ignored and the person goes to their journal instead.
+- **A shared dish name, caption or place name containing a quote mark could add working markup to another person's page.** Every page's text-cleaning helper protected plain text correctly, but not the handful of places that reuse the same text inside an HTML attribute (a button's screen-reader label, a saved caption's value). Since a dish name and a caption are exactly what travels between people through sharing, this could reach someone else's real screen, not only your own. All 20 of the app's text-cleaning helpers now also encode quote marks; two files already did this correctly and were untouched.
+- **Accepting an invite could be used to grant access to an entry that was never actually shared.** Logging an invite never checked that it named an entry the inviter owned, and accepting one wrote the share without checking either. Both checks are now in place, independently of each other.
+
+### Database
+- **Migration 027** (applied to the beta stage first, then to production on 2026-10-16): the invite table's insert rule now requires owning the entry it names, and the function that accepts an invite re-checks that ownership again before granting access. Adds no column and changes no existing data.
+
+### Known gaps, not changed in this release
+- This release closes what a focused security review found; it is not a claim that nothing else remains. The sign-up email blocker, the missing privacy policy and the other items from the launch-readiness review are still open.
+
+### How it was checked
+- The sign-in link fix: 11 crafted inputs (full addresses, `//host` tricks, `javascript:` links) all fell back safely, 4 ordinary ones passed through unchanged, and the real sign-in page was loaded with an attack link with no errors.
+- The attribute fix: a crafted title run through the real, loaded function produced no extra attributes on the resulting element, and ordinary text with an apostrophe, brackets and an ampersand came out identical to before, in both plain-text and attribute use.
+- Migration 027: 102 access checks passed on the beta stage (0 failed), including five new tests built for this fix — the attack is blocked, and a real invite from a real owner, or one with no entry attached, still works exactly as before. Production's policy and function were then compared with the tested beta result (identical), with profiles, entries and shares row counts unchanged.
+
+### If something looks wrong
+- The previous app version can be restored from Netlify (Deploys, pick the earlier one, Publish deploy). Migration 027's undo steps are in its header.
+
+---
+
 ## 2026-10-11 (fifth release) — The AI features get a daily allowance and a guard
 
 ### What changed for you
