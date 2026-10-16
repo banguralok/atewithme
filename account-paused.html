@@ -1,3 +1,9 @@
+<!--
+  account-paused.html
+  Shown to a signed-in user whose account is paused: explains what pausing means, lets
+  them resume, or request full deletion (30-day countdown, type DELETE to confirm).
+  Logic in account-paused.js.
+-->
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -41,7 +47,7 @@
 
     <div id="delete-offer-wrap" style="margin-top: 36px; padding-top: 24px; border-top: 2px solid var(--cream-2);">
       <p class="field-sublabel" style="margin-top: 0;">
-        Not coming back? You can request full deletion instead of just pausing — entries nobody else ever saw are permanently erased, entries you'd shared become the other person's own going forward, and this account can never sign in again.
+        Not coming back? You can request full deletion instead of just pausing — entries nobody else ever saw are permanently erased, any entry you'd shared transfers in full (its text, photos and any companion names in it) to the first person you shared that entry with, and this account can never sign in again.
       </p>
       <button type="button" class="btn-ghost" id="show-delete-btn" style="padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">Request Account Deletion</button>
 

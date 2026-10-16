@@ -27,7 +27,7 @@ document.addEventListener('atewithme:ready', () => {
       stateKicker.textContent = 'scheduled for deletion';
       stateHeading.textContent = '🗑️ Your Account Will Be Deleted';
       pausedSinceLine.textContent = `Requested ${dateLabel(profile.deletionRequestedAt)} — permanently erased on ${dateLabel(eraseOn.toISOString())} unless you resume before then.`;
-      stateExplanation.textContent = "Until then, this behaves like a pause: nobody can find you to start a new share, and entries you've already shared stay with the people you shared them with. Entries nobody else ever saw will be permanently erased on that date. Entries you'd shared become the other person's own, so what you shared with them never disappears. Sign back in and resume any time before the date above to cancel this completely — nothing is touched until then.";
+      stateExplanation.textContent = "Until then, this behaves like a pause: nobody can find you to start a new share, and entries you've already shared stay with the people you shared them with. Entries nobody else ever saw will be permanently erased on that date. Any entry you'd shared transfers in full — its text, photos and any companion names in it — to the first person you shared that entry with, so what you shared with them never disappears. Sign back in and resume any time before the date above to cancel this completely — nothing is touched until then.";
       resumeBtn.textContent = '▶️ Cancel Deletion & Resume';
       deleteOfferWrap.style.display = 'none';
     } else if (profile.pausedAt) {
