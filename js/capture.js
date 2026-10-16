@@ -685,7 +685,6 @@ document.addEventListener('atewithme:ready', async () => {
     const title = e.food.trim() || 'Your dish';
     const photo = e.photos[0] && (e.photos[0].url || e.photos[0].dataUrl);
     const cuis = cuisineLabel(e.cuisine);
-    const emoji = (cuis.split(' ')[0].match(/\p{Extended_Pictographic}/u)) ? cuis.split(' ')[0] : '🍽️';
     const HUES = [6, 16, 26, 36, 46, 58, 92, 128, 350];
     let hi = 7; const seed = String(e.cuisine || e.food || 'x');
     for (let i = 0; i < seed.length; i++) hi = (hi * 31 + seed.charCodeAt(i)) % 9973;
@@ -700,7 +699,7 @@ document.addEventListener('atewithme:ready', async () => {
     el.preview.innerHTML = `
       <article class="entry-card">
         <div class="entry-card-link">
-          <div class="entry-media" style="--h: ${hue}">${photo ? `<img src="${esc(photo)}" alt="">` : `<div class="entry-plate" aria-hidden="true">${emoji}</div>`}</div>
+          <div class="entry-media" style="--h: ${hue}">${photo ? `<img src="${esc(photo)}" alt="">` : `<div class="entry-plate">${svg('camera')}<span>Add Photo</span></div>`}</div>
           <div class="entry-card-main">
             <div class="entry-card-top"><span class="entry-when">${esc(when)}</span></div>
             <h3>${esc(title)}</h3>

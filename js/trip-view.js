@@ -70,9 +70,12 @@ document.addEventListener('atewithme:ready', async () => {
   }
 
   // The picture slot at the left of each card. An entry with a photo shows its cover; one
-  // without shows an invitation to add one (not a made-up picture), which opens that entry's
-  // photos straight away. The same card styles as the entries list (js/entries-list.js).
-  function entryMediaHtml(entry, viewHref, title) {
+  // without shows the same "No Photo" placeholder the entries list uses (js/entries-list.js)
+  // -- this used to be its own "Add a photo" tile with a shortcut straight into editing,
+  // which read as a different, inconsistent treatment from every other list in the app.
+  // Viewing is viewing here, same as everywhere else; both branches open the entry the same
+  // way and are equally decorative (the card's own title link carries the real destination).
+  function entryMediaHtml(entry, viewHref) {
     const hasPhoto = !!(entry.photos && entry.photos.length);
     const cover = entry.photos && entry.photos[0] && (entry.photos[0].thumbUrl || entry.photos[0].url);
     if (hasPhoto) {
@@ -81,8 +84,8 @@ document.addEventListener('atewithme:ready', async () => {
         ? `<img src="${escapeHtmlTripView(cover)}" alt="" loading="lazy" decoding="async">`
         : ''}${count > 1 ? `<span class="entry-photo-count">${count}</span>` : ''}</a>`;
     }
-    return `<a class="entry-media entry-media-add" href="entry.html?id=${encodeURIComponent(entry.id)}#media" aria-label="Add a photo to ${escapeHtmlTripView(title)}">
-      ${AteWithMeIcons.svg('camera')}<span>Add a photo</span></a>`;
+    return `<a class="entry-media" href="${viewHref}" tabindex="-1" aria-hidden="true">
+      <div class="entry-plate">${AteWithMeIcons.svg('camera')}<span>No Photo</span></div></a>`;
   }
 
   // A warm nudge above the list when some meals have no photo yet.
@@ -105,7 +108,7 @@ document.addEventListener('atewithme:ready', async () => {
     return `
         <div class="entry-card">
           <div class="entry-card-link">
-            ${entryMediaHtml(entry, viewHref, title)}
+            ${entryMediaHtml(entry, viewHref)}
             <a class="entry-card-main" href="${viewHref}">
               <h3>${escapeHtmlTripView(title)}</h3>
               <div class="entry-card-tags">
