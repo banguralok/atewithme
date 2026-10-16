@@ -1308,7 +1308,8 @@
   .on-this-day-photo, .on-this-day-photo-placeholder {
     inline-size: 56px; block-size: 56px; flex: none; border-radius: 16px; object-fit: cover;
   }
-  .on-this-day-photo-placeholder { display: grid; place-items: center; background: var(--grad-soft); font-size: 1.5rem; color: var(--accent); }
+  .on-this-day-photo-placeholder { display: grid; place-items: center; background: var(--grad-soft); color: var(--accent); }
+  .on-this-day-photo-placeholder .icn { inline-size: 1.3rem; block-size: 1.3rem; margin: 0; }
   .on-this-day-info { display: flex; flex-direction: column; gap: 1px; min-inline-size: 0; }
   .on-this-day-label { font: 500 .66rem var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
   .on-this-day-info strong { font-family: var(--font-display); font-weight: 650; font-size: 1.02rem; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1376,29 +1377,24 @@
   }
   .entry-media img { inline-size: 100%; block-size: 100%; object-fit: cover; transition: transform .6s var(--ease); }
   .entry-card:hover .entry-media img { transform: scale(1.06); }
+  /* No photo: the same icon and wording everywhere an entry can show one (a cuisine-guessed
+     emoji used to differ by page, which read as inconsistent) -- "No Photo" wherever an entry
+     is only being looked at, "Add Photo" wherever it is being made or edited (see capture.js). */
   .entry-plate {
-    inline-size: 100%; block-size: 100%; display: grid; place-items: center; font-size: 2.6rem;
+    inline-size: 100%; block-size: 100%; display: grid; place-items: center; gap: 4px;
+    color: #fff; text-shadow: 0 8px 18px rgb(0 0 0 / .35);
     background:
       radial-gradient(circle at 26% 20%, hsl(var(--h) 100% 72% / .85), transparent 58%),
       radial-gradient(circle at 88% 96%, hsl(calc(var(--h) + 28) 95% 52% / .8), transparent 66%),
       hsl(var(--h) 70% 30%);
   }
-  .entry-plate { text-shadow: 0 8px 18px rgb(0 0 0 / .35); }
+  .entry-plate .icn { inline-size: 1.5rem; block-size: 1.5rem; margin: 0; opacity: .92; }
+  .entry-plate span { font-size: .66rem; font-weight: 650; letter-spacing: .01em; }
   .entry-photo-count { position: absolute; inset: auto 6px 6px auto; padding: 2px 8px; border-radius: var(--r-pill); background: rgb(0 0 0 / .55); color: #fff; font: 600 .66rem var(--font-mono); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 
   .entry-card-main { min-inline-size: 0; }
   a.entry-card-main { display: block; }
 
-  /* a meal with no photo: an invitation to add one, in the picture's place (the trip page) */
-  .entry-media-add {
-    display: grid; place-content: center; justify-items: center; gap: 6px; text-align: center; padding: 8px;
-    background: var(--accent-soft); color: var(--accent);
-    box-shadow: none; border: 1.5px dashed color-mix(in oklab, var(--accent) 55%, var(--line));
-    font-size: .74rem; font-weight: 600; line-height: 1.2;
-    transition: background .15s, border-color .15s, transform .15s var(--ease-spring);
-  }
-  .entry-media-add .icn { margin: 0; font-size: 1.35rem; }
-  .entry-media-add:hover, .entry-media-add:focus-visible { background: color-mix(in oklab, var(--accent-soft) 70%, var(--accent)); border-color: var(--accent); transform: scale(1.03); }
 
   /* the nudge above a trip's list when some meals have no photo yet */
   .trip-photo-nudge {
@@ -1457,7 +1453,8 @@
 
   @media (max-width: 560px) {
     .entry-media { inline-size: 84px; border-radius: 18px; }
-    .entry-plate { font-size: 2.1rem; }
+    .entry-plate .icn { inline-size: 1.25rem; block-size: 1.25rem; }
+    .entry-plate span { font-size: .6rem; }
     .entry-card-link { gap: 12px; padding: 10px 14px 10px 10px; }
     .entry-card-main h3 { font-size: 1.12rem; }
   }
@@ -1470,8 +1467,12 @@
     box-shadow: var(--sh-2); isolation: isolate;
   }
   .story-hero-photo { inline-size: 100%; aspect-ratio: 16 / 10; object-fit: cover; background: var(--well); }
+  /* No icon or text here on purpose -- it moved into .story-hero-overlay's own badge row
+     (entry-view.js), which cannot collide with anything since it only ever adds one more
+     line to a box that grows to fit its content. This is just the tinted background a
+     photo would otherwise fill. */
   .story-hero-placeholder {
-    inline-size: 100%; aspect-ratio: 16 / 10; display: grid; place-items: center; font-size: clamp(4rem, 14vw, 7rem);
+    inline-size: 100%; aspect-ratio: 16 / 10;
     background:
       radial-gradient(circle at 25% 20%, rgb(255 193 94 / .55), transparent 55%),
       radial-gradient(circle at 85% 90%, rgb(240 85 26 / .5), transparent 60%),
@@ -1658,7 +1659,8 @@
   .cap-preview .entry-card { pointer-events: none; }
   .cap-preview .entry-card-link { grid-template-columns: 1fr; padding: 12px; }
   .cap-preview .entry-media { inline-size: 100%; aspect-ratio: 4 / 3; }
-  .cap-preview .entry-plate { font-size: 4rem; }
+  .cap-preview .entry-plate .icn { inline-size: 2.4rem; block-size: 2.4rem; }
+  .cap-preview .entry-plate span { font-size: .9rem; }
   .cap-preview .entry-card-top { padding-inline-end: 0; }
   .cap-preview .entry-card-main { padding: 4px 6px 6px; }
   .cap-preview-quote { margin: 16px 4px 0; padding-inline-start: 14px; border-inline-start: 2px solid var(--accent); font-family: var(--font-display); font-size: .98rem; line-height: 1.5; color: var(--text-2); }
@@ -1755,7 +1757,8 @@
   a.ranking-row:hover { transform: translateY(-2px); border-color: var(--line-strong); }
   .ranking-position { inline-size: 40px; flex: none; text-align: center; font: 600 1.3rem var(--font-display); letter-spacing: -.04em; color: var(--accent); font-variant-numeric: tabular-nums; }
   .ranking-thumb, .ranking-thumb-placeholder { inline-size: 56px; block-size: 56px; flex: none; border-radius: 16px; object-fit: cover; background: var(--well); }
-  .ranking-thumb-placeholder { display: grid; place-items: center; font-size: 1.5rem; background: var(--grad-soft); }
+  .ranking-thumb-placeholder { display: grid; place-items: center; background: var(--grad-soft); color: var(--accent); }
+  .ranking-thumb-placeholder .icn { inline-size: 1.3rem; block-size: 1.3rem; margin: 0; }
   .ranking-info { flex: 1; min-inline-size: 0; }
   .ranking-info a { display: block; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ranking-info a:hover { color: var(--accent); }

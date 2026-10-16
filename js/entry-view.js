@@ -8,17 +8,15 @@ function escapeHtmlView(str) {
   return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-// The no-photo hero wears the dish's own colours and cuisine emoji, same as its feed card.
+// The no-photo hero wears the dish's own colours, same as its feed card; the words are
+// always "No Photo" here — this page is a read-only story, never where an entry is made
+// or edited (see capture.js for that side of the same placeholder).
 function storyHue(entry) {
   const HUES = [6, 16, 26, 36, 46, 58, 92, 128, 350];
   let i = 7;
   const seed = String(entry.cuisine || entry.food || 'x');
   for (let k = 0; k < seed.length; k++) i = (i * 31 + seed.charCodeAt(k)) % 9973;
   return HUES[i % HUES.length];
-}
-function storyEmoji(entry) {
-  const first = (cuisineLabel(entry.cuisine) || '').split(' ')[0];
-  return /\p{Extended_Pictographic}/u.test(first) ? first : '🍽️';
 }
 
 const SECTION_ICONS = { '📍': 'pin', '👥': 'people', '👩‍🍳': 'chef', '🎈': 'gift', '🥕': 'leaf', '🥤': 'cup', '💛': 'heart', '📝': 'pencil', '📸': 'camera', '🎬': 'camera', '📋': 'book' };
@@ -79,14 +77,21 @@ function buildStoryHtml(entry, ctx) {
   const photos = entry.photos || [];
   const heroPhoto = photos[0];
 
+  // No photo: the hero still wears the dish's own colour, but the "No Photo" wording lives
+  // inside story-hero-overlay as one more badge, not centered on the placeholder itself --
+  // the overlay is an absolutely positioned band anchored to the bottom of a fairly short
+  // hero, and on a phone it can cover most of the box, so anything centered behind it
+  // collided with the title. Living inside the overlay's own badge row, it only ever adds
+  // one more line to a box that already grows to fit its content; it cannot collide.
   const heroHtml = `
     <div class="story-hero">
       ${heroPhoto
         ? `<img class="story-hero-photo" src="${heroPhoto.url}" alt="">`
-        : `<div class="story-hero-placeholder" style="--h: ${storyHue(entry)}">${storyEmoji(entry)}</div>`}
+        : `<div class="story-hero-placeholder" style="--h: ${storyHue(entry)}"></div>`}
       <div class="story-hero-overlay">
         <h1>${escapeHtmlView(title)}</h1>
         <div class="story-badges">
+          ${!heroPhoto ? `<span class="story-badge">${AteWithMeIcons.svg('camera')} No Photo</span>` : ''}
           ${mealLabel ? `<span class="story-badge">${mealLabel}</span>` : ''}
           ${cuisLabel ? `<span class="story-badge">${cuisLabel}</span>` : ''}
           ${whenLabel ? `<span class="story-badge">🕰️ ${escapeHtmlView(whenLabel)}</span>` : ''}

@@ -73,9 +73,12 @@ test('the trip page links the covers of its own entries before it draws their ca
   const text = source['trip-view.js'];
   assert.match(text, /attachCovers\(tripEntries\(\)\)[\s\S]{0,200}renderTripEntries\(\)/);
   assert.match(text, /class="entry-media"/, 'each card has a picture area');
-  // An entry with no photo invites one (and opens that entry's photos); it is not given a made-up picture.
-  assert.match(text, /entry-media-add[^`]*entry\.html\?id=[^`]*#media/, 'no photo: an "Add a photo" link to that entry\'s photos');
-  assert.doesNotMatch(text, /entry-plate/, 'no dummy plate on the trip page');
+  // An entry with no photo shows the same "No Photo" placeholder as every other list
+  // (entries-list.js), not a made-up picture and not its own special shortcut into editing
+  // (that used to point straight at entry.html#media -- a different treatment from every
+  // other list in the app, which this test now guards against drifting back to).
+  assert.match(text, /entry-plate[^`]*No Photo/, 'no photo: the same entry-plate "No Photo" placeholder entries-list.js uses');
+  assert.doesNotMatch(text, /entry-media-add|#media"/, 'no special "straight into editing" shortcut -- the card opens the entry, same as every other list');
   assert.match(text, /trip-photo-nudge/, 'a short encouragement when some meals have no photo');
 });
 

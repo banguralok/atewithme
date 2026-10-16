@@ -75,7 +75,7 @@ function renderOnThisDay(entries) {
     const photo = entry.photos && entry.photos[0];
     const thumbHtml = photo
       ? `<img class="on-this-day-photo" src="${photo.thumbUrl || photo.url}" alt="">`
-      : `<div class="on-this-day-photo-placeholder">🍽️</div>`;
+      : `<div class="on-this-day-photo-placeholder" aria-hidden="true">${AteWithMeIcons.svg('camera')}</div>`;
     const metaBits = [entry.placeName, ratingStarsLabel(entry.rating)].filter(Boolean).join(' · ');
     return `
       <a href="entry-view.html?id=${encodeURIComponent(entry.id)}" class="on-this-day-card">
@@ -423,9 +423,11 @@ document.addEventListener('atewithme:ready', async () => {
       if (extras) chips.push(`<span class="entry-more">+${extras} more</span>`);
       if (!isComplete) chips.push(`<span class="entry-continue">Continue →</span>`);
 
-      // Photo if there is one; otherwise a plate tinted by what it was.
+      // Photo if there is one; otherwise a plain "No Photo" placeholder, tinted by what it
+      // was. Always the same wording and icon here — a guessed cuisine emoji used to show
+      // instead, which looked different from entry to entry and from the trip page's own
+      // "Add a photo" tile; both now read the same way everywhere an entry has no photo.
       const photo = entry.photos && entry.photos[0] && (entry.photos[0].thumbUrl || entry.photos[0].url);
-      const plateEmoji = ((cuisLabel || '').split(' ')[0] || '').match(/\p{Extended_Pictographic}/u) ? cuisLabel.split(' ')[0] : '🍽️';
       // Appetising hues only: reds, oranges, golds, greens — picked by what it was.
       const HUES = [6, 16, 26, 36, 46, 58, 92, 128, 350];
       let hueIndex = 7;
@@ -435,7 +437,7 @@ document.addEventListener('atewithme:ready', async () => {
       const photoCount = (entry.photos || []).length;
       const media = photo
         ? `<img src="${escapeHtml(photo)}" alt="" loading="lazy" decoding="async">${photoCount > 1 ? `<span class="entry-photo-count">${photoCount}</span>` : ''}`
-        : `<div class="entry-plate" aria-hidden="true">${plateEmoji}</div>`;
+        : `<div class="entry-plate">${AteWithMeIcons.svg('camera')}<span>No Photo</span></div>`;
 
       wrap.innerHTML = `
         <a class="entry-card-link" href="${linkPage}?id=${encodeURIComponent(entry.id)}">

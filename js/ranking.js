@@ -12,7 +12,7 @@ function miniEntryRowHtml(entry) {
   const photo = entry.photos && entry.photos[0];
   const thumbHtml = photo
     ? `<img class="ranking-thumb" src="${photo.thumbUrl || photo.url}" alt="">`
-    : `<div class="ranking-thumb-placeholder">🍽️</div>`;
+    : `<div class="ranking-thumb-placeholder" aria-hidden="true">${AteWithMeIcons.svg('camera')}</div>`;
   return `
     <div class="ranking-row">
       ${thumbHtml}
@@ -162,7 +162,7 @@ document.addEventListener('atewithme:ready', async () => {
       const photo = entry.photos && entry.photos[0];
       const thumbHtml = photo
         ? `<img class="ranking-thumb" src="${photo.thumbUrl || photo.url}" alt="">`
-        : `<div class="ranking-thumb-placeholder">🍽️</div>`;
+        : `<div class="ranking-thumb-placeholder" aria-hidden="true">${AteWithMeIcons.svg('camera')}</div>`;
 
       row.innerHTML = `
         <div class="ranking-position">${index + 1}</div>
