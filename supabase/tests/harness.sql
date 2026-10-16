@@ -74,6 +74,7 @@ declare
   v_shr  text;
   v_dir  text;
   v_n    int;
+  v_bogus_invite uuid;
 begin
   perform test_harness.assert_beta();
   begin   -- everything in here is undone by the exception at the bottom
@@ -147,6 +148,31 @@ begin
            format($q$with u as (delete from public.shares where entry_id = %L returning 1) select count(*)::text from u$q$, e1)), '0')
       || test_harness.line('shares: sharer can revoke', test_harness.as_user(a, 'authenticated',
            format($q$with u as (delete from public.shares where entry_id = %L and shared_with = %L returning 1) select count(*)::text from u$q$, e2, c)), '1');
+
+    -- ---------- invites: cannot be used to grant yourself a share on an entry you don't own (027) ----------
+    -- Before 027: the insert policy only checked invited_by = auth.uid(), never that entry_id (when
+    -- set) belonged to that person, and claim_pending_invites() created the share without checking
+    -- either -- so a stranger could write one invites row naming any entry_id and grant themselves a
+    -- permanent share. Both layers are tested independently below.
+    v_rep := v_rep
+      || test_harness.line('invites: cannot log one naming an entry you do not own', test_harness.as_user(c, 'authenticated',
+           format($q$with i as (insert into public.invites (invited_email, invited_by, entry_id) values ('x@example.com', %L, %L) returning 1) select count(*)::text from i$q$, c, e1)), 'ERR:42501')
+      || test_harness.line('invites: can still log one with no entry attached', test_harness.as_user(c, 'authenticated',
+           format($q$with i as (insert into public.invites (invited_email, invited_by) values ('y@example.com', %L) returning 1) select count(*)::text from i$q$, c)), '1')
+      || test_harness.line('invites: the real owner can still log one naming their own entry', test_harness.as_user(a, 'authenticated',
+           format($q$with i as (insert into public.invites (invited_email, invited_by, entry_id) values ('z@example.com', %L, %L) returning 1) select count(*)::text from i$q$, a, e2)), '1');
+
+    -- The function's own guard, checked independently of the insert policy above (so a bug or a
+    -- future code path that writes an invites row another way is still caught): seed a bogus invite
+    -- directly, as the table owner, bypassing RLS the way the fixed policy above now refuses to.
+    insert into public.invites (invited_email, invited_by, entry_id, status)
+      values ('bogus@example.com', c, e1, 'pending')
+      returning id into v_bogus_invite;
+    v_rep := v_rep
+      || test_harness.line('invites: claiming a bogus invite still marks it claimed', test_harness.as_user(c, 'authenticated',
+           format($q$select count(*)::text from claim_pending_invites(%L)$q$, v_bogus_invite)), '1')
+      || test_harness.line('invites: but creates no share on the entry it falsely named', test_harness.as_user(c, 'authenticated',
+           format($q$select count(*)::text from public.shares where entry_id = %L and shared_with = %L$q$, e1, c)), '0');
 
     -- Migration 018 meant to block NEW shares to a paused account. The share picker already
     -- hides paused people; the database check cannot see the recipient's profile, so it does
