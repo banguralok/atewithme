@@ -109,7 +109,11 @@ const AteWithMeAI = (() => {
         return callGemini(body, 1);
       }
       const err = new Error((data && data.error) || `Proxy error ${status}`);
-      if (reason === 'daily_cap') err.code = 'DAILY_CAP';
+      if (reason === 'daily_cap') {
+        err.code = 'DAILY_CAP';
+        err.limit = Number(data.limit) || null;
+        err.used = Number(data.used) || null;
+      }
       else if (reason === 'paused') err.code = 'AI_PAUSED';
       else if (reason === 'too_large') err.code = 'TOO_LARGE';
       else if (status === 429) err.code = 'RATE_LIMIT';
@@ -543,6 +547,23 @@ const AteWithMeAI = (() => {
     };
   }
 
+  // When today's allowance comes back, in the person's own clock. The count is kept per UTC day, so it
+  // renews at the next 00:00 UTC; saying "midnight UTC" tells most people nothing, so this turns that
+  // moment into their local time: "5:00 PM today" or "5:30 AM tomorrow".
+  function dailyCapResetPhrase(now = new Date()) {
+    try {
+      const reset = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+      const time = reset.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+      const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      const days = Math.round((day(reset) - day(now)) / 86400000);
+      if (days <= 0) return `${time} today`;
+      if (days === 1) return `${time} tomorrow`;
+      return `${time} on ${reset.toLocaleDateString(undefined, { weekday: 'long' })}`;
+    } catch (e) {
+      return 'tomorrow';
+    }
+  }
+
   function friendlyErrorMessage(err) {
     if (err && err.code === 'MODEL_ERROR') {
       return "The AI model isn't available right now — this app may need a small update.";
@@ -551,7 +572,10 @@ const AteWithMeAI = (() => {
       return 'Hit the free rate limit — wait a minute and try again.';
     }
     if (err && err.code === 'DAILY_CAP') {
-      return `${err.message || "You've used today's AI requests."} Everything else in the app keeps working.`;
+      const used = err.limit > 1 ? `You've used all ${err.limit} of today's AI requests.`
+        : err.limit === 1 ? "You've used today's AI request."
+        : "You've used today's AI requests.";
+      return `${used} They come back at ${dailyCapResetPhrase()}. Until then, everything else keeps working: you can still log and edit meals yourself, browse and search your journal, and share.`;
     }
     if (err && err.code === 'AI_PAUSED') {
       return 'The AI features are paused for a short while. Everything else in the app keeps working — try again later.';
@@ -576,6 +600,7 @@ const AteWithMeAI = (() => {
     findDuplicatePlaces,
     findDuplicateCompanionNames,
     friendlyErrorMessage,
+    dailyCapResetPhrase,
     findMenuMatches,
     findPlacesOnTheWeb,
     rawResponse,
