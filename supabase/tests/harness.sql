@@ -614,6 +614,13 @@ begin
       (m3, p1, 'complete', 'secret dish three', 'Place A', current_date),
       (m4, p1, 'complete', 'secret dish four', 'Place A', current_date),
       (m5, p2, 'complete', 'p2 own dish', 'Place B', current_date);
+    -- 033: three more of the sender's entries, none shared. Only the third looks like p2's entry (same place once
+    -- the filler word and the capitals are ignored, one day apart); the first has the right place on the wrong day
+    -- and the second the right day at another place.
+    insert into public.entries (id, owner_id, status, food, place_name, ate_on) values
+      (gen_random_uuid(), p1, 'complete', 'far-day dish', 'Place B', current_date - 5),
+      (gen_random_uuid(), p1, 'complete', 'other-place dish', 'Place Z', current_date),
+      (gen_random_uuid(), p1, 'complete', 'look-alike dish', 'The Place B Restaurant', current_date + 1);
     insert into public.sender_trust (recipient_id, sender_id) values (p3, p1);
     insert into storage.objects (bucket_id, name, metadata)
       values ('photos', p1::text || '/' || m1::text || '/photo.jpg', '{"size": 1000}'::jsonb);
@@ -632,7 +639,11 @@ begin
       (11, 'an accepted share can be read',                                   'p2', $q$select count(*)::text from public.entries where id = %5$L$q$, '1'),
       (12, 'and its photo files',                                             'p2', $q$select count(*)::text from storage.objects where bucket_id = 'photos' and name like '%1$s/%5$s/%%'$q$, '1'),
       (13, 'accepting settles the offer in the bell',                         'p2', $q$select count(*)::text from public.notifications where type = 'share_request' and entry_id = %5$L$q$, '0'),
-      (14, 'after an accepted share, both see each other''s signatures',      'p2', $q$select count(*)::text from public.entry_signatures where owner_id = %1$L$q$, '4'),
+      (14, 'after an accepted share, a person sees only the look-alikes of their own entries', 'p2', $q$select count(*)::text from public.entry_signatures where owner_id = %1$L$q$, '1'),
+      (14.1, '...the look-alike is the differently spelled one, a day apart',  'p2', $q$select place_name from public.entry_signatures where owner_id = %1$L$q$, 'The Place B Restaurant'),
+      (14.2, '...the same place on a day far away stays hidden',              'p2', $q$select count(*)::text from public.entry_signatures where owner_id = %1$L and place_name = 'Place B'$q$, '0'),
+      (14.3, '...another place on the same day stays hidden',                 'p2', $q$select count(*)::text from public.entry_signatures where owner_id = %1$L and place_name = 'Place Z'$q$, '0'),
+      (14.4, '...and the person still sees all of their own',                 'p2', $q$select count(*)::text from public.entry_signatures where owner_id = %2$L$q$, '1'),
       (15, '...in both directions',                                           'p1', $q$select count(*)::text from public.entry_signatures where owner_id = %2$L$q$, '1'),
       (16, 'accepting one share does not mean always: the next is pending',   'p1', $q$insert into public.shares (entry_id, shared_by, shared_with) values (%6$L, %1$L, %2$L)$q$, '1'),
       (17, '...pending again',                                                'p2', $q$select status from public.shares where entry_id = %6$L$q$, 'pending'),
@@ -644,6 +655,7 @@ begin
       (23, '...and announced the usual way',                                  'p2', $q$select count(*)::text from public.notifications where type = 'shared_with_you' and entry_id = %7$L$q$, '1'),
       (24, 'someone who already trusted the sender gets shares accepted',     'p1', $q$insert into public.shares (entry_id, shared_by, shared_with) values (%5$L, %1$L, %3$L)$q$, '1'),
       (25, '...accepted',                                                     'p3', $q$select status from public.shares where entry_id = %5$L$q$, 'accepted'),
+      (25.5, 'a connection with no look-alike entries sees none of the sender''s places', 'p3', $q$select count(*)::text from public.entry_signatures where owner_id = %1$L$q$, '0'),
       (26, 'nobody can add themselves to a trusted list',                     'p2', $q$insert into public.sender_trust (recipient_id, sender_id) values (%2$L, %4$L)$q$, 'ERR:42501'),
       (27, 'declining an offer works',                                        'p1', $q$insert into public.shares (entry_id, shared_by, shared_with) values (%8$L, %1$L, %4$L)$q$, '1'),
       (28, '...it was an offer',                                              'p4', $q$select status from public.shares where entry_id = %8$L$q$, 'pending'),
