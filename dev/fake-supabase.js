@@ -39,6 +39,8 @@
     wishlist: seed.wishes.slice(),
     shares: (seed.shares || []).slice(),
     notifications: [],
+    blocks: [],
+    reports: [],
     reactions: [],
     events: [],
     entry_signatures: [],
@@ -134,7 +136,8 @@
   function visible(table, rows) {
     if (table !== 'entries') return rows;
     const sharedIds = new Set(TABLES.shares.filter((s) => s.shared_with === ME).map((s) => s.entry_id));
-    return rows.filter((r) => r.owner_id === ME || sharedIds.has(r.id));
+    const refused = new Set((TABLES.blocks || []).map((b) => b.blocked_id));   // people I muted or blocked
+    return rows.filter((r) => r.owner_id === ME || (sharedIds.has(r.id) && !refused.has(r.owner_id)));
   }
 
   // SQL LIKE as the database reads it (see tests/helpers/fake-client.mjs).
@@ -198,7 +201,7 @@
         const rows = Array.isArray(payload) ? payload : [payload];
         pending = rows.map((r) => Object.assign({
           id: crypto.randomUUID ? crypto.randomUUID() : `demo-${Math.random().toString(36).slice(2)}`,
-          status: table === 'wishlist' ? 'open' : r.status,
+          status: (table === 'wishlist' || table === 'reports') ? 'open' : r.status,
           created_at: new Date().toISOString(),
         }, r));
         TABLES[table] = (TABLES[table] || []).concat(pending);
@@ -312,6 +315,27 @@
 
   const RPC = {
     bb_my_access: () => [{ is_admin: true }],
+    // Migration 031: a mute hides their entries; a block also ends every share between us.
+    block_user: (args) => {
+      const kind = args && args.p_kind === 'mute' ? 'mute' : 'block';
+      TABLES.blocks = (TABLES.blocks || []).filter((b) => b.blocked_id !== args.p_user)
+        .concat([{ blocker_id: ME, blocked_id: args.p_user, kind, created_at: new Date().toISOString() }]);
+      if (kind === 'block') {
+        TABLES.shares = TABLES.shares.filter((s) => !((s.shared_by === args.p_user && s.shared_with === ME) || (s.shared_by === ME && s.shared_with === args.p_user)));
+      }
+      persist();
+      return null;
+    },
+    admin_list_reports: () => (TABLES.reports || []).map((r) => {
+      const name = (id) => ((TABLES.profile_directory || []).find((p) => p.id === id) || {}).name;
+      return { ...r, reporter_name: name(r.reporter_id) || 'Someone', reported_name: name(r.reported_id) || 'A removed account' };
+    }),
+    admin_resolve_report: (args) => {
+      const r = (TABLES.reports || []).find((x) => x.id === args.p_id);
+      if (r) r.status = args.p_action === 'dismiss' ? 'dismissed' : 'actioned';
+      persist();
+      return null;
+    },
     bb_recommend_places: (args) => placeReputation(args && args.target_city),
     admin_overview: () => [{
       people: seed.households.length,

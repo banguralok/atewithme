@@ -76,6 +76,13 @@ declare
   v_n    int;
   v_bogus_invite uuid;
   v_chk  record;
+  e4 constant uuid := 'e0000000-0000-4000-8000-000000000004';
+  e5 constant uuid := 'e0000000-0000-4000-8000-000000000005';
+  e6 constant uuid := 'e0000000-0000-4000-8000-000000000006';
+  e7 constant uuid := 'e0000000-0000-4000-8000-000000000007';
+  s1 constant uuid := 'a0000000-0000-4000-8000-000000000011';
+  s2 constant uuid := 'a0000000-0000-4000-8000-000000000012';
+  v_sql  text;
 begin
   perform test_harness.assert_beta();
   begin   -- everything in here is undone by the exception at the bottom
@@ -145,9 +152,13 @@ begin
            format($q$with i as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from i$q$, e1, b, c)), 'ERR:42501')
       || test_harness.line('shares: owner can share own entry', test_harness.as_user(a, 'authenticated',
            format($q$with i as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from i$q$, e2, a, c)), '1')
-      || test_harness.line('shares: recipient cannot revoke', test_harness.as_user(b, 'authenticated',
+      || test_harness.line('shares: someone on neither side cannot remove a share', test_harness.as_user(c, 'authenticated',
            format($q$with u as (delete from public.shares where entry_id = %L returning 1) select count(*)::text from u$q$, e1)), '0')
       || test_harness.line('shares: sharer can revoke', test_harness.as_user(a, 'authenticated',
+           format($q$with u as (delete from public.shares where entry_id = %L and shared_with = %L returning 1) select count(*)::text from u$q$, e2, c)), '1')
+      || test_harness.line('shares: the owner can share it again', test_harness.as_user(a, 'authenticated',
+           format($q$with i as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from i$q$, e2, a, c)), '1')
+      || test_harness.line('shares: the recipient can remove it from their own view (031)', test_harness.as_user(c, 'authenticated',
            format($q$with u as (delete from public.shares where entry_id = %L and shared_with = %L returning 1) select count(*)::text from u$q$, e2, c)), '1');
 
     -- ---------- invites: cannot be used to grant yourself a share on an entry you don't own (027) ----------
@@ -501,6 +512,77 @@ begin
     ) as t(name, stmt, want) loop
       v_rep := v_rep || test_harness.line('values: ' || v_chk.name, test_harness.as_user(a, 'authenticated',
         'with u as (' || format(v_chk.stmt, e2) || ' returning 1) select count(*)::text from u'), v_chk.want);
+    end loop;
+
+    -- ---------- hide, mute, block, report, and the daily limit on new people (031) ----------
+    -- Before 031 a person could not decline, hide, block or report what someone shared with them.
+    -- Setup, as the database owner: d (whose e3 is already shared with b) gets a second entry and
+    -- shares e3 with c; two fresh senders (s1 a brand-new account, s2 three days old) own entries,
+    -- and 21 fresh people stand ready to be shared with. Then each line runs as an ordinary person.
+    insert into auth.users (id) values (s1), (s2);
+    insert into auth.users (id) select ('a1000000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid from generate_series(1, 21) g;
+    update public.profiles set created_at = now() - interval '3 days' where id = s2;
+    insert into public.entries (id, owner_id, status, food, place_name, rating, ate_on) values
+      (e4, d, 'complete', 'test dish 4', 'Test Place', 4, current_date),
+      (e5, s1, 'complete', 'test dish 5', 'Test Place', 4, current_date),
+      (e6, s2, 'complete', 'test dish 6', 'Test Place', 4, current_date),
+      (e7, s1, 'complete', 'test dish 7', 'Test Place', 4, current_date);
+    insert into public.shares (entry_id, shared_by, shared_with) values (e3, d, c);
+    -- Positional arguments in each statement: 1=a 2=b 3=c 4=d 5=z 6=e1 7=e2 8=e3 9=e4 10=e5 11=e6 12=e7 13=s1 14=s2.
+    for v_chk in select * from (values
+      (1,  'a recipient can read an entry shared with them',                  'c',    $q$select count(*)::text from public.entries where id = %8$L$q$, '1'),
+      (2,  'muting a person works',                                           'c',    $q$select public.block_user(%4$L, 'mute')::text$q$, ''),
+      (3,  'a muted person''s entries disappear for the muter',               'c',    $q$select count(*)::text from public.entries where id = %8$L$q$, '0'),
+      (4,  'a mute is silent: the sharer still sees the share',               'd',    $q$select count(*)::text from public.shares where shared_by = %4$L and shared_with = %3$L$q$, '1'),
+      (5,  'a mute does not hide the muter from the muted person',            'd',    $q$select count(*)::text from public.profile_directory where id = %3$L$q$, '1'),
+      (6,  'a muted person can still share (silently)',                       'd',    $q$insert into public.shares (entry_id, shared_by, shared_with) values (%9$L, %4$L, %3$L)$q$, '1'),
+      (7,  'a new share from a muted person does not notify the muter',       'c',    $q$select count(*)::text from public.notifications where user_id = %3$L and entry_id = %9$L$q$, '0'),
+      (8,  'blocking a person works',                                         'c',    $q$select public.block_user(%4$L, 'block')::text$q$, ''),
+      (9,  'blocking removes the shares between the two',                     'c',    $q$select count(*)::text from public.shares where shared_by = %4$L and shared_with = %3$L$q$, '0'),
+      (10, 'the blocked person''s shares with others are untouched',          'd',    $q$select count(*)::text from public.shares where shared_by = %4$L$q$, '1'),
+      (11, 'a blocked person cannot share with the blocker',                  'd',    $q$insert into public.shares (entry_id, shared_by, shared_with) values (%9$L, %4$L, %3$L)$q$, 'ERR:42501'),
+      (12, 'the blocker no longer shows up for the blocked person',           'd',    $q$select count(*)::text from public.profile_directory where id = %3$L$q$, '0'),
+      (13, 'the blocked person still shows up for the blocker',               'c',    $q$select count(*)::text from public.profile_directory where id = %4$L$q$, '1'),
+      (14, 'the blocked person cannot read the block list',                   'd',    $q$select count(*)::text from public.blocks$q$, '0'),
+      (15, 'the blocker can read their own block list',                       'c',    $q$select count(*)::text from public.blocks where blocked_id = %4$L$q$, '1'),
+      (16, 'nobody can block or mute themselves',                             'c',    $q$select public.block_user(%3$L)::text$q$, 'ERR:22023'),
+      (17, 'an unknown kind is refused',                                      'c',    $q$select public.block_user(%4$L, 'shout')::text$q$, 'ERR:22023'),
+      (18, 'the signed-out cannot block anyone',                              'anon', $q$select public.block_user(%4$L)::text$q$, 'ERR:42501'),
+      (19, 'unblocking works',                                                'c',    $q$delete from public.blocks where blocked_id = %4$L$q$, '1'),
+      (20, 'after an unblock the person is found again',                      'd',    $q$select count(*)::text from public.profile_directory where id = %3$L$q$, '1'),
+      (21, 'after an unblock the person can share again',                     'd',    $q$insert into public.shares (entry_id, shared_by, shared_with) values (%9$L, %4$L, %3$L)$q$, '1'),
+      (22, 'a recipient can hide a share from their own view',                'c',    $q$delete from public.shares where entry_id = %9$L and shared_with = %3$L$q$, '1'),
+      (23, 'a hidden share is gone for the recipient',                        'c',    $q$select count(*)::text from public.entries where id = %9$L$q$, '0'),
+      (24, 'a recipient can report the sender, naming an entry they can see', 'b',    $q$insert into public.reports (reporter_id, reported_id, entry_id, reason, note) values (%2$L, %1$L, %6$L, 'spam', 'unsolicited')$q$, '1'),
+      (25, 'a report naming an entry the reporter cannot see is refused',     'c',    $q$insert into public.reports (reporter_id, reported_id, entry_id, reason) values (%3$L, %4$L, %9$L, 'spam')$q$, 'ERR:42501'),
+      (26, 'nobody can file a report in someone else''s name',                'b',    $q$insert into public.reports (reporter_id, reported_id, reason) values (%1$L, %3$L, 'spam')$q$, 'ERR:42501'),
+      (27, 'nobody can report themselves',                                    'b',    $q$insert into public.reports (reporter_id, reported_id, reason) values (%2$L, %2$L, 'spam')$q$, 'ERR:23514'),
+      (28, 'a reporter can read their own reports',                           'b',    $q$select count(*)::text from public.reports$q$, '1'),
+      (29, 'nobody else can read them',                                       'c',    $q$select count(*)::text from public.reports$q$, '0'),
+      (30, 'a reporter cannot change a report',                               'b',    $q$update public.reports set status = 'actioned'$q$, 'ERR:42501'),
+      (31, 'an ordinary person sees an empty admin queue',                    'b',    $q$select count(*)::text from public.admin_list_reports()$q$, '0'),
+      (32, 'an admin sees the report',                                        'z',    $q$select count(*)::text from public.admin_list_reports()$q$, '1'),
+      (33, 'the signed-out cannot read the queue',                            'anon', $q$select count(*)::text from public.admin_list_reports()$q$, 'ERR:42501'),
+      (34, 'an ordinary person cannot resolve a report',                      'b',    $q$select public.admin_resolve_report((select id from public.reports limit 1), 'dismiss')::text$q$, 'ERR:42501'),
+      (35, 'an admin cannot use an unknown action',                           'z',    $q$select public.admin_resolve_report((select r.id from public.admin_list_reports() r limit 1), 'delete_everything')::text$q$, 'ERR:22023'),
+      (36, 'an admin can pause the reported account''s sharing',              'z',    $q$select public.admin_resolve_report((select r.id from public.admin_list_reports() r limit 1), 'pause_sharing', 'checked')::text$q$, ''),
+      (37, 'the reported account''s sharing is now paused',                   'a',    $q$select count(*)::text from public.profiles where id = %1$L and sharing_paused$q$, '1'),
+      (38, 'the report is marked as acted on',                                'z',    $q$select status from public.admin_list_reports() limit 1$q$, 'actioned'),
+      (39, 'filing more than 20 reports a day is refused, even in one request', 'b',  $q$insert into public.reports (reporter_id, reported_id, reason) select %2$L, %1$L, 'spam' from generate_series(1, 25)$q$, 'ERR:54000'),
+      (40, 'a brand-new account can start sharing with 5 new people at once', 's1',   $q$insert into public.shares (entry_id, shared_by, shared_with) select %10$L, %13$L, ('a1000000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid from generate_series(1, 5) g$q$, '5'),
+      (41, '...but not a sixth',                                              's1',   $q$insert into public.shares (entry_id, shared_by, shared_with) values (%10$L, %13$L, 'a1000000-0000-4000-8000-000000000006')$q$, 'ERR:54000'),
+      (42, 'another entry for someone already shared with today does not count', 's1', $q$insert into public.shares (entry_id, shared_by, shared_with) values (%12$L, %13$L, 'a1000000-0000-4000-8000-000000000001')$q$, '1'),
+      (43, 'five more new people in a single request cannot slip past',        's1',   $q$insert into public.shares (entry_id, shared_by, shared_with) select %10$L, %13$L, ('a1000000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid from generate_series(6, 10) g$q$, 'ERR:54000'),
+      (44, 'an established account can share with 20 new people at once',     's2',   $q$insert into public.shares (entry_id, shared_by, shared_with) select %11$L, %14$L, ('a1000000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid from generate_series(1, 20) g$q$, '20'),
+      (45, '...but not a 21st',                                               's2',   $q$insert into public.shares (entry_id, shared_by, shared_with) values (%11$L, %14$L, 'a1000000-0000-4000-8000-000000000021')$q$, 'ERR:54000')
+    ) as t(seq, name, who, stmt, want) order by seq loop
+      v_sql := case when left(v_chk.stmt, 6) = 'select'
+                    then format(v_chk.stmt, a, b, c, d, z, e1, e2, e3, e4, e5, e6, e7, s1, s2)
+                    else 'with u as (' || format(v_chk.stmt, a, b, c, d, z, e1, e2, e3, e4, e5, e6, e7, s1, s2) || ' returning 1) select count(*)::text from u' end;
+      v_rep := v_rep || test_harness.line('safety: ' || v_chk.name,
+        case when v_chk.who = 'anon' then test_harness.as_user(null, 'anon', v_sql)
+             else test_harness.as_user(case v_chk.who when 'a' then a when 'b' then b when 'c' then c when 'd' then d when 'z' then z when 's1' then s1 when 's2' then s2 end, 'authenticated', v_sql) end,
+        v_chk.want);
     end loop;
 
     -- ---------- shape of the catalog (only true after migration 023) ----------
