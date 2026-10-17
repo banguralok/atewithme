@@ -95,7 +95,13 @@ const AteWithMeProfile = (() => {
   // discard an in-progress, not-yet-submitted edit to name/birthday/etc.
   // sitting in that form at the moment a toggle is flipped. A targeted
   // single-column update can't clobber anything it doesn't touch.
+  // The same caps the database enforces (migration 030). The form inputs stop at these already;
+  // this only matters for a value that arrives some other way.
+  const PROFILE_TEXT_CAPS = { name: 100, avatar: 16, home_address: 300 };
+
   async function updateField(column, value) {
+    if (typeof value === 'string' && PROFILE_TEXT_CAPS[column]) value = value.slice(0, PROFILE_TEXT_CAPS[column]);
+    if (column === 'family_members' && Array.isArray(value)) value = value.slice(0, 30);
     const { data: sessionData } = await supabaseClient.auth.getSession();
     if (!sessionData.session) return false;
     const userId = sessionData.session.user.id;
@@ -138,6 +144,25 @@ const AteWithMeProfile = (() => {
     return ok1 && ok2 && ok3;
   }
 
+  // Birthday and anniversary: a real day from 1900 to a year ahead (an expected baby, a wedding), else
+  // empty; home coordinates: numbers in range, else empty. Same rules as migration 030.
+  function profileDay(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    const d = new Date(`${value}T00:00:00Z`);
+    if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) return null;
+    const latest = new Date(Date.now() + 366 * 86400000).toISOString().slice(0, 10);
+    return value >= '1900-01-01' && value <= latest ? value : null;
+  }
+  function profileCoords(c) {
+    if (c === null || c === undefined) return c;
+    const ok = typeof c === 'object' && !Array.isArray(c) && typeof c.lat === 'number' && typeof c.lon === 'number'
+      && c.lat >= -90 && c.lat <= 90 && c.lon >= -180 && c.lon <= 180;
+    return ok ? { lat: c.lat, lon: c.lon } : null;
+  }
+  function clipProfileText(value, max) {
+    return typeof value === 'string' ? value.slice(0, max) : value;
+  }
+
   async function save(profile) {
     const { data: sessionData } = await supabaseClient.auth.getSession();
     if (!sessionData.session) return false;
@@ -148,13 +173,13 @@ const AteWithMeProfile = (() => {
       () => supabaseClient
         .from('profiles')
         .update({
-          name: profile.name,
-          avatar: profile.avatar,
-          birthday: profile.birthday,
-          anniversary: profile.anniversary,
-          home_address: profile.homeAddress,
-          home_coords: profile.homeCoords,
-          family_members: profile.familyMembers || [],
+          name: clipProfileText(profile.name, 100),
+          avatar: clipProfileText(profile.avatar, 16),
+          birthday: profileDay(profile.birthday),
+          anniversary: profileDay(profile.anniversary),
+          home_address: clipProfileText(profile.homeAddress, 300),
+          home_coords: profileCoords(profile.homeCoords),
+          family_members: (profile.familyMembers || []).slice(0, 30),
           updated_at: nowIso,
         })
         .eq('id', userId),

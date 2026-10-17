@@ -75,6 +75,7 @@ declare
   v_dir  text;
   v_n    int;
   v_bogus_invite uuid;
+  v_chk  record;
 begin
   perform test_harness.assert_beta();
   begin   -- everything in here is undone by the exception at the bottom
@@ -431,6 +432,76 @@ begin
     else
       v_rep := v_rep || E'INFO  report 026: migration 026 not applied here, its checks were skipped\n';
     end if;
+
+    -- ---------- value checks: allowed values, length caps, sane dates (030) ----------
+    -- Before 030 nothing but food_source was checked: a rating of 9999, a year-9999 date or a
+    -- megabyte of text went straight in. Each line below is a statement run as an ordinary
+    -- signed-in person against their own data; ERR:23514 is "refused by a rule", 1 is "accepted".
+    -- The accepted lines matter as much: they pin that real, awkward-but-legitimate values (a
+    -- cuisine in the person's own words, a 1998 meal, a value exactly at its cap) still save.
+    for v_chk in select * from (values
+      ('a rating of 6 is refused',                      $q$update public.entries set rating = 6 where id = %L$q$, 'ERR:23514'),
+      ('a rating of 9999 is refused',                   $q$update public.entries set rating = 9999 where id = %L$q$, 'ERR:23514'),
+      ('a rating of 0 is refused',                      $q$update public.entries set rating = 0 where id = %L$q$, 'ERR:23514'),
+      ('a negative rating is refused',                  $q$update public.entries set rating = -1 where id = %L$q$, 'ERR:23514'),
+      ('a rating of 5 is accepted',                     $q$update public.entries set rating = 5 where id = %L$q$, '1'),
+      ('no rating is accepted',                         $q$update public.entries set rating = null where id = %L$q$, '1'),
+      ('a new entry with a bad rating is refused',      $q$insert into public.entries (owner_id, status, rating) values (auth.uid(), 'draft', 7)$q$, 'ERR:23514'),
+      ('an unknown status is refused',                  $q$update public.entries set status = 'archived' where id = %L$q$, 'ERR:23514'),
+      ('status complete is accepted',                   $q$update public.entries set status = 'complete' where id = %L$q$, '1'),
+      ('an unknown meal type is refused',               $q$update public.entries set meal_type = 'brunch' where id = %L$q$, 'ERR:23514'),
+      ('a known meal type is accepted',                 $q$update public.entries set meal_type = 'light-munching' where id = %L$q$, '1'),
+      ('an unknown time of day is refused',             $q$update public.entries set time_of_day = 'teatime' where id = %L$q$, 'ERR:23514'),
+      ('an unknown rank is refused',                    $q$update public.entries set personal_rank = 'best' where id = %L$q$, 'ERR:23514'),
+      ('an unknown would-eat-again is refused',         $q$update public.entries set would_eat_again = 'definitely' where id = %L$q$, 'ERR:23514'),
+      ('an unknown place source is refused',            $q$update public.entries set place_source = 'satellite' where id = %L$q$, 'ERR:23514'),
+      ('a nonsense exact time is refused',              $q$update public.entries set exact_time = '25:99' where id = %L$q$, 'ERR:23514'),
+      ('a real exact time is accepted',                 $q$update public.entries set exact_time = '07:05' where id = %L$q$, '1'),
+      ('a cuisine in the person''s own words is accepted',  $q$update public.entries set cuisine = 'Nepalese' where id = %L$q$, '1'),
+      ('a place type in their own words is accepted',   $q$update public.entries set place_type = 'Christmas market' where id = %L$q$, '1'),
+      ('a cook named by the person is accepted',        $q$update public.entries set made_by = 'Pooja' where id = %L$q$, '1'),
+      ('a cuisine of exactly 250 characters is accepted', $q$update public.entries set cuisine = repeat('x', 250) where id = %L$q$, '1'),
+      ('a cuisine of 251 characters is refused',        $q$update public.entries set cuisine = repeat('x', 251) where id = %L$q$, 'ERR:23514'),
+      ('a dish name of 500 characters is accepted',     $q$update public.entries set food = repeat('x', 500) where id = %L$q$, '1'),
+      ('a dish name of 501 characters is refused',      $q$update public.entries set food = repeat('x', 501) where id = %L$q$, 'ERR:23514'),
+      ('a reflection of 5000 characters is accepted',   $q$update public.entries set reflection = repeat('x', 5000) where id = %L$q$, '1'),
+      ('a reflection of 5001 characters is refused',    $q$update public.entries set reflection = repeat('x', 5001) where id = %L$q$, 'ERR:23514'),
+      ('a meal from 1998 is accepted',                  $q$update public.entries set ate_on = date '1998-09-20' where id = %L$q$, '1'),
+      ('a date before 1900 is refused',                 $q$update public.entries set ate_on = date '1899-12-31' where id = %L$q$, 'ERR:23514'),
+      ('a date in the year 9999 is refused',            $q$update public.entries set ate_on = date '9999-01-01' where id = %L$q$, 'ERR:23514'),
+      ('a date three days ahead is refused',            $q$update public.entries set ate_on = current_date + 3 where id = %L$q$, 'ERR:23514'),
+      ('tomorrow is accepted (time zones)',             $q$update public.entries set ate_on = current_date + 1 where id = %L$q$, '1'),
+      ('real coordinates are accepted',                 $q$update public.entries set coords = '{"lat": 40.5, "lon": -74.2}'::jsonb where id = %L$q$, '1'),
+      ('a latitude of 200 is refused',                  $q$update public.entries set coords = '{"lat": 200, "lon": 0}'::jsonb where id = %L$q$, 'ERR:23514'),
+      ('coordinates that are not an object are refused', $q$update public.entries set coords = '"abc"'::jsonb where id = %L$q$, 'ERR:23514'),
+      ('coordinates given as text are refused',         $q$update public.entries set coords = '{"lat": "x", "lon": 1}'::jsonb where id = %L$q$, 'ERR:23514'),
+      ('five photos are accepted',                      $q$update public.entries set photos = '[{},{},{},{},{}]'::jsonb where id = %L$q$, '1'),
+      ('six photos are refused',                        $q$update public.entries set photos = '[{},{},{},{},{},{}]'::jsonb where id = %L$q$, 'ERR:23514'),
+      ('five video links are refused',                  $q$update public.entries set videos = '[1,2,3,4,5]'::jsonb where id = %L$q$, 'ERR:23514'),
+      ('twelve companion types are accepted',           $q$update public.entries set companion_types = array(select 'x' from generate_series(1, 12)) where id = %L$q$, '1'),
+      ('thirteen companion types are refused',          $q$update public.entries set companion_types = array(select 'x' from generate_series(1, 13)) where id = %L$q$, 'ERR:23514'),
+      ('a notification of an unknown type is refused',  $q$insert into public.notifications (user_id, type, message) values (auth.uid(), 'bogus', 'x')$q$, 'ERR:23514'),
+      ('a notification with an unknown status is refused', $q$insert into public.notifications (user_id, type, message, status) values (auth.uid(), 'reaction', 'x', 'weird')$q$, 'ERR:23514'),
+      ('a notification message of 2001 characters is refused', $q$insert into public.notifications (user_id, type, message) values (auth.uid(), 'reaction', repeat('x', 2001))$q$, 'ERR:23514'),
+      ('an ordinary notification is accepted',          $q$insert into public.notifications (user_id, type, message) values (auth.uid(), 'nudge_week', 'x')$q$, '1'),
+      ('the entry-transferred notification type is accepted', $q$insert into public.notifications (user_id, type, message) values (auth.uid(), 'entry_transferred', 'x')$q$, '1'),
+      ('an invite on an unknown channel is refused',    $q$insert into public.invites (invited_email, invited_by, channel) values ('c@example.com', auth.uid(), 'carrier-pigeon')$q$, 'ERR:23514'),
+      ('an invite with an unknown status is refused',   $q$insert into public.invites (invited_email, invited_by, status) values ('d@example.com', auth.uid(), 'x')$q$, 'ERR:23514'),
+      ('an ordinary text-message invite is accepted',   $q$insert into public.invites (invited_phone, invited_by, channel) values ('+15551234567', auth.uid(), 'sms')$q$, '1'),
+      ('a trip that ends before it starts is refused',  $q$insert into public.trips (owner_id, name, starts_on, ends_on) values (auth.uid(), 'T', date '2026-05-10', date '2026-05-01')$q$, 'ERR:23514'),
+      ('a normal trip is accepted',                     $q$insert into public.trips (owner_id, name, starts_on, ends_on) values (auth.uid(), 'T', date '2026-05-01', date '2026-05-10')$q$, '1'),
+      ('a trip name of 201 characters is refused',      $q$insert into public.trips (owner_id, name) values (auth.uid(), repeat('x', 201))$q$, 'ERR:23514'),
+      ('a profile name of 101 characters is refused',   $q$update public.profiles set name = repeat('x', 101) where id = auth.uid()$q$, 'ERR:23514'),
+      ('a profile name of 100 characters is accepted',  $q$update public.profiles set name = repeat('x', 100) where id = auth.uid()$q$, '1'),
+      ('a birthday before 1900 is refused',             $q$update public.profiles set birthday = date '1800-01-01' where id = auth.uid()$q$, 'ERR:23514'),
+      ('a wishlist title of 201 characters is refused', $q$insert into public.wishlist (owner_id, title) values (auth.uid(), repeat('x', 201))$q$, 'ERR:23514'),
+      ('an ordinary wishlist item is accepted',         $q$insert into public.wishlist (owner_id, title) values (auth.uid(), 'Thai Basil')$q$, '1'),
+      ('a place note of 5001 characters is refused',    $q$insert into public.place_notes (owner_id, place_name, note) values (auth.uid(), 'P', repeat('x', 5001))$q$, 'ERR:23514'),
+      ('an event name of 65 characters is refused',     $q$insert into public.events (user_id, name) values (auth.uid(), repeat('x', 65))$q$, 'ERR:23514')
+    ) as t(name, stmt, want) loop
+      v_rep := v_rep || test_harness.line('values: ' || v_chk.name, test_harness.as_user(a, 'authenticated',
+        'with u as (' || format(v_chk.stmt, e2) || ' returning 1) select count(*)::text from u'), v_chk.want);
+    end loop;
 
     -- ---------- shape of the catalog (only true after migration 023) ----------
     select count(*) into v_n from pg_policies

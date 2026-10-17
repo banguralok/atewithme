@@ -797,7 +797,7 @@ document.addEventListener('atewithme:ready', async () => {
   makeSheet('when', 'When', 'When did you eat it?', `
     <div class="field-group"><span class="field-label">Which day?</span>
       <div class="chip-grid" id="w-days"></div>
-      <div id="w-date-wrap" hidden style="margin-top:12px"><input type="date" id="w-date" class="text-input" aria-label="Pick a date"></div>
+      <div id="w-date-wrap" hidden style="margin-top:12px"><input type="date" id="w-date" class="text-input" aria-label="Pick a date" min="1900-01-01"></div>
       <span class="date-confirm" id="w-date-confirm"></span></div>
     <div class="field-group"><span class="field-label">Which meal?</span><div class="chip-grid" id="w-meals"></div></div>
     <div class="field-group"><span class="field-label">About what time?</span><span class="field-sublabel" id="w-time-hint"></span>
@@ -812,6 +812,7 @@ document.addEventListener('atewithme:ready', async () => {
     $('w-days').innerHTML = [['0', '📆 Today'], ['1', '↩️ Yesterday'], ['2', '⏪ Two days ago'], ['pick', '📅 Pick a date']]
       .map(([v, l]) => `<button type="button" class="chip" data-d="${v}" aria-pressed="${v === 'pick' ? pick : (!pick && String(idx) === v)}">${l}</button>`).join('');
     $('w-date-wrap').hidden = !pick;
+    $('w-date').max = offsetDate(-1);   // up to tomorrow, like the database rule (time zones)
     if (pick) $('w-date').value = entry.ateOn || offsetDate(0);
     $('w-date-confirm').textContent = entry.ateOn ? formatDateLabel(entry.ateOn) : '';
     $('w-meals').innerHTML = Object.entries(MEAL_TYPE_LABELS).map(([v, l]) => `<button type="button" class="chip" data-m="${v}" aria-pressed="${entry.mealType === v}">${l}</button>`).join('');
@@ -841,7 +842,7 @@ document.addEventListener('atewithme:ready', async () => {
   // ---------- WHERE ----------
   makeSheet('where', 'Where', 'Where did it happen?', `
     <div class="field-group"><label class="field-label" for="wh-name">The place</label>
-      <input id="wh-name" class="text-input" type="text" list="wh-list" placeholder="e.g. Dhaba, or Mom's kitchen" autocomplete="off"><datalist id="wh-list"></datalist>
+      <input id="wh-name" class="text-input" type="text" maxlength="200" list="wh-list" placeholder="e.g. Dhaba, or Mom's kitchen" autocomplete="off"><datalist id="wh-list"></datalist>
       <p class="field-sublabel" style="margin-top:10px">Where the food came from — even if you're writing this later, somewhere else.</p></div>
     <div class="geo-row"><button type="button" class="btn-geo" id="wh-geo">${svg('pin')} Use my current location</button><span class="geo-status" id="wh-geo-status"></span></div>
     <div id="wh-history" hidden>
@@ -849,7 +850,7 @@ document.addEventListener('atewithme:ready', async () => {
       <div id="wh-notes">
         <span class="field-label" style="font-size:.9rem">📌 Notes about this place</span>
         <p class="field-sublabel" id="wh-note-display" hidden></p>
-        <textarea id="wh-note-input" class="text-area" rows="2" placeholder="e.g. always get the garlic naan, cash only…" hidden></textarea>
+        <textarea id="wh-note-input" class="text-area" rows="2" maxlength="5000" placeholder="e.g. always get the garlic naan, cash only…" hidden></textarea>
         <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
           <button type="button" class="toggle-link" id="wh-note-edit" style="margin:0">Add a note</button>
           <button type="button" class="btn btn-ghost btn-sm" id="wh-note-save" hidden>Save note</button>
@@ -857,9 +858,9 @@ document.addEventListener('atewithme:ready', async () => {
       </div>
     </div>
     <div class="field-group"><span class="field-label">What kind of place?</span><div class="chip-grid" id="wh-types"></div>
-      <div id="wh-type-other-wrap" hidden style="margin-top:12px"><input id="wh-type-other" class="text-input" type="text" placeholder="Tell us where…" autocomplete="off"></div></div>
+      <div id="wh-type-other-wrap" hidden style="margin-top:12px"><input id="wh-type-other" class="text-input" type="text" maxlength="250" placeholder="Tell us where…" autocomplete="off"></div></div>
     <div><button type="button" class="toggle-link" id="wh-addr-on" style="margin:0">Add a more exact address</button>
-      <div id="wh-addr-wrap" hidden style="margin-top:12px"><input id="wh-addr" class="text-input" type="text" placeholder="e.g. Rt 27, Edison, NJ" autocomplete="off"></div></div>`,
+      <div id="wh-addr-wrap" hidden style="margin-top:12px"><input id="wh-addr" class="text-input" type="text" maxlength="300" placeholder="e.g. Rt 27, Edison, NJ" autocomplete="off"></div></div>`,
     { populate: whereRender });
 
   const placeTypes = single('wh-types', PLACE_TYPE_LABELS, 'placeType', { other: true, otherInputId: 'wh-type-other', onPick: () => suggestMaker() });
@@ -930,11 +931,11 @@ document.addEventListener('atewithme:ready', async () => {
   makeSheet('who', 'Good company', 'Who was with you?', `
     <div class="field-group"><span class="field-sublabel" style="margin-top:0">Even a solo snack deserves a mention. Pick as many as fit.</span>
       <div class="chip-grid" id="wo-types"></div>
-      <div id="wo-other-wrap" hidden style="margin-top:12px"><input id="wo-other" class="text-input" type="text" placeholder="Tell us a bit more…" autocomplete="off"></div></div>
+      <div id="wo-other-wrap" hidden style="margin-top:12px"><input id="wo-other" class="text-input" type="text" maxlength="250" placeholder="Tell us a bit more…" autocomplete="off"></div></div>
     <div class="field-group" id="wo-family" hidden><span class="field-label">Which family members?</span><div class="chip-grid" id="wo-family-chips"></div></div>
     <div class="field-group" id="wo-names-section" hidden>
       <span class="field-label">Names</span>
-      <input id="wo-names" class="text-input" type="text" placeholder="e.g. Mom, Dad, and Priya" autocomplete="off">
+      <input id="wo-names" class="text-input" type="text" maxlength="500" placeholder="e.g. Mom, Dad, and Priya" autocomplete="off">
       <div style="margin-top:10px"><button type="button" class="btn btn-ghost btn-sm" id="wo-contacts" hidden>${svg('people')} Pick from contacts</button></div>
       <div id="wo-invites" style="display:flex;flex-direction:column;gap:8px;margin-top:12px"></div>
     </div>`, { populate: whoRender });
@@ -1019,9 +1020,9 @@ document.addEventListener('atewithme:ready', async () => {
   makeSheet('made', 'Credit where it\'s due', 'Who made it?', `
     <div class="field-group"><span class="field-sublabel" id="m-hint" style="margin-top:0"></span>
       <div class="chip-grid" id="m-chips"></div>
-      <div id="m-other-wrap" hidden style="margin-top:12px"><input id="m-other" class="text-input" type="text" placeholder="Who was it?" autocomplete="off"></div></div>
+      <div id="m-other-wrap" hidden style="margin-top:12px"><input id="m-other" class="text-input" type="text" maxlength="250" placeholder="Who was it?" autocomplete="off"></div></div>
     <div class="field-group" id="m-name-section" hidden><label class="field-label" for="m-name">Their name <span class="muted" style="font-weight:400">(optional)</span></label>
-      <input id="m-name" class="text-input" type="text" placeholder="e.g. Aunt Priya, or Olive Garden" autocomplete="off"></div>`,
+      <input id="m-name" class="text-input" type="text" maxlength="250" placeholder="e.g. Aunt Priya, or Olive Garden" autocomplete="off"></div>`,
     { populate: () => { makerChips.render(); $('m-name').value = entry.madeByName || ''; madeSync(); } });
   const makerChips = single('m-chips', MAKER_TYPE_LABELS, 'madeBy', { other: true, otherInputId: 'm-other', onPick: () => madeSync() });
   function madeSync() {
@@ -1034,10 +1035,10 @@ document.addEventListener('atewithme:ready', async () => {
   makeSheet('why', 'The backstory', 'Why was it made?', `
     <div class="field-group"><span class="field-sublabel" id="y-hint" style="margin-top:0">Every dish has a reason — even if that reason is "just because."</span>
       <div class="chip-grid" id="y-chips"></div>
-      <div id="y-other-wrap" hidden style="margin-top:12px"><input id="y-other" class="text-input" type="text" placeholder="What was the occasion?" autocomplete="off"></div></div>
+      <div id="y-other-wrap" hidden style="margin-top:12px"><input id="y-other" class="text-input" type="text" maxlength="500" placeholder="What was the occasion?" autocomplete="off"></div></div>
     <div class="field-group" id="y-date-section" hidden><label class="field-label" for="y-date">A date worth remembering?</label>
       <span class="field-sublabel">Defaults to the day you ate it — change it if the occasion was another day.</span>
-      <input type="date" id="y-date" class="text-input"></div>`,
+      <input type="date" id="y-date" class="text-input" min="1900-01-01" max="2100-12-31"></div>`,
     { populate: () => { reasonChips.render(); whySync(); } });
   const reasonChips = single('y-chips', REASON_LABELS, 'reason', { other: true, otherInputId: 'y-other', onPick: () => { reasonHint = ''; if (entry.reason && DATE_RELEVANT.includes(entry.reason) && !entry.occasionDate) entry.occasionDate = entry.ateOn; if (entry.reason && !DATE_RELEVANT.includes(entry.reason)) entry.occasionDate = null; whySync(); } });
   function whySync() {
@@ -1051,14 +1052,14 @@ document.addEventListener('atewithme:ready', async () => {
   // ---------- THE DISH ----------
   makeSheet('dish', 'What went in', 'The dish', `
     <div class="field-group"><span class="field-label">Cuisine</span><div class="chip-grid" id="d-cuisine"></div>
-      <div id="d-cuisine-other-wrap" hidden style="margin-top:12px"><input id="d-cuisine-other" class="text-input" type="text" placeholder="Tell us what kind…" autocomplete="off"></div></div>
+      <div id="d-cuisine-other-wrap" hidden style="margin-top:12px"><input id="d-cuisine-other" class="text-input" type="text" maxlength="250" placeholder="Tell us what kind…" autocomplete="off"></div></div>
     <div id="dish-menu" style="display:none"></div>
     <div class="field-group"><label class="field-label" for="d-ingredients">What was it made of?</label>
-      <textarea id="d-ingredients" class="text-area" rows="3" placeholder="e.g. Rice, lentils, mustard seeds, curry leaves, coconut…"></textarea></div>
+      <textarea id="d-ingredients" class="text-area" rows="3" maxlength="10000" placeholder="e.g. Rice, lentils, mustard seeds, curry leaves, coconut…"></textarea></div>
     <div class="field-group"><label class="field-label" for="d-drinks">And to drink? <span class="muted" style="font-weight:400">(optional)</span></label>
-      <input id="d-drinks" class="text-input" type="text" placeholder="e.g. mango lassi, filter coffee" autocomplete="off"></div>
+      <input id="d-drinks" class="text-input" type="text" maxlength="300" placeholder="e.g. mango lassi, filter coffee" autocomplete="off"></div>
     <div class="field-group"><label class="field-label" for="d-link">Got a recipe link?</label>
-      <div class="link-input-row"><input id="d-link" class="text-input" type="url" placeholder="Paste a link from Instagram, YouTube, a blog…" autocomplete="off"><span class="link-platform-badge" id="d-link-badge"></span></div></div>
+      <div class="link-input-row"><input id="d-link" class="text-input" type="url" maxlength="2000" placeholder="Paste a link from Instagram, YouTube, a blog…" autocomplete="off"><span class="link-platform-badge" id="d-link-badge"></span></div></div>
     <div class="field-group"><span class="field-label">Or attach a photo / document</span>
       <button type="button" class="file-upload-btn" id="d-file-btn">${svg('paperclip')} Choose a file</button>
       <input type="file" id="d-file" accept="image/*,.pdf,.doc,.docx,.txt" hidden>
@@ -1125,14 +1126,14 @@ document.addEventListener('atewithme:ready', async () => {
   const RATING_HINTS = { 1: 'Not really for you — good to know!', 2: 'It was okay.', 3: 'Pretty good.', 4: 'Really great!', 5: 'Absolutely perfect!' };
   makeSheet('verdict', 'The good part', 'What made you love it?', `
     <div class="field-group"><div class="chip-grid" id="v-liked"></div>
-      <div id="v-other-wrap" hidden style="margin-top:12px"><input id="v-other" class="text-input" type="text" placeholder="What else made it great?" autocomplete="off"></div></div>
+      <div id="v-other-wrap" hidden style="margin-top:12px"><input id="v-other" class="text-input" type="text" maxlength="250" placeholder="What else made it great?" autocomplete="off"></div></div>
     <div class="field-group"><span class="field-label">How would you rate it?</span>
       <div class="star-rating" id="v-stars" role="group" aria-label="Rating"></div><p class="rating-hint" id="v-hint"></p></div>
     <div class="field-group"><span class="field-label">Would you eat it again?</span><div class="chip-grid" id="v-again"></div></div>
     <div class="field-group" id="v-freq-wrap" hidden><span class="field-label">How often would you want it?</span><div class="chip-grid" id="v-freq"></div></div>
     <div class="field-group"><span class="field-label">Where does it rank for you?</span><div class="chip-grid" id="v-rank"></div></div>
     <div class="field-group"><label class="field-label" for="v-text">Anything you want to remember about it?</label>
-      <textarea id="v-text" class="text-area" rows="3" placeholder="What made this one stick with you…"></textarea></div>`,
+      <textarea id="v-text" class="text-area" rows="3" maxlength="5000" placeholder="What made this one stick with you…"></textarea></div>`,
     { populate: verdictRender });
   const eatAgain = single('v-again', EAT_AGAIN_LABELS, 'wouldEatAgain', { onPick: () => verdictSync() });
   const freq = single('v-freq', FREQUENCY_LABELS, 'eatAgainFrequency');
@@ -1163,7 +1164,7 @@ document.addEventListener('atewithme:ready', async () => {
       <div class="photo-grid" id="mp-grid"></div><p class="upload-status" id="mp-status"></p></div>
     <div class="field-group"><span class="field-label">Video</span><span class="field-sublabel">Videos can't be uploaded — paste a link to one instead.</span>
       <div class="video-list" id="mv-list"></div>
-      <div class="video-link-row"><input id="mv-link" class="text-input" type="url" placeholder="Paste a video link" autocomplete="off"><button type="button" class="btn-add-link" id="mv-add">Add</button></div>
+      <div class="video-link-row"><input id="mv-link" class="text-input" type="url" maxlength="2000" placeholder="Paste a video link" autocomplete="off"><button type="button" class="btn-add-link" id="mv-add">Add</button></div>
       <p class="upload-status" id="mv-status"></p></div>`,
     { populate: () => { renderMediaSheet(); } });
 
@@ -1172,7 +1173,7 @@ document.addEventListener('atewithme:ready', async () => {
     grid.innerHTML = entry.photos.map((p, i) => `
       <div class="photo-tile-wrap"><div class="photo-tile"><img src="${esc(p.url || p.dataUrl)}" alt="">
         <button type="button" class="photo-tile-remove" data-rm="${i}" aria-label="Remove this photo">✕</button></div>
-        <input type="text" class="photo-caption-input" data-cap="${i}" placeholder="Add a caption…" value="${esc(p.caption || '')}" aria-label="Caption for photo ${i + 1}"></div>`).join('')
+        <input type="text" class="photo-caption-input" data-cap="${i}" maxlength="200" placeholder="Add a caption…" value="${esc(p.caption || '')}" aria-label="Caption for photo ${i + 1}"></div>`).join('')
       + (entry.photos.length < MAX_PHOTOS ? `<button type="button" class="photo-tile-add" data-add><span class="plus-icon" aria-hidden="true">＋</span><span>Add photo</span></button>` : '');
     const list = $('mv-list');
     list.innerHTML = entry.videos.map((v, i) => {
