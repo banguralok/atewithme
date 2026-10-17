@@ -60,10 +60,10 @@ test('unblocking removes the row for that person only', async () => {
   assert.deepEqual(plain(client.calls), [{ kind: 'delete', table: 'blocks', filters: [['blocked_id', 'p1']] }]);
 });
 
-test('hiding a shared entry deletes only the share that points at the signed-in person', async () => {
+test('hiding a shared entry is a silent decline of that one share (the sender can never push it back)', async () => {
   const client = recordingClient();
   assert.equal(await api(client).hideSharedEntry('entry-9'), true);
-  assert.deepEqual(plain(client.calls), [{ kind: 'delete', table: 'shares', filters: [['entry_id', 'entry-9'], ['shared_with', ME]] }]);
+  assert.deepEqual(plain(client.calls), [{ kind: 'rpc', name: 'decline_share', args: { p_entry: 'entry-9', p_block: false } }]);
 });
 
 test('a report carries the reporter, the person, the entry, a closed reason and a trimmed note', async () => {
@@ -160,7 +160,7 @@ test('only a real block (not a mute) stops sharing and hides the blocker from se
   assert.match(MIGRATION, /using \(\(select auth\.role\(\)\) = 'authenticated' and not public\.bb_is_blocked_by\(id\)\)/);
 });
 
-test('the recipient may remove a share from their own view; strangers still may not', () => {
+test('the recipient may delete a share that points at them in the database (the app now uses decline_share instead); strangers still may not', () => {
   assert.match(MIGRATION, /for delete\s+using \(shared_by = \(select auth\.uid\(\)\) or shared_with = \(select auth\.uid\(\)\)\)/);
 });
 

@@ -51,8 +51,11 @@ document.addEventListener('atewithme:ready', async () => {
   const cutoff = Date.now() - WINDOW_DAYS * 86400000;
 
   const everything = await AteWithMeStorage.getNotifications();
-  const recent = everything.filter((n) => new Date(n.createdAt).getTime() >= cutoff);
-  const archived = everything.filter((n) => new Date(n.createdAt).getTime() < cutoff);
+  // An offer to share stays in the main list however old it is: it is waiting for an answer, and the
+  // archive has no buttons.
+  const isOfferType = (n) => n.type === 'share_request';
+  const recent = everything.filter((n) => isOfferType(n) || new Date(n.createdAt).getTime() >= cutoff);
+  const archived = everything.filter((n) => !isOfferType(n) && new Date(n.createdAt).getTime() < cutoff);
 
   const isUnread = (n) => n.status === 'pending';
   const isDuplicate = (n) => n.type === 'possible_duplicate' || n.type === 'possible_duplicate_unshared';
@@ -108,6 +111,78 @@ document.addEventListener('atewithme:ready', async () => {
     if (focus) focus.focus({ preventScroll: true });
   }
 
+  // Someone who is not yet trusted wants to share a meal: nothing of theirs is visible until the answer.
+  // The card names the sender only (a dish title could be the unwelcome part). Accept this one, accept and
+  // always accept this person, decline (silent), or decline and block.
+  async function buildOfferCard(n, card, meta) {
+    const people = n.otherUserId ? await AteWithMeStorage.getDirectoryEntries([n.otherUserId]) : [];
+    const who = (people[0] && people[0].name) || 'this person';
+    card.innerHTML = `<div>${escapeHtmlNotif(n.message)}</div>
+      <p class="stat-empty-note">Nothing of theirs is visible to you until you accept. They are not told if you decline.</p>
+      <div class="notif-actions">
+        <button type="button" class="btn btn-primary" data-accept>Accept</button>
+        <button type="button" class="btn btn-back" data-accept-always>Always accept from ${escapeHtmlNotif(who)}</button>
+        <button type="button" class="btn btn-back" data-decline>Decline</button>
+        <button type="button" class="btn btn-back" data-decline-block>Block</button>
+      </div>
+      <p class="upload-status" data-status></p>${meta}`;
+    const status = card.querySelector('[data-status]');
+    // "Always accept" brings in every other offer waiting from this person, and a block removes them: the
+    // other cards for the same sender must not stay on the page offering buttons that no longer apply.
+    const othersFromSender = () => {
+      const out = [];
+      cards.forEach((el, id) => {
+        const other = recent.find((x) => x.id === id);
+        if (el !== card && other && other.type === 'share_request' && other.otherUserId === n.otherUserId) out.push({ el, other });
+      });
+      return out;
+    };
+    const fail = () => { status.classList.add('error'); status.textContent = '⚠️ Something went wrong — try again.'; };
+    const settled = (html) => {
+      n.status = 'dismissed';
+      card.classList.remove('is-unread');
+      card.classList.add('is-read');
+      card.innerHTML = html;
+      syncChrome();
+    };
+    const dropCard = (el, item) => {
+      el.remove();
+      cards.delete(item.id);
+      const i = recent.indexOf(item);
+      if (i >= 0) recent.splice(i, 1);
+    };
+    const gone = (alsoOthers) => {
+      if (alsoOthers) othersFromSender().forEach(({ el, other }) => dropCard(el, other));
+      dropCard(card, n);
+      syncChrome();
+    };
+    const seeIt = n.entryId ? ` <a class="link-pill" href="entry-view.html?id=${encodeURIComponent(n.entryId)}">See it</a>` : '';
+    card.querySelector('[data-accept]').addEventListener('click', async () => {
+      if (await AteWithMeStorage.acceptShare(n.entryId, false)) settled(`<div>✅ Accepted.${seeIt}</div>`); else fail();
+    });
+    card.querySelector('[data-accept-always]').addEventListener('click', async () => {
+      if (await AteWithMeStorage.acceptShare(n.entryId, true)) {
+        othersFromSender().forEach(({ el, other }) => {
+          other.status = 'dismissed';
+          el.classList.remove('is-unread');
+          el.classList.add('is-read');
+          const link = other.entryId ? ` <a class="link-pill" href="entry-view.html?id=${encodeURIComponent(other.entryId)}">See it</a>` : '';
+          el.innerHTML = `<div>✅ Accepted too, since you chose to always accept ${escapeHtmlNotif(who)}.${link}</div>`;
+        });
+        settled(`<div>✅ Accepted. Future shares from ${escapeHtmlNotif(who)} will arrive without asking — you can change that any time on your profile page.${seeIt}</div>`);
+      } else fail();
+    });
+    card.querySelector('[data-decline]').addEventListener('click', async () => {
+      if (!window.confirm(`Decline this? ${who} won't be told.`)) return;
+      if (await AteWithMeStorage.declineShare(n.entryId, false)) gone(); else fail();
+    });
+    card.querySelector('[data-decline-block]').addEventListener('click', async () => {
+      if (!window.confirm(`Decline and block ${who}? Everything shared between you will be removed, they won't be able to share with you again, and you won't show up when they search. They won't be told. You can undo this on your profile page.`)) return;
+      if (await AteWithMeStorage.declineShare(n.entryId, true)) gone(true); else fail();
+    });
+    return card;
+  }
+
   async function buildCard(n) {
     const unread = isUnread(n);
     const card = document.createElement('div');
@@ -117,6 +192,8 @@ document.addEventListener('atewithme:ready', async () => {
     const goClass = unread ? 'btn btn-primary' : 'btn btn-back';
     const meta = `<p class="notif-meta">${unread ? '<span class="notif-dot" aria-hidden="true"></span>New · ' : ''}${escapeHtmlNotif(notifAgo(n.createdAt))}</p>`;
     const toggle = `<button type="button" class="btn btn-back" data-toggle>${unread ? 'Mark as read' : 'Mark as unread'}</button>`;
+
+    if (n.type === 'share_request') return buildOfferCard(n, card, meta);
 
     let body = '';
     let primary = '';

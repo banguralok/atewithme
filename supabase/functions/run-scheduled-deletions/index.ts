@@ -26,7 +26,8 @@
 // today; whatever is left is picked up by the next run.
 //
 // For each expired account, and for EACH entry it owns:
-//   - If anyone else has ever been shared that entry, ownership transfers
+//   - If anyone else has ever been shared that entry AND accepted it (migration 032: an offer nobody
+//     accepted, or one that was declined, never gave anyone a claim), ownership transfers
 //     to whoever was shared it FIRST — the entry becomes a normal entry in
 //     their own journal, not a dangling reference to someone who no longer
 //     exists. The memory survives; only the attribution and account go.
@@ -110,12 +111,17 @@ async function eraseOneAccount(admin: ReturnType<typeof createClient>, userId: s
   let erased = 0;
 
   for (const entry of entries || []) {
-    const { data: shares } = await admin
+    const { data: shares, error: sharesErr } = await admin
       .from('shares')
       .select('shared_with, created_at')
       .eq('entry_id', entry.id)
+      .eq('status', 'accepted')
       .order('created_at', { ascending: true })
       .limit(1);
+    // If the shares cannot be read, stop THIS account here (the run logs it as failed and the next run
+    // tries again). Treating "could not read" as "nobody was shared it" would erase an entry that should
+    // have been handed to the person it was shared with.
+    if (sharesErr) throw new Error(`could not read the shares of an entry: ${sharesErr.message}`);
 
     const firstShare = shares && shares[0];
     if (firstShare) {

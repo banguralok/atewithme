@@ -16,7 +16,7 @@
 --  2. MUTE: a muted person's shared entries disappear from the muter's view and stop notifying
 --     them, silently (the sharer is told nothing and can still see "shared with X"). Enforced by
 --     the entries read rule, so every page honours it with no per-page code.
---  3. BLOCK: everything a mute does, plus the shares between the two people are deleted, the
+--  3. BLOCK: everything a mute does, plus the shares and reactions between the two people are deleted, the
 --     blocked person cannot share with the blocker again, and the blocker no longer appears in
 --     the blocked person's directory search. The blocked person is never told: they cannot read
 --     the block list, and a refused share looks like any other refusal.
@@ -92,6 +92,11 @@ begin
     delete from public.shares
      where (shared_by = p_user and shared_with = (select auth.uid()))
         or (shared_by = (select auth.uid()) and shared_with = p_user);
+    -- And no more reactions either way: the blocked person's old "loved it" on your entries, and
+    -- yours on theirs, would otherwise stay visible to the other side.
+    delete from public.reactions r
+     where (r.user_id = p_user and r.entry_id in (select e.id from public.entries e where e.owner_id = (select auth.uid())))
+        or (r.user_id = (select auth.uid()) and r.entry_id in (select e.id from public.entries e where e.owner_id = p_user));
   end if;
 end
 $$;
