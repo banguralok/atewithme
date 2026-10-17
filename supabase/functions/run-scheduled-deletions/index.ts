@@ -8,12 +8,22 @@
 //
 // This function is what actually erases an account, and only for accounts
 // whose 30-day window has genuinely closed. It is NOT a self-service
-// endpoint — it processes every eligible account in one sweep, so only an
-// admin may call it (checked below against the real `admins` table, not
-// trusted from anything the client claims). Run it by hand from
-// insights.html for now; wiring it to a schedule (pg_cron + pg_net, calling
-// this on a timer) is a later, separate step once there's reason to trust
-// this running unattended — see ROADMAP.md.
+// endpoint -- it processes every eligible account in one sweep, so it has
+// exactly two ways in, both checked here and neither trusted from anything
+// the client claims:
+//   * an admin, signed in (the "Process Due Deletions" button on
+//     insights.html, kept as the manual fallback), checked against the real
+//     `admins` table; or
+//   * the daily scheduler (pg_cron + pg_net, migration 029, 00:00 UTC), which
+//     sends a shared secret in `x-cron-secret`; the secret lives only in
+//     Supabase Vault and is checked through public.verify_cron_secret().
+// An admin may also ask for a preview ({"dryRun": true}) that lists who is
+// due and changes nothing; the scheduler can never ask for one.
+// Every run (automatic, manual or preview) writes a row to public.job_runs,
+// which the Insights page shows. Guards: one real run at a time (a second
+// one while the first is still going is refused), and at most
+// MAX_ACCOUNTS_PER_RUN accounts per run -- a brake, not a limit that matters
+// today; whatever is left is picked up by the next run.
 //
 // For each expired account, and for EACH entry it owns:
 //   - If anyone else has ever been shared that entry, ownership transfers
@@ -34,16 +44,21 @@
 //
 // Needs no secrets of its own — SUPABASE_URL, SUPABASE_ANON_KEY and
 // SUPABASE_SERVICE_ROLE_KEY are already injected into every Edge Function.
-// Deployed with JWT verification on (the default), same as gemini-proxy.
+// Deployed with JWT verification on (the default), same as gemini-proxy: the
+// scheduler passes the project's public key as the Bearer token to get through
+// the gateway, and proves itself with the secret.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const PHOTOS_BUCKET = 'photos';
 const GRACE_PERIOD_DAYS = 30;
+const JOB = 'run-scheduled-deletions';
+const MAX_ACCOUNTS_PER_RUN = 25;
+const OVERLAP_WINDOW_MS = 10 * 60 * 1000;   // a run still unfinished after this is treated as dead, not as running
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
@@ -123,62 +138,143 @@ Deno.serve(async (req: Request) => {
     return new Response('ok', { headers: corsHeaders });
   }
 
-  const authHeader = req.headers.get('Authorization');
-  if (!authHeader) {
-    return jsonResponse({ ok: false, error: 'Missing Authorization header.' }, 401);
-  }
-
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!supabaseUrl || !anonKey || !serviceKey) {
     return jsonResponse({ ok: false, error: 'Server is missing Supabase environment configuration.' }, 500);
   }
-
-  const callerClient = createClient(supabaseUrl, anonKey, {
-    global: { headers: { Authorization: authHeader } },
-  });
-  const { data: userData, error: userErr } = await callerClient.auth.getUser();
-  if (userErr || !userData.user) {
-    return jsonResponse({ ok: false, error: 'Not signed in.' }, 401);
-  }
-
-  // Admin-only — this processes OTHER people's accounts, unlike
-  // delete-account's old self-only shape. Checked against the real table,
-  // not inferred from anything the caller claims.
-  const { data: adminRow } = await callerClient
-    .from('admins')
-    .select('user_id')
-    .eq('user_id', userData.user.id)
-    .maybeSingle();
-  if (!adminRow) {
-    return jsonResponse({ ok: false, error: 'Admin access required.' }, 403);
-  }
-
   const admin = createClient(supabaseUrl, serviceKey);
 
-  const cutoff = new Date(Date.now() - GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000).toISOString();
-  const { data: dueProfiles, error: dueErr } = await admin
-    .from('profiles')
-    .select('id, deletion_requested_at')
-    .not('deletion_requested_at', 'is', null)
-    .lt('deletion_requested_at', cutoff);
-
-  if (dueErr) {
-    return jsonResponse({ ok: false, error: dueErr.message }, 500);
-  }
-
-  const results = [];
-  for (const profile of dueProfiles || []) {
-    const { transferred, erased, deleteErr } = await eraseOneAccount(admin, profile.id);
-    results.push({
-      userId: profile.id,
-      entriesTransferred: transferred,
-      entriesErased: erased,
-      deleted: !deleteErr,
-      error: deleteErr ? deleteErr.message : null,
+  // ---- who is calling: the scheduler (secret) or a signed-in admin ----
+  let triggeredBy: 'cron' | 'manual';
+  const cronSecret = req.headers.get('x-cron-secret');
+  if (cronSecret) {
+    const { data: secretOk } = await admin.rpc('verify_cron_secret', { p_secret: cronSecret });
+    if (secretOk !== true) {
+      return jsonResponse({ ok: false, error: 'Not authorised.' }, 401);
+    }
+    triggeredBy = 'cron';
+  } else {
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader) {
+      return jsonResponse({ ok: false, error: 'Missing Authorization header.' }, 401);
+    }
+    const callerClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: authHeader } },
     });
+    const { data: userData, error: userErr } = await callerClient.auth.getUser();
+    if (userErr || !userData.user) {
+      return jsonResponse({ ok: false, error: 'Not signed in.' }, 401);
+    }
+    // Admin-only -- this processes OTHER people's accounts. Checked against
+    // the real table, not inferred from anything the caller claims.
+    const { data: adminRow } = await callerClient
+      .from('admins')
+      .select('user_id')
+      .eq('user_id', userData.user.id)
+      .maybeSingle();
+    if (!adminRow) {
+      return jsonResponse({ ok: false, error: 'Admin access required.' }, 403);
+    }
+    triggeredBy = 'manual';
   }
 
-  return jsonResponse({ ok: true, processed: results.length, results });
+  // A preview is an admin's tool: the scheduler can never ask for one.
+  let dryRun = false;
+  if (triggeredBy === 'manual') {
+    try {
+      const body = await req.json();
+      dryRun = !!(body && body.dryRun === true);
+    } catch (_e) {
+      // No body, or not JSON: an ordinary run.
+    }
+  }
+
+  // ---- one real run at a time ----
+  if (!dryRun) {
+    const since = new Date(Date.now() - OVERLAP_WINDOW_MS).toISOString();
+    const { data: running } = await admin
+      .from('job_runs')
+      .select('id')
+      .eq('job', JOB)
+      .eq('dry_run', false)
+      .is('finished_at', null)
+      .gt('started_at', since)
+      .limit(1);
+    if (running && running.length) {
+      return jsonResponse({ ok: false, error: 'A deletion run is already in progress. Try again in a few minutes.' }, 409);
+    }
+  }
+
+  const { data: runRow } = await admin
+    .from('job_runs')
+    .insert({ job: JOB, triggered_by: triggeredBy, dry_run: dryRun })
+    .select('id')
+    .single();
+  const runId = runRow ? runRow.id : null;
+
+  async function finishRun(fields: Record<string, unknown>) {
+    if (!runId) return;
+    try {
+      await admin.from('job_runs').update({ finished_at: new Date().toISOString(), ...fields }).eq('id', runId);
+    } catch (_e) {
+      // The log is a convenience; never let it change what the run did.
+    }
+  }
+
+  try {
+    const cutoff = new Date(Date.now() - GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    const { data: dueProfiles, error: dueErr } = await admin
+      .from('profiles')
+      .select('id, deletion_requested_at')
+      .not('deletion_requested_at', 'is', null)
+      .lt('deletion_requested_at', cutoff)
+      .order('deletion_requested_at', { ascending: true });
+
+    if (dueErr) {
+      await finishRun({ ok: false, error: dueErr.message });
+      return jsonResponse({ ok: false, error: dueErr.message }, 500);
+    }
+
+    const due = dueProfiles || [];
+    const batch = due.slice(0, MAX_ACCOUNTS_PER_RUN);
+    const remaining = due.length - batch.length;
+
+    if (dryRun) {
+      await finishRun({ ok: true, due: due.length, processed: 0, failed: 0, detail: { remaining } });
+      return jsonResponse({
+        ok: true, dryRun: true, due: due.length, processed: 0, remaining,
+        wouldProcess: batch.map((p) => ({ userId: p.id, requestedAt: p.deletion_requested_at })),
+      });
+    }
+
+    const results = [];
+    for (const profile of batch) {
+      try {
+        const { transferred, erased, deleteErr } = await eraseOneAccount(admin, profile.id);
+        results.push({
+          userId: profile.id,
+          entriesTransferred: transferred,
+          entriesErased: erased,
+          deleted: !deleteErr,
+          error: deleteErr ? deleteErr.message : null,
+        });
+      } catch (e) {
+        // One account failing must never stop the others.
+        results.push({ userId: profile.id, entriesTransferred: 0, entriesErased: 0, deleted: false, error: String((e && (e as Error).message) || e) });
+      }
+    }
+    const failed = results.filter((r) => !r.deleted).length;
+    await finishRun({
+      ok: failed === 0, due: due.length, processed: results.length, failed,
+      error: failed ? `${failed} account(s) could not be fully deleted; see the run detail.` : null,
+      detail: { remaining, results },
+    });
+    return jsonResponse({ ok: true, processed: results.length, due: due.length, remaining, failed, results });
+  } catch (e) {
+    const message = String((e && (e as Error).message) || e);
+    await finishRun({ ok: false, error: message });
+    return jsonResponse({ ok: false, error: message }, 500);
+  }
 });

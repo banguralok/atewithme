@@ -39,6 +39,33 @@ function dash(value) {
   return (value === null || value === undefined || value === '') ? '—' : value;
 }
 
+// What the "last runs" line on the deletions section says, from the run log
+// (admin_last_job_runs, newest first). Pure on purpose, so it is tested without a page.
+// The daily run is due at 00:00 UTC, so 26 hours of silence means it did not run.
+const DAILY_RUN_STALE_HOURS = 26;
+function describeDeletionRuns(runs, nowMs) {
+  const cron = (runs || []).filter((r) => r.triggered_by === 'cron' && !r.dry_run);
+  if (!cron.length) {
+    return { text: 'No automatic run has reported in yet. The first is scheduled for 00:00 UTC.', warn: false };
+  }
+  const last = cron[0];
+  const when = new Date(last.started_at);
+  const stamp = `${when.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  const ageHours = (nowMs - when.getTime()) / 3600000;
+  if (last.ok === false) {
+    return { text: `⚠️ The last automatic run (${stamp}) failed: ${last.error || 'unknown error'}. Use Process Due Deletions to run it by hand.`, warn: true };
+  }
+  if (ageHours > DAILY_RUN_STALE_HOURS) {
+    return { text: `⚠️ The last automatic run was ${stamp}, over ${DAILY_RUN_STALE_HOURS} hours ago. The daily run has not reported in. Use Process Due Deletions to run it by hand.`, warn: true };
+  }
+  if (last.finished_at === null || last.finished_at === undefined) {
+    return { text: `Automatic run started ${stamp} and has not finished yet.`, warn: false };
+  }
+  const due = last.due || 0;
+  const done = last.processed || 0;
+  return { text: `✅ Last automatic run: ${stamp}. ${due ? `${done} of ${due} due account(s) erased.` : 'Nothing was due.'}`, warn: false };
+}
+
 document.addEventListener('atewithme:ready', async () => {
   const loadingEl = document.getElementById('insights-loading');
   const deniedEl = document.getElementById('insights-denied');
@@ -211,26 +238,67 @@ document.addEventListener('atewithme:ready', async () => {
   );
 
   // ---------- pending account deletions ----------
-  // Manual for now, on purpose — see supabase/functions/run-scheduled-deletions
-  // for why this isn't on a timer yet. Admin-only at the database level too
-  // (the function re-checks this itself), so this button is a convenience,
-  // not the actual access control.
+  // The real erasure now runs by itself every day at 00:00 UTC (migration 029); these two buttons
+  // are the manual fallback. Admin-only at the database level too (the function re-checks this
+  // itself), so the buttons are a convenience, not the actual access control.
   const runDeletionsBtn = document.getElementById('run-deletions-btn');
+  const previewDeletionsBtn = document.getElementById('preview-deletions-btn');
   const deletionsStatus = document.getElementById('deletions-status');
   const deletionsResults = document.getElementById('deletions-results');
+  const lastRunEl = document.getElementById('deletions-lastrun');
 
-  runDeletionsBtn.addEventListener('click', async () => {
-    runDeletionsBtn.disabled = true;
+  async function refreshLastRuns() {
+    try {
+      const { data, error } = await supabaseClient.rpc('admin_last_job_runs');
+      if (error) throw error;
+      const said = describeDeletionRuns(data || [], Date.now());
+      lastRunEl.textContent = said.text;
+      lastRunEl.classList.toggle('error', said.warn);
+    } catch (e) {
+      lastRunEl.textContent = 'Could not load the run history.';
+      lastRunEl.classList.add('error');
+    }
+  }
+  refreshLastRuns();
+
+  function setBusy(busy) {
+    runDeletionsBtn.disabled = busy;
+    previewDeletionsBtn.disabled = busy;
+  }
+
+  async function callSweep(dryRun) {
+    setBusy(true);
     deletionsStatus.classList.remove('error');
-    deletionsStatus.textContent = 'Processing...';
+    deletionsStatus.textContent = dryRun ? 'Checking...' : 'Processing...';
     deletionsResults.style.display = 'none';
 
-    const { data, error } = await supabaseClient.functions.invoke('run-scheduled-deletions');
-    runDeletionsBtn.disabled = false;
+    const { data, error } = await supabaseClient.functions.invoke('run-scheduled-deletions', { body: { dryRun } });
+    setBusy(false);
+    refreshLastRuns();
 
     if (error || !data || !data.ok) {
-      deletionsStatus.textContent = `⚠️ Couldn't run the sweep: ${(data && data.error) || (error && error.message) || 'unknown error'}`;
+      // A refusal (403 not an admin, 409 a run already going) arrives as an error whose body holds
+      // the function's own words; show those rather than a generic "non-2xx".
+      let detail = data && data.error;
+      if (!detail && error && error.context && typeof error.context.json === 'function') {
+        try { detail = (await error.context.json()).error; } catch (e) { /* no readable body */ }
+      }
+      deletionsStatus.textContent = `⚠️ Couldn't run the sweep: ${detail || (error && error.message) || 'unknown error'}`;
       deletionsStatus.classList.add('error');
+      return;
+    }
+
+    if (dryRun) {
+      if (!data.due) {
+        deletionsStatus.textContent = 'Preview: nothing is due — no account has passed its 30-day window yet. Nothing was changed.';
+        return;
+      }
+      deletionsStatus.textContent = `Preview: ${data.due} account(s) are due and would be erased${data.remaining ? ` (${data.remaining} more would wait for the next run)` : ''}. Nothing was changed.`;
+      deletionsResults.style.display = 'table';
+      deletionsResults.innerHTML = table(
+        ['Account', 'Asked to delete on'],
+        data.wouldProcess.map((r) => [r.userId, r.requestedAt])
+      );
       return;
     }
 
@@ -239,7 +307,7 @@ document.addEventListener('atewithme:ready', async () => {
       return;
     }
 
-    deletionsStatus.textContent = `✅ Processed ${data.processed} account(s).`;
+    deletionsStatus.textContent = `✅ Processed ${data.processed} account(s).${data.remaining ? ` ${data.remaining} more are waiting for the next run.` : ''}`;
     deletionsResults.style.display = 'table';
     deletionsResults.innerHTML = table(
       ['Account', 'Entries transferred', 'Entries erased', 'Deleted?'],
@@ -247,5 +315,8 @@ document.addEventListener('atewithme:ready', async () => {
         r.userId, r.entriesTransferred, r.entriesErased, r.deleted ? '✅' : `⚠️ ${dash(r.error)}`,
       ])
     );
-  });
+  }
+
+  runDeletionsBtn.addEventListener('click', () => callSweep(false));
+  previewDeletionsBtn.addEventListener('click', () => callSweep(true));
 });

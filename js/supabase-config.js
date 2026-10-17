@@ -28,7 +28,7 @@ const awmRetryingFetch = (() => {
   const READ_RPCS = new Set([
     'bb_my_access', 'bb_recommend_places',
     'admin_overview', 'admin_people', 'admin_retention', 'admin_funnel', 'admin_pages', 'admin_weekly',
-    'admin_sharing', 'admin_list_roles',
+    'admin_sharing', 'admin_list_roles', 'admin_last_job_runs',
   ]);
 
   function isRead(input, init) {
