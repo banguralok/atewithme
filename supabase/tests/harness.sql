@@ -83,6 +83,16 @@ declare
   s1 constant uuid := 'a0000000-0000-4000-8000-000000000011';
   s2 constant uuid := 'a0000000-0000-4000-8000-000000000012';
   v_sql  text;
+  e8 constant uuid := 'e0000000-0000-4000-8000-000000000008';
+  p1 constant uuid := 'a3000000-0000-4000-8000-000000000001';
+  p2 constant uuid := 'a3000000-0000-4000-8000-000000000002';
+  p3 constant uuid := 'a3000000-0000-4000-8000-000000000003';
+  p4 constant uuid := 'a3000000-0000-4000-8000-000000000004';
+  m1 constant uuid := 'e3000000-0000-4000-8000-000000000001';
+  m2 constant uuid := 'e3000000-0000-4000-8000-000000000002';
+  m3 constant uuid := 'e3000000-0000-4000-8000-000000000003';
+  m4 constant uuid := 'e3000000-0000-4000-8000-000000000004';
+  m5 constant uuid := 'e3000000-0000-4000-8000-000000000005';
 begin
   perform test_harness.assert_beta();
   begin   -- everything in here is undone by the exception at the bottom
@@ -528,17 +538,23 @@ begin
       (e6, s2, 'complete', 'test dish 6', 'Test Place', 4, current_date),
       (e7, s1, 'complete', 'test dish 7', 'Test Place', 4, current_date);
     insert into public.shares (entry_id, shared_by, shared_with) values (e3, d, c);
-    -- Positional arguments in each statement: 1=a 2=b 3=c 4=d 5=z 6=e1 7=e2 8=e3 9=e4 10=e5 11=e6 12=e7 13=s1 14=s2.
+    -- Reactions that a block must clear: c once loved d's e3, and d once loved an entry of c's (e8).
+    insert into public.entries (id, owner_id, status, food, place_name, rating, ate_on) values (e8, c, 'complete', 'test dish 8', 'Test Place', 4, current_date);
+    insert into public.reactions (entry_id, user_id, kind) values (e3, c, 'love'), (e8, d, 'love');
+    -- Positional arguments in each statement: 1=a 2=b 3=c 4=d 5=z 6=e1 7=e2 8=e3 9=e4 10=e5 11=e6 12=e7 13=s1 14=s2 15=e8.
     for v_chk in select * from (values
       (1,  'a recipient can read an entry shared with them',                  'c',    $q$select count(*)::text from public.entries where id = %8$L$q$, '1'),
       (2,  'muting a person works',                                           'c',    $q$select public.block_user(%4$L, 'mute')::text$q$, ''),
       (3,  'a muted person''s entries disappear for the muter',               'c',    $q$select count(*)::text from public.entries where id = %8$L$q$, '0'),
+      (3.5, 'a mute leaves reactions alone',                                  'd',    $q$select count(*)::text from public.reactions where entry_id = %8$L$q$, '1'),
       (4,  'a mute is silent: the sharer still sees the share',               'd',    $q$select count(*)::text from public.shares where shared_by = %4$L and shared_with = %3$L$q$, '1'),
       (5,  'a mute does not hide the muter from the muted person',            'd',    $q$select count(*)::text from public.profile_directory where id = %3$L$q$, '1'),
       (6,  'a muted person can still share (silently)',                       'd',    $q$insert into public.shares (entry_id, shared_by, shared_with) values (%9$L, %4$L, %3$L)$q$, '1'),
       (7,  'a new share from a muted person does not notify the muter',       'c',    $q$select count(*)::text from public.notifications where user_id = %3$L and entry_id = %9$L$q$, '0'),
       (8,  'blocking a person works',                                         'c',    $q$select public.block_user(%4$L, 'block')::text$q$, ''),
       (9,  'blocking removes the shares between the two',                     'c',    $q$select count(*)::text from public.shares where shared_by = %4$L and shared_with = %3$L$q$, '0'),
+      (9.5, 'a block removes the blocked person''s reactions on the blocker''s entries', 'c', $q$select count(*)::text from public.reactions where entry_id = %15$L$q$, '0'),
+      (9.6, 'a block removes the blocker''s reactions on the blocked person''s entries', 'd', $q$select count(*)::text from public.reactions where entry_id = %8$L$q$, '0'),
       (10, 'the blocked person''s shares with others are untouched',          'd',    $q$select count(*)::text from public.shares where shared_by = %4$L$q$, '1'),
       (11, 'a blocked person cannot share with the blocker',                  'd',    $q$insert into public.shares (entry_id, shared_by, shared_with) values (%9$L, %4$L, %3$L)$q$, 'ERR:42501'),
       (12, 'the blocker no longer shows up for the blocked person',           'd',    $q$select count(*)::text from public.profile_directory where id = %3$L$q$, '0'),
@@ -577,11 +593,90 @@ begin
       (45, '...but not a 21st',                                               's2',   $q$insert into public.shares (entry_id, shared_by, shared_with) values (%11$L, %14$L, 'a1000000-0000-4000-8000-000000000021')$q$, 'ERR:54000')
     ) as t(seq, name, who, stmt, want) order by seq loop
       v_sql := case when left(v_chk.stmt, 6) = 'select'
-                    then format(v_chk.stmt, a, b, c, d, z, e1, e2, e3, e4, e5, e6, e7, s1, s2)
-                    else 'with u as (' || format(v_chk.stmt, a, b, c, d, z, e1, e2, e3, e4, e5, e6, e7, s1, s2) || ' returning 1) select count(*)::text from u' end;
+                    then format(v_chk.stmt, a, b, c, d, z, e1, e2, e3, e4, e5, e6, e7, s1, s2, e8)
+                    else 'with u as (' || format(v_chk.stmt, a, b, c, d, z, e1, e2, e3, e4, e5, e6, e7, s1, s2, e8) || ' returning 1) select count(*)::text from u' end;
       v_rep := v_rep || test_harness.line('safety: ' || v_chk.name,
         case when v_chk.who = 'anon' then test_harness.as_user(null, 'anon', v_sql)
              else test_harness.as_user(case v_chk.who when 'a' then a when 'b' then b when 'c' then c when 'd' then d when 'z' then z when 's1' then s1 when 's2' then s2 end, 'authenticated', v_sql) end,
+        v_chk.want);
+    end loop;
+
+    -- ---------- accept-first sharing (032) ----------
+    -- Before 032 a share was readable the moment it was sent, and a share also exposed the places,
+    -- dates and coordinates of ALL of a person's entries (the duplicate-detection view). Setup, as the
+    -- database owner: p1 is the sender, with four complete entries (m1-m4, titles that must never leak
+    -- into an offer); p2 and p4 have never accepted anyone; p3 already trusts p1; p2 has an entry of
+    -- their own (m5) and p1's first entry has a photo file on record.
+    insert into auth.users (id) values (p1), (p2), (p3), (p4);
+    insert into public.entries (id, owner_id, status, food, place_name, ate_on) values
+      (m1, p1, 'complete', 'secret dish one', 'Place A', current_date),
+      (m2, p1, 'complete', 'secret dish two', 'Place A', current_date),
+      (m3, p1, 'complete', 'secret dish three', 'Place A', current_date),
+      (m4, p1, 'complete', 'secret dish four', 'Place A', current_date),
+      (m5, p2, 'complete', 'p2 own dish', 'Place B', current_date);
+    insert into public.sender_trust (recipient_id, sender_id) values (p3, p1);
+    insert into storage.objects (bucket_id, name, metadata)
+      values ('photos', p1::text || '/' || m1::text || '/photo.jpg', '{"size": 1000}'::jsonb);
+    -- Positional arguments: 1=p1 2=p2 3=p3 4=p4 5=m1 6=m2 7=m3 8=m4 9=m5 10=z.
+    for v_chk in select * from (values
+      (1,  'a first share from a stranger is an offer, not a gift',          'p1', $q$insert into public.shares (entry_id, shared_by, shared_with) values (%5$L, %1$L, %2$L)$q$, '1'),
+      (2,  'it arrives pending',                                              'p2', $q$select status from public.shares where entry_id = %5$L$q$, 'pending'),
+      (3,  'a pending offer gives no access to the entry',                    'p2', $q$select count(*)::text from public.entries where id = %5$L$q$, '0'),
+      (4,  'nor to the sender''s places, dates and coordinates',              'p2', $q$select count(*)::text from public.entry_signatures where owner_id = %1$L$q$, '0'),
+      (5,  'nor does the sender see the recipient''s places and dates',       'p1', $q$select count(*)::text from public.entry_signatures where owner_id = %2$L$q$, '0'),
+      (6,  'nor the sender''s photo files',                                   'p2', $q$select count(*)::text from storage.objects where bucket_id = 'photos' and name like '%1$s/%5$s/%%'$q$, '0'),
+      (7,  'the offer names the sender and nothing about the dish',           'p2', $q$select count(*)::text from public.notifications where type = 'share_request' and entry_id = %5$L and message not like '%%secret%%'$q$, '1'),
+      (8,  'nobody can accept by editing the table',                          'p2', $q$update public.shares set status = 'accepted' where entry_id = %5$L$q$, '0'),
+      (9,  'the offer is still pending after that attempt',                   'p2', $q$select status from public.shares where entry_id = %5$L$q$, 'pending'),
+      (10, 'accepting an offer works',                                        'p2', $q$select public.accept_share(%5$L)::text$q$, ''),
+      (11, 'an accepted share can be read',                                   'p2', $q$select count(*)::text from public.entries where id = %5$L$q$, '1'),
+      (12, 'and its photo files',                                             'p2', $q$select count(*)::text from storage.objects where bucket_id = 'photos' and name like '%1$s/%5$s/%%'$q$, '1'),
+      (13, 'accepting settles the offer in the bell',                         'p2', $q$select count(*)::text from public.notifications where type = 'share_request' and entry_id = %5$L$q$, '0'),
+      (14, 'after an accepted share, both see each other''s signatures',      'p2', $q$select count(*)::text from public.entry_signatures where owner_id = %1$L$q$, '4'),
+      (15, '...in both directions',                                           'p1', $q$select count(*)::text from public.entry_signatures where owner_id = %2$L$q$, '1'),
+      (16, 'accepting one share does not mean always: the next is pending',   'p1', $q$insert into public.shares (entry_id, shared_by, shared_with) values (%6$L, %1$L, %2$L)$q$, '1'),
+      (17, '...pending again',                                                'p2', $q$select status from public.shares where entry_id = %6$L$q$, 'pending'),
+      (18, 'accept and always accept works',                                  'p2', $q$select public.accept_share(%6$L, true)::text$q$, ''),
+      (19, 'the sender is now trusted',                                       'p2', $q$select count(*)::text from public.sender_trust where sender_id = %1$L$q$, '1'),
+      (20, 'nobody else can see who trusts them',                             'p1', $q$select count(*)::text from public.sender_trust$q$, '0'),
+      (21, 'a trusted sender''s next share arrives accepted',                 'p1', $q$insert into public.shares (entry_id, shared_by, shared_with) values (%7$L, %1$L, %2$L)$q$, '1'),
+      (22, '...accepted',                                                     'p2', $q$select status from public.shares where entry_id = %7$L$q$, 'accepted'),
+      (23, '...and announced the usual way',                                  'p2', $q$select count(*)::text from public.notifications where type = 'shared_with_you' and entry_id = %7$L$q$, '1'),
+      (24, 'someone who already trusted the sender gets shares accepted',     'p1', $q$insert into public.shares (entry_id, shared_by, shared_with) values (%5$L, %1$L, %3$L)$q$, '1'),
+      (25, '...accepted',                                                     'p3', $q$select status from public.shares where entry_id = %5$L$q$, 'accepted'),
+      (26, 'nobody can add themselves to a trusted list',                     'p2', $q$insert into public.sender_trust (recipient_id, sender_id) values (%2$L, %4$L)$q$, 'ERR:42501'),
+      (27, 'declining an offer works',                                        'p1', $q$insert into public.shares (entry_id, shared_by, shared_with) values (%8$L, %1$L, %4$L)$q$, '1'),
+      (28, '...it was an offer',                                              'p4', $q$select status from public.shares where entry_id = %8$L$q$, 'pending'),
+      (29, '...decline it',                                                   'p4', $q$select public.decline_share(%8$L)::text$q$, ''),
+      (30, 'a declined offer gives no access',                                'p4', $q$select count(*)::text from public.entries where id = %8$L$q$, '0'),
+      (31, '...and leaves no offer in the bell',                              'p4', $q$select count(*)::text from public.notifications where type = 'share_request'$q$, '0'),
+      (32, '...and cannot be pushed back by sharing it again',                'p1', $q$insert into public.shares (entry_id, shared_by, shared_with) values (%8$L, %1$L, %4$L)$q$, 'ERR:23505'),
+      (33, 'declining and blocking works',                                    'p1', $q$insert into public.shares (entry_id, shared_by, shared_with) values (%5$L, %1$L, %4$L)$q$, '1'),
+      (34, '...decline and block',                                            'p4', $q$select public.decline_share(%5$L, true)::text$q$, ''),
+      (35, '...the sender is on the block list',                              'p4', $q$select count(*)::text from public.blocks where blocked_id = %1$L$q$, '1'),
+      (36, '...and cannot offer anything more',                               'p1', $q$insert into public.shares (entry_id, shared_by, shared_with) values (%6$L, %1$L, %4$L)$q$, 'ERR:42501'),
+      (37, 'hiding an accepted share works (it is a silent decline)',         'p2', $q$select public.decline_share(%7$L)::text$q$, ''),
+      (38, '...it is gone from view',                                         'p2', $q$select count(*)::text from public.entries where id = %7$L$q$, '0'),
+      (39, '...and cannot be pushed back',                                    'p1', $q$insert into public.shares (entry_id, shared_by, shared_with) values (%7$L, %1$L, %2$L)$q$, 'ERR:23505'),
+      (40, 'accepting with nothing waiting is refused',                       'p2', $q$select public.accept_share(%6$L)::text$q$, 'ERR:P0002'),
+      (41, 'nobody else can accept an offer that is not theirs',              '10', $q$select public.accept_share(%8$L)::text$q$, 'ERR:P0002'),
+      (42, 'the signed-out cannot accept',                                    'anon', $q$select public.accept_share(%8$L)::text$q$, 'ERR:42501'),
+      (43, 'muting a sender ends "always accept"',                            'p2', $q$select public.block_user(%1$L, 'mute')::text$q$, ''),
+      (44, '...it is gone from the trusted list',                             'p2', $q$select count(*)::text from public.sender_trust$q$, '0'),
+      (45, 'a muted sender can still offer, silently',                        'p1', $q$insert into public.shares (entry_id, shared_by, shared_with) values (%8$L, %1$L, %2$L)$q$, '1'),
+      (46, '...with nothing in the bell',                                     'p2', $q$select count(*)::text from public.notifications where type = 'share_request' and entry_id = %8$L$q$, '0'),
+      (47, 'unmuting brings the waiting offer to notice',                     'p2', $q$delete from public.blocks where blocked_id = %1$L$q$, '1'),
+      (48, '...it is in the bell now',                                        'p2', $q$select count(*)::text from public.notifications where type = 'share_request' and entry_id = %8$L$q$, '1'),
+      (49, 'blocking a trusted sender ends the trust and removes the shares', 'p3', $q$select public.block_user(%1$L)::text$q$, ''),
+      (50, '...nothing of theirs is left',                                    'p3', $q$select count(*)::text from public.shares$q$, '0'),
+      (51, '...and no trust',                                                 'p3', $q$select count(*)::text from public.sender_trust$q$, '0')
+    ) as t(seq, name, who, stmt, want) order by seq loop
+      v_sql := case when left(v_chk.stmt, 6) in ('select', 'insert', 'update', 'delete') and left(v_chk.stmt, 6) = 'select'
+                    then format(v_chk.stmt, p1, p2, p3, p4, m1, m2, m3, m4, m5, z)
+                    else 'with u as (' || format(v_chk.stmt, p1, p2, p3, p4, m1, m2, m3, m4, m5, z) || ' returning 1) select count(*)::text from u' end;
+      v_rep := v_rep || test_harness.line('accept-first: ' || v_chk.name,
+        case when v_chk.who = 'anon' then test_harness.as_user(null, 'anon', v_sql)
+             else test_harness.as_user(case v_chk.who when 'p1' then p1 when 'p2' then p2 when 'p3' then p3 when 'p4' then p4 when '10' then z end, 'authenticated', v_sql) end,
         v_chk.want);
     end loop;
 

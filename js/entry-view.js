@@ -70,6 +70,7 @@ function buildSharePanelHtml(sharedPeople, shareUserIds, invites) {
   return `
     <div class="chip-grid" id="share-chip-grid">${sharedPeople.map(sharePersonChipHtml).join('')}</div>
     <p class="field-sublabel" id="share-empty-note"${sharedPeople.length ? ' hidden' : ''}>Not shared with anyone yet.</p>
+    <p class="field-sublabel" id="share-waiting-note" hidden>⏳ means they haven't accepted yet. Until they do, they can't see anything of yours.</p>
     <label class="field-label" for="share-search" style="display:block; margin-top:14px;">Share with someone</label>
     <input type="search" id="share-search" class="text-input" maxlength="100" autocomplete="off" placeholder="Start typing a name…" aria-describedby="share-search-note">
     <p class="field-sublabel" id="share-search-note" role="status" aria-live="polite"></p>
@@ -429,6 +430,7 @@ document.addEventListener('atewithme:ready', async () => {
           syncChips(userId, nowSelected);
           if (nowSelected) ensureInSharedRow(person);
           shareStatus.textContent = '';
+          refreshWaiting();
         } else {
           shareStatus.textContent = AteWithMeStorage.shareRefusalReason() === 'limit'
             ? "⚠️ You've reached today's limit for sharing with new people (20 a day, 5 for a brand-new account). More entries for people you've already shared with today still work."
@@ -437,8 +439,26 @@ document.addEventListener('atewithme:ready', async () => {
       });
     }
 
+    // A share is an offer until the person accepts it (or has chosen to always accept you): mark those
+    // chips, and say what the mark means. Refreshed after every new share, since whether the next one
+    // waits depends on who you are sharing with.
+    const waitingNote = document.getElementById('share-waiting-note');
+    async function refreshWaiting() {
+      const statuses = await AteWithMeStorage.getShareStatuses(entry.id);
+      document.querySelectorAll('#share-wrap .chip[data-user-id]').forEach((c) => {
+        const waiting = statuses.get(c.dataset.userId) === 'waiting';
+        c.classList.toggle('is-waiting', waiting);
+        c.title = waiting ? 'Waiting for them to accept' : '';
+        const mark = c.querySelector('.chip-wait');
+        if (waiting && !mark) c.insertAdjacentHTML('afterbegin', '<span class="chip-wait" aria-hidden="true">⏳ </span>');
+        if (!waiting && mark) mark.remove();
+      });
+      waitingNote.hidden = !Array.from(statuses.values()).includes('waiting');
+    }
+
     const peopleById = new Map(directory.map((p) => [p.id, p]));
     shareGrid.querySelectorAll('.chip[data-user-id]').forEach((chip) => wireShareChip(chip, peopleById.get(chip.dataset.userId) || { id: chip.dataset.userId }));
+    refreshWaiting();
     searchNote.textContent = `Type at least ${minChars} letters to find someone.`;
 
     // Search as you type: nothing is requested until there are enough letters, a short pause lets

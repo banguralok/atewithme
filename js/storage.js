@@ -765,13 +765,17 @@ const AteWithMeStorage = (() => {
     try {
       data = await fetchAllRows(() => supabaseClient
         .from('shares')
-        .select('id, entry_id, trip_id, shared_with')
+        .select('id, entry_id, trip_id, shared_with, status')
         .eq('shared_by', userId));
     } catch (err) {
       console.error('8w/me: could not load your shares', err);
       return [];
     }
-    return data.map((r) => ({ entryId: r.entry_id || null, tripId: r.trip_id || null, userId: r.shared_with }));
+    // Only shares that have been accepted are connections; an offer still waiting is not (a row from before
+    // migration 032 has no status and is accepted).
+    return data
+      .filter((r) => (r.status || 'accepted') === 'accepted')
+      .map((r) => ({ entryId: r.entry_id || null, tripId: r.trip_id || null, userId: r.shared_with }));
   }
 
   // When each entry shared WITH the signed-in person reached them — so "new since
@@ -783,13 +787,15 @@ const AteWithMeStorage = (() => {
     try {
       data = await fetchAllRows(() => supabaseClient
         .from('shares')
-        .select('id, entry_id, created_at')
+        .select('id, entry_id, created_at, status')
         .eq('shared_with', userId));
     } catch (err) {
       console.error('8w/me: could not load shares to you', err);
       return [];
     }
-    return data.filter((r) => r.entry_id).map((r) => ({ entryId: r.entry_id, createdAt: r.created_at }));
+    return data
+      .filter((r) => r.entry_id && (r.status || 'accepted') === 'accepted')
+      .map((r) => ({ entryId: r.entry_id, createdAt: r.created_at }));
   }
 
   async function getShareUserIds(entryId) {
@@ -799,6 +805,18 @@ const AteWithMeStorage = (() => {
       .eq('entry_id', entryId);
     if (error || !data) return new Set();
     return new Set(data.map((row) => row.shared_with));
+  }
+
+  // For the owner's share panel: each person an entry is shared with, and whether they have accepted yet
+  // ('accepted'), or the offer is still waiting. A person who declined shows as waiting too: the sender is
+  // never shown a refusal as such.
+  async function getShareStatuses(entryId) {
+    const { data, error } = await supabaseClient
+      .from('shares')
+      .select('shared_with, status')
+      .eq('entry_id', entryId);
+    if (error || !data) return new Map();
+    return new Map(data.map((row) => [row.shared_with, row.status === 'accepted' ? 'accepted' : 'waiting']));
   }
 
   // Why the last share was refused, for a friendly message. Only the daily limit is told apart: a
@@ -861,12 +879,46 @@ const AteWithMeStorage = (() => {
     return data.map((r) => ({ userId: r.blocked_id, kind: r.kind, createdAt: r.created_at }));
   }
 
-  // Take a shared entry out of the signed-in person's own view (the sender is not told).
-  async function hideSharedEntry(entryId) {
-    const userId = await currentUserId();
-    if (!userId || !entryId) return false;
+  // Accept-first sharing (migration 032). A share from someone you have not said yes to arrives as an
+  // offer that gives you no access until you accept it. Accepting once can also mean "always": that
+  // person's later shares then arrive without asking, and any other offers waiting from them come in too.
+  async function acceptShare(entryId, always) {
+    if (!entryId) return false;
     const { error } = await AteWithMeWrites.write(
-      () => supabaseClient.from('shares').delete().eq('entry_id', entryId).eq('shared_with', userId),
+      () => supabaseClient.rpc('accept_share', { p_entry: entryId, p_always: !!always }),
+      { idempotent: true }
+    );
+    return !error;
+  }
+
+  // Decline an offer (or hide a share you had accepted), optionally blocking the sender too. Silent: the
+  // sender sees nothing change, and a declined share cannot be pushed back.
+  async function declineShare(entryId, block) {
+    if (!entryId) return false;
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.rpc('decline_share', { p_entry: entryId, p_block: !!block }),
+      { idempotent: true }
+    );
+    return !error;
+  }
+
+  // Take a shared entry out of the signed-in person's own view (the sender is not told).
+  const hideSharedEntry = (entryId) => declineShare(entryId, false);
+
+  // The people the signed-in person has said "always accept" to, newest first.
+  async function listTrusted() {
+    const { data, error } = await supabaseClient
+      .from('sender_trust')
+      .select('sender_id, created_at')
+      .order('created_at', { ascending: false });
+    if (error || !data) return [];
+    return data.map((r) => ({ userId: r.sender_id, createdAt: r.created_at }));
+  }
+
+  // Back to "ask me each time" for one person.
+  async function stopTrusting(userId) {
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.from('sender_trust').delete().eq('sender_id', userId),
       { idempotent: true }
     );
     return !error;
@@ -1528,6 +1580,11 @@ const AteWithMeStorage = (() => {
     unblockUser,
     listBlocks,
     hideSharedEntry,
+    acceptShare,
+    declineShare,
+    listTrusted,
+    stopTrusting,
+    getShareStatuses,
     reportUser,
     REPORT_REASONS,
     listReports,

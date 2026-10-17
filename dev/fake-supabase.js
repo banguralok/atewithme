@@ -41,6 +41,7 @@
     notifications: [],
     blocks: [],
     reports: [],
+    sender_trust: [],
     reactions: [],
     events: [],
     entry_signatures: [],
@@ -135,7 +136,7 @@
   // would pass for the wrong reason.
   function visible(table, rows) {
     if (table !== 'entries') return rows;
-    const sharedIds = new Set(TABLES.shares.filter((s) => s.shared_with === ME).map((s) => s.entry_id));
+    const sharedIds = new Set(TABLES.shares.filter((s) => s.shared_with === ME && (s.status || 'accepted') === 'accepted').map((s) => s.entry_id));
     const refused = new Set((TABLES.blocks || []).map((b) => b.blocked_id));   // people I muted or blocked
     return rows.filter((r) => r.owner_id === ME || (sharedIds.has(r.id) && !refused.has(r.owner_id)));
   }
@@ -204,6 +205,13 @@
           status: (table === 'wishlist' || table === 'reports') ? 'open' : r.status,
           created_at: new Date().toISOString(),
         }, r));
+        if (table === 'shares') {
+          // Migration 032: a share from someone the recipient has not said "always" to is an offer.
+          pending.forEach((r) => {
+            const known = (TABLES.shares || []).some((s) => s.shared_by === r.shared_by && s.shared_with === r.shared_with);
+            r.status = r.shared_by === ME ? (known ? 'accepted' : 'pending') : (r.status || 'accepted');
+          });
+        }
         TABLES[table] = (TABLES[table] || []).concat(pending);
         persist();
         return api;
@@ -318,11 +326,34 @@
     // Migration 031: a mute hides their entries; a block also ends every share between us.
     block_user: (args) => {
       const kind = args && args.p_kind === 'mute' ? 'mute' : 'block';
+      TABLES.sender_trust = (TABLES.sender_trust || []).filter((t) => t.sender_id !== args.p_user);   // a block or mute ends "always accept"
       TABLES.blocks = (TABLES.blocks || []).filter((b) => b.blocked_id !== args.p_user)
         .concat([{ blocker_id: ME, blocked_id: args.p_user, kind, created_at: new Date().toISOString() }]);
       if (kind === 'block') {
         TABLES.shares = TABLES.shares.filter((s) => !((s.shared_by === args.p_user && s.shared_with === ME) || (s.shared_by === ME && s.shared_with === args.p_user)));
       }
+      persist();
+      return null;
+    },
+    // Migration 032: accept or decline an offer.
+    accept_share: (args) => {
+      const row = TABLES.shares.find((s) => s.entry_id === args.p_entry && s.shared_with === ME && s.status === 'pending');
+      if (!row) return null;
+      row.status = 'accepted';
+      if (args.p_always) {
+        TABLES.sender_trust = (TABLES.sender_trust || []).concat([{ recipient_id: ME, sender_id: row.shared_by, created_at: new Date().toISOString() }]);
+        TABLES.shares.filter((s) => s.shared_with === ME && s.shared_by === row.shared_by && s.status === 'pending').forEach((s) => { s.status = 'accepted'; });
+      }
+      TABLES.notifications = TABLES.notifications.filter((n) => !(n.type === 'share_request' && n.entry_id === args.p_entry));
+      persist();
+      return null;
+    },
+    decline_share: (args) => {
+      const row = TABLES.shares.find((s) => s.entry_id === args.p_entry && s.shared_with === ME);
+      if (!row) return null;
+      if (args.p_block) return RPC.block_user({ p_user: row.shared_by, p_kind: 'block' });
+      row.status = 'declined';
+      TABLES.notifications = TABLES.notifications.filter((n) => !(n.type === 'share_request' && n.entry_id === args.p_entry));
       persist();
       return null;
     },

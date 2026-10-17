@@ -116,6 +116,36 @@ document.addEventListener('atewithme:ready', () => {
   toggleAiPhotos.addEventListener('change', () =>
     handleToggle(toggleAiPhotos, 'ai_photo_analysis_enabled', (checked) => checked, 'AI photo analysis'));
 
+  // ---------- People you always accept shares from ----------
+  const trustedList = document.getElementById('trusted-list');
+  const trustedStatus = document.getElementById('trusted-status');
+
+  async function renderTrusted() {
+    const trusted = await AteWithMeStorage.listTrusted();
+    if (!trusted.length) {
+      trustedList.innerHTML = '<p class="field-sublabel">Nobody yet. When someone offers to share a meal, you can choose "Always accept" to add them here.</p>';
+      return;
+    }
+    const people = new Map((await AteWithMeStorage.getDirectoryEntries(trusted.map((t) => t.userId))).map((p) => [p.id, p]));
+    trustedList.innerHTML = trusted.map((t) => {
+      const p = people.get(t.userId) || {};
+      return `<div class="settings-toggle-row" style="align-items:center; justify-content:space-between;">
+        <span>${p.avatar ? escapeHtmlProfile(p.avatar) + ' ' : '👤 '}<strong>${escapeHtmlProfile(p.name || 'Someone')}</strong></span>
+        <button type="button" class="btn btn-back" data-untrust="${escapeHtmlProfile(t.userId)}">Ask me each time</button>
+      </div>`;
+    }).join('');
+  }
+  trustedList.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-untrust]');
+    if (!btn) return;
+    btn.disabled = true;
+    const ok = await AteWithMeStorage.stopTrusting(btn.dataset.untrust);
+    trustedStatus.classList.toggle('error', !ok);
+    trustedStatus.textContent = ok ? '✅ Done. Their next share will ask you first.' : '⚠️ Something went wrong — try again.';
+    if (ok) renderTrusted(); else btn.disabled = false;
+  });
+  renderTrusted();
+
   // ---------- Blocked & muted people ----------
   // The list a person can undo. Names come from the directory for just these people (a person who
   // has since paused their account is not in it, so they show as "Someone").
