@@ -214,6 +214,53 @@ begin
                   c::text || '/' || e1::text || '/after-delete.jpg')), '1');
     perform set_config('storage.allow_delete_query', 'false', true);
 
+    -- ---------- the daily deletion sweep: run log, scheduler secret, the job itself (029) ----------
+    -- Before 029 nothing ran account erasure on a schedule. Checked here: the run log is closed to
+    -- the app's own roles and reachable only through the admin-gated reader; the secret check and
+    -- the sweep caller are closed to signed-in people; a wrong secret is refused; the job exists at
+    -- 00:00 UTC. Whether the HTTP call really reaches the function is exercised on beta by hand
+    -- (it needs the per-environment Vault entries, which this harness must never create or fire).
+    insert into public.job_runs (job, triggered_by, ok, finished_at, due, processed, failed)
+      values ('run-scheduled-deletions', 'cron', true, now(), 0, 0, 0);
+    v_rep := v_rep
+      || test_harness.line('sweep: a signed-in person cannot read the run log directly', test_harness.as_user(b, 'authenticated',
+           'select count(*)::text from public.job_runs'), 'ERR:42501')
+      || test_harness.line('sweep: the signed-out cannot read the run log', test_harness.as_user(null, 'anon',
+           'select count(*)::text from public.job_runs'), 'ERR:42501')
+      || test_harness.line('sweep: a signed-in person cannot write the run log', test_harness.as_user(b, 'authenticated',
+           $q$with i as (insert into public.job_runs (job, triggered_by) values ('x', 'manual') returning 1) select count(*)::text from i$q$), 'ERR:42501')
+      || test_harness.line('sweep: an ordinary person sees no runs through the admin reader', test_harness.as_user(b, 'authenticated',
+           'select count(*)::text from public.admin_last_job_runs()'), '0')
+      || test_harness.line('sweep: an admin sees the run through the admin reader', test_harness.as_user(z, 'authenticated',
+           'select count(*)::text from public.admin_last_job_runs()'), '1')
+      || test_harness.line('sweep: the signed-out cannot call the admin reader', test_harness.as_user(null, 'anon',
+           'select count(*)::text from public.admin_last_job_runs()'), 'ERR:42501')
+      || test_harness.line('sweep: a signed-in person cannot call the secret check', test_harness.as_user(b, 'authenticated',
+           $q$select public.verify_cron_secret(repeat('x', 40))::text$q$), 'ERR:42501')
+      || test_harness.line('sweep: the signed-out cannot call the secret check', test_harness.as_user(null, 'anon',
+           $q$select public.verify_cron_secret(repeat('x', 40))::text$q$), 'ERR:42501')
+      || test_harness.line('sweep: a signed-in person cannot start the sweep caller', test_harness.as_user(b, 'authenticated',
+           'select public.call_deletion_sweep()::text'), 'ERR:42501')
+      || test_harness.line('sweep: a wrong secret is refused', (select public.verify_cron_secret(repeat('x', 40))::text), 'false')
+      || test_harness.line('sweep: a too-short secret is refused', (select public.verify_cron_secret('short')::text), 'false')
+      || test_harness.line('sweep: a missing secret is refused', (select coalesce(public.verify_cron_secret(null)::text, 'null')), 'false');
+    if to_regclass('cron.job') is not null then
+      v_rep := v_rep
+        || test_harness.line('sweep: the daily job exists, is active, and runs at 00:00 UTC', (select count(*)::text from cron.job
+             where jobname = 'run-scheduled-deletions' and schedule = '0 0 * * *' and active and command like '%call_deletion_sweep%'), '1');
+    else
+      v_rep := v_rep || E'INFO  sweep: pg_cron is not installed here, the job check was skipped\n';
+    end if;
+    if not exists (select 1 from vault.decrypted_secrets where name in ('cron_secret', 'sweep_url', 'sweep_anon_key')) then
+      delete from public.job_runs where error is not null;
+      perform public.call_deletion_sweep();
+      v_rep := v_rep
+        || test_harness.line('sweep: with no scheduler settings the daily job logs a failed run instead of doing nothing quietly',
+             (select count(*)::text from public.job_runs where ok = false and error like 'The scheduler is not configured%'), '1');
+    else
+      v_rep := v_rep || E'INFO  sweep: scheduler settings are present here, the missing-settings check was skipped (it would fire a real call)\n';
+    end if;
+
     -- Migration 018 meant to block NEW shares to a paused account. The share picker already
     -- hides paused people; the database check cannot see the recipient's profile, so it does
     -- not block. Low severity; left as is (decision 2026-10-10), so it stays a KNOWN line.

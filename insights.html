@@ -74,8 +74,10 @@
     <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="insights-pages"></table></div>
 
     <h2 class="insights-heading">Pending account deletions</h2>
-    <p class="section-sub">Deleting an account only ever pauses it instantly — the real, permanent erasure (and the transfer of anything shared to whoever it was shared with) happens here, run by hand, only for accounts whose 30-day window has actually closed.</p>
+    <p class="section-sub">Deleting an account only ever pauses it instantly. The real, permanent erasure (and the transfer of anything shared to whoever it was shared with) runs by itself every day at 00:00 UTC, only for accounts whose 30-day window has actually closed. The buttons below are the manual fallback if the daily run ever fails.</p>
+    <p class="upload-status" id="deletions-lastrun" aria-live="polite"></p>
     <button type="button" class="btn-ghost" id="run-deletions-btn" style="padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">🗑️ Process Due Deletions</button>
+    <button type="button" class="btn-ghost" id="preview-deletions-btn" style="padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">👀 Preview (deletes nothing)</button>
     <p class="upload-status" id="deletions-status"></p>
     <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="deletions-results" style="display: none;"></table></div>
 
