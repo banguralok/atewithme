@@ -40,11 +40,17 @@ document.addEventListener('DOMContentLoaded', () => {
   // covers both "brand new signup" and "already had an account, just signed
   // in" with the same call, and works whether or not it resolves to a share
   // (a stale/already-claimed invite just falls back to the normal target).
+  // Following an invitation is a request, not access (migration 034): the person lands where they can
+  // answer it. A request waiting for them goes to the bell (Accept, Always accept, Decline); only one that
+  // is already accepted (they always accept this sender) opens the entry.
   async function resolveRedirect(fallback) {
     if (!inviteId) return fallback;
     const { data } = await supabaseClient.rpc('claim_pending_invites', { p_invite_id: inviteId });
-    const claimedEntryId = data && data[0] && data[0].claimed_entry_id;
-    return claimedEntryId ? `entry-view.html?id=${encodeURIComponent(claimedEntryId)}` : fallback;
+    const claimed = data && data[0];
+    if (!claimed || !claimed.claimed_entry_id) return fallback;
+    if (claimed.share_status === 'accepted') return `entry-view.html?id=${encodeURIComponent(claimed.claimed_entry_id)}`;
+    if (claimed.share_status === 'pending') return 'notifications.html';
+    return fallback;
   }
 
   function showStatus(message, isError) {
@@ -123,7 +129,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (inviteId) {
     setMode('signup');
-    helpEl.textContent = "👋 You've been invited to see a food memory on 8w/me! Create an account to view it.";
+    helpEl.textContent = "👋 Someone would like to share a food memory with you on 8w/me. Create an account (or sign in) to see their request — you choose whether to accept.";
   } else {
     // Signed out for inactivity (js/idle-timeout.js). The page that was open saved what it held first and
     // asked to come back to itself, so signing in lands exactly where the person was.

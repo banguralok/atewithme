@@ -87,15 +87,17 @@ test('the entry page loads its one entry with every link (it shows all the media
   assert.match(source['entry-view.js'], /getEntry\(/);
 });
 
-test('nothing downloads the whole people directory; people are found by searching a name', () => {
-  // The API silently cuts any list at 1,000 rows, so a picker that loaded everyone would lose people
-  // past 1,000 accounts. entry-view: the owner's "share with..." search; wishlist: the "who with" suggestions.
+test('nothing downloads the whole people directory; only the connection list and named people are read', () => {
+  // Since migration 034 the directory holds only the person and their connections, so "the whole
+  // directory" is the person's own connections and no one else. It is read in two places: the owner's
+  // "share with..." panel and the wishlist's "who recommended" suggestions. There is no search of strangers.
   assert.deepEqual(Object.entries(source).filter(([, text]) => /\blistDirectory\(/.test(text)).map(([file]) => file), []);
-  const searchers = Object.entries(source)
-    .filter(([, text]) => /\bsearchDirectory\(/.test(text))
+  assert.deepEqual(Object.entries(source).filter(([, text]) => /\bsearchDirectory\(/.test(text)).map(([file]) => file), []);
+  const readers = Object.entries(source)
+    .filter(([, text]) => /\blistConnections\(/.test(text))
     .map(([file]) => file)
     .sort();
-  assert.deepEqual(searchers, ['entry-view.js', 'wishlist.js']);
+  assert.deepEqual(readers, ['entry-view.js', 'wishlist.js']);   // (storage.js itself is not in this list)
 });
 
 test('the capture screen shows links only for the entry being edited, never for the list', () => {

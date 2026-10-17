@@ -38,19 +38,23 @@ function buildInviteFormHtml(invites) {
   const pendingHtml = (invites || []).map((inv) => {
     const target = inv.invited_phone || inv.invited_email || '';
     const via = inv.channel === 'sms' ? 'texted' : 'emailed';
-    const state = inv.status === 'claimed' ? '✅ joined' : `⏳ ${via} — waiting`;
-    return `<p class="field-sublabel invite-pending-row">${escapeHtmlView(target)} — ${state}</p>`;
+    const state = inv.status === 'claimed' ? '✅ opened the invitation' : `⏳ ${via} — waiting for them to open it`;
+    return `<p class="field-sublabel invite-pending-row" data-claimed-by="${escapeHtmlView(inv.claimed_by || '')}">${escapeHtmlView(target)} — <span class="invite-state">${state}</span></p>`;
   }).join('');
-  const pickBtn = (typeof AteWithMeInvite !== 'undefined' && AteWithMeInvite.isContactPickerSupported())
-    ? `<button type="button" class="btn btn-back" id="invite-pick-contact-btn">📇 Pick from Contacts</button>`
+  const canPick = typeof AteWithMeInvite !== 'undefined' && AteWithMeInvite.isContactPickerSupported();
+  const pickBtn = canPick
+    ? `<button type="button" class="btn btn-back" id="invite-pick-contact-btn">📇 Choose from your contacts</button>`
     : '';
+  const noPickerNote = canPick ? '' : `<p class="field-sublabel">This device can't open your contact list from here, so type their phone number or email.</p>`;
   return `
     <div class="invite-someone-new" id="invite-new-wrap" style="margin-top: 16px;">
-      <p class="field-sublabel">Not on 8w/me yet?</p>
+      <label class="field-label" for="invite-target">Share with someone new</label>
+      <p class="field-sublabel">Not connected yet? Choose them from your contacts or type a phone number or email. They get a request to connect first: they see nothing of yours until they accept, and they can decline.</p>
+      ${noPickerNote}
       <div class="invite-row" style="display:flex; gap:8px; flex-wrap:wrap;">
         <input type="text" id="invite-target" placeholder="Phone number or email" maxlength="254">
         ${pickBtn}
-        <button type="button" class="btn btn-back" id="invite-send-btn">Send Invite</button>
+        <button type="button" class="btn btn-back" id="invite-send-btn">Send request</button>
       </div>
       <p class="upload-status" id="invite-status"></p>
       <div id="invite-pending-list">${pendingHtml}</div>
@@ -63,23 +67,26 @@ function sharePersonChipHtml(p) {
   return `<button type="button" class="chip" aria-pressed="false" data-user-id="${escapeHtmlView(p.id)}">${p.avatar ? escapeHtmlView(p.avatar) + ' ' : '👤 '}${escapeHtmlView(label)}</button>`;
 }
 
-// `sharedPeople` is only the people this entry is already shared with (they show first, so they can be
-// un-shared). Anyone else is found by typing their name: the directory is never downloaded whole,
-// because the API silently cuts a list at 1,000 people.
-function buildSharePanelHtml(sharedPeople, shareUserIds, invites) {
+// `sharedPeople` is the people this entry is already shared with (they show first, so they can be
+// un-shared); `connections` is everyone the person is connected to, filtered as they type. There is no
+// search of strangers: the directory only ever holds connections (migration 034). Anyone else is reached
+// by a request through their phone number or email, below.
+function buildSharePanelHtml(sharedPeople, connections, shareUserIds, invites) {
+  const sharedIds = new Set(sharedPeople.map((p) => p.id));
+  const others = (connections || []).filter((p) => !sharedIds.has(p.id));
   return `
     <div class="chip-grid" id="share-chip-grid">${sharedPeople.map(sharePersonChipHtml).join('')}</div>
     <p class="field-sublabel" id="share-empty-note"${sharedPeople.length ? ' hidden' : ''}>Not shared with anyone yet.</p>
     <p class="field-sublabel" id="share-waiting-note" hidden>⏳ means they haven't accepted yet. Until they do, they can't see anything of yours.</p>
-    <label class="field-label" for="share-search" style="display:block; margin-top:14px;">Share with someone</label>
-    <input type="search" id="share-search" class="text-input" maxlength="100" autocomplete="off" placeholder="Start typing a name…" aria-describedby="share-search-note">
-    <p class="field-sublabel" id="share-search-note" role="status" aria-live="polite"></p>
-    <div class="chip-grid" id="share-results" role="group" aria-label="People found"></div>
+    <label class="field-label" for="share-search" style="display:block; margin-top:14px;">Share with someone you're connected to</label>
+    <input type="search" id="share-search" class="text-input" maxlength="100" autocomplete="off" placeholder="Filter your connections…" aria-describedby="share-search-note"${others.length ? '' : ' hidden'}>
+    <p class="field-sublabel" id="share-search-note" role="status" aria-live="polite">${others.length ? '' : "People you share with, and who accept, appear here. To reach someone new, use the box below."}</p>
+    <div class="chip-grid" id="share-results" role="group" aria-label="Your connections">${others.map(sharePersonChipHtml).join('')}</div>
     ${buildInviteFormHtml(invites)}`;
 }
 
 function buildStoryHtml(entry, ctx) {
-  const { isOwner, directory, shareUserIds, ownerName, invites } = ctx;
+  const { isOwner, directory, connections, shareUserIds, ownerName, invites } = ctx;
   const title = entry.food || 'Untitled entry';
   const mealLabel = mealTypeLabel(entry.mealType);
   const cuisLabel = cuisineLabel(entry.cuisine);
@@ -149,7 +156,7 @@ function buildStoryHtml(entry, ctx) {
     ? `
       <button type="button" class="toggle-link" id="share-toggle-link">👥 Share with...</button>
       <div class="field-group" id="share-wrap" style="display: none; margin-top: 14px;">
-        ${buildSharePanelHtml(directory, shareUserIds, invites)}
+        ${buildSharePanelHtml(directory, connections, shareUserIds, invites)}
         <p class="upload-status" id="share-status"></p>
       </div>
     `
@@ -299,17 +306,18 @@ document.addEventListener('atewithme:ready', async () => {
 
   const myId = AteWithMeProfile.get().id;
   const isOwner = entry.ownerId === myId;
-  // The owner's share picker starts with the people it is already shared with (anyone else is found
-  // by typing a name, see the search box below); someone the entry was shared WITH only needs the
-  // owner's name. Never the whole directory: past 1,000 accounts the API would silently cut it.
+  // The owner's share picker starts with the people it is already shared with, then their connections
+  // (the directory holds nothing else, migration 034); someone the entry was shared WITH only needs the
+  // owner's name. Anyone new is reached by a request, never found by searching.
   const shareUserIds = isOwner ? await AteWithMeStorage.getShareUserIds(entry.id) : new Set();
   const directory = isOwner
     ? await AteWithMeStorage.getDirectoryEntries([...shareUserIds])
     : await AteWithMeStorage.getDirectoryEntries([entry.ownerId]);
   const invites = isOwner ? await AteWithMeStorage.listInvitesForEntry(entry.id) : [];
+  const connections = isOwner ? await AteWithMeStorage.listConnections() : [];
   const ownerName = isOwner ? null : (directory.find((p) => p.id === entry.ownerId) || {}).name;
 
-  container.innerHTML = buildStoryHtml(entry, { isOwner, directory, shareUserIds, ownerName, invites });
+  container.innerHTML = buildStoryHtml(entry, { isOwner, directory, connections, shareUserIds, ownerName, invites });
 
   if (typeof AteWithMeReactions !== 'undefined') {
     AteWithMeReactions.mountEntry(document.getElementById('reactions-slot'), entry, { isOwner, ownerName, directory });
@@ -394,18 +402,16 @@ document.addEventListener('atewithme:ready', async () => {
     const searchInput = document.getElementById('share-search');
     const searchNote = document.getElementById('share-search-note');
     const searchResults = document.getElementById('share-results');
-    const minChars = AteWithMeStorage.DIRECTORY_SEARCH_MIN_CHARS;
-    const resultLimit = AteWithMeStorage.DIRECTORY_SEARCH_LIMIT;
 
-    // Every chip for one person (in the "already shared" row and in the search results) shows the same state.
+    // Every chip for one person (in the "already shared" row and in the connections list) shows the same state.
     function syncChips(userId, selected) {
       document.querySelectorAll('#share-wrap .chip[data-user-id]').forEach((c) => {
         if (c.dataset.userId === userId) setChipSelected(c, selected);
       });
     }
 
-    // A person shared via search joins the "already shared" row, so they stay visible (and can be
-    // un-shared) after the search box is cleared.
+    // A person shared from the connections list joins the "already shared" row, so they stay visible (and
+    // can be un-shared) after the filter is cleared.
     function ensureInSharedRow(person) {
       const there = Array.from(shareGrid.querySelectorAll('.chip[data-user-id]')).some((c) => c.dataset.userId === person.id);
       if (!there) {
@@ -454,37 +460,38 @@ document.addEventListener('atewithme:ready', async () => {
         if (!waiting && mark) mark.remove();
       });
       waitingNote.hidden = !Array.from(statuses.values()).includes('waiting');
+      // An invitation that was opened: say whether the person has accepted yet. (Only what the sender
+      // already knows: they followed the link, and the share is waiting or accepted.)
+      document.querySelectorAll('#invite-pending-list .invite-pending-row[data-claimed-by]').forEach((row) => {
+        const who = row.dataset.claimedBy;
+        const state = row.querySelector('.invite-state');
+        if (!who || !state) return;
+        const st = statuses.get(who);
+        state.textContent = st === 'waiting' ? '⏳ opened it — waiting for them to accept'
+          : st === 'accepted' ? '✅ connected'
+          : '✅ opened the invitation';
+      });
     }
 
-    const peopleById = new Map(directory.map((p) => [p.id, p]));
+    const peopleById = new Map([...directory, ...connections].map((p) => [p.id, p]));
     shareGrid.querySelectorAll('.chip[data-user-id]').forEach((chip) => wireShareChip(chip, peopleById.get(chip.dataset.userId) || { id: chip.dataset.userId }));
+    const connectionChips = Array.from(searchResults.querySelectorAll('.chip[data-user-id]'));
+    connectionChips.forEach((chip) => wireShareChip(chip, peopleById.get(chip.dataset.userId) || { id: chip.dataset.userId }));
     refreshWaiting();
-    searchNote.textContent = `Type at least ${minChars} letters to find someone.`;
 
-    // Search as you type: nothing is requested until there are enough letters, a short pause lets
-    // typing finish, and an answer to an older search is ignored once a newer one has started.
-    let searchTimer = null;
-    let searchRound = 0;
+    // Filter the connections as you type. This is all on the page: nothing is asked of the database, and
+    // it holds nobody who is not already a connection.
     searchInput.addEventListener('input', () => {
-      clearTimeout(searchTimer);
-      const text = searchInput.value.trim();
-      const round = ++searchRound;
-      if (Array.from(text).length < minChars) {
-        searchResults.innerHTML = '';
-        searchNote.textContent = `Type at least ${minChars} letters to find someone.`;
-        return;
-      }
-      searchNote.textContent = 'Searching…';
-      searchTimer = setTimeout(async () => {
-        const found = await AteWithMeStorage.searchDirectory(text);
-        if (round !== searchRound) return;
-        searchResults.innerHTML = found.map(sharePersonChipHtml).join('');
-        const byId = new Map(found.map((p) => [p.id, p]));
-        searchResults.querySelectorAll('.chip[data-user-id]').forEach((chip) => wireShareChip(chip, byId.get(chip.dataset.userId)));
-        searchNote.textContent = !found.length
-          ? 'No one found with that name. You can invite them below.'
-          : (found.length >= resultLimit ? `Showing the first ${resultLimit}. Type more of the name to narrow it down.` : '');
-      }, 250);
+      const text = searchInput.value.trim().toLowerCase();
+      let shown = 0;
+      connectionChips.forEach((chip) => {
+        const match = !text || chip.textContent.toLowerCase().includes(text);
+        chip.style.display = match ? '' : 'none';
+        if (match) shown += 1;
+      });
+      searchNote.textContent = text && !shown
+        ? 'No one in your connections matches. To reach someone new, use the box below.'
+        : '';
     });
 
     const inviteTargetInput = document.getElementById('invite-target');
@@ -515,7 +522,9 @@ document.addEventListener('atewithme:ready', async () => {
 
         const inviteId = await AteWithMeStorage.createInvite({ entryId: entry.id, phone, email });
         if (!inviteId) {
-          inviteStatus.textContent = '⚠️ Something went wrong — try again.';
+          inviteStatus.textContent = AteWithMeStorage.shareRefusalReason() === 'limit'
+            ? "⚠️ You've reached today's limit for reaching new people (20 a day, 5 for a brand-new account). People you are already connected to still work."
+            : '⚠️ Something went wrong — try again.';
           inviteSendBtn.disabled = false;
           return;
         }
@@ -523,7 +532,6 @@ document.addEventListener('atewithme:ready', async () => {
         const url = `${window.location.origin}/login.html?invite=${encodeURIComponent(inviteId)}`;
         const message = AteWithMeInvite.buildMessage({
           senderName: AteWithMeProfile.get().name,
-          food: entry.food,
           url,
         });
         AteWithMeInvite.send({ phone, email, message });
@@ -533,7 +541,7 @@ document.addEventListener('atewithme:ready', async () => {
         const via = phone ? 'texted' : 'emailed';
         const row = document.createElement('p');
         row.className = 'field-sublabel invite-pending-row';
-        row.textContent = `${target} — ⏳ ${via} — waiting`;
+        row.textContent = `${target} — ⏳ ${via} — waiting for them to open it`;
         invitePendingList.appendChild(row);
       });
     }

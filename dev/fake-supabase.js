@@ -135,6 +135,22 @@
   // household five families' meals and every "is this scoped right" test
   // would pass for the wrong reason.
   function visible(table, rows) {
+    // The directory holds only me and my connections (migration 034): people I share with (accepted,
+    // either direction), whoever has an offer waiting for me, people I blocked or muted, and people I
+    // always accept. Everyone else is simply absent.
+    if (table === 'profile_directory') {
+      const known = new Set([ME]);
+      (TABLES.shares || []).forEach((sh) => {
+        const status = sh.status || 'accepted';
+        if (status === 'accepted') {
+          if (sh.shared_with === ME) known.add(sh.shared_by);
+          if (sh.shared_by === ME) known.add(sh.shared_with);
+        } else if (status === 'pending' && sh.shared_with === ME) known.add(sh.shared_by);
+      });
+      (TABLES.blocks || []).forEach((b) => known.add(b.blocked_id));
+      (TABLES.sender_trust || []).forEach((t) => { if (t.recipient_id === ME) known.add(t.sender_id); });
+      return rows.filter((r) => known.has(r.id));
+    }
     if (table !== 'entries') return rows;
     const sharedIds = new Set(TABLES.shares.filter((s) => s.shared_with === ME && (s.status || 'accepted') === 'accepted').map((s) => s.entry_id));
     const refused = new Set((TABLES.blocks || []).map((b) => b.blocked_id));   // people I muted or blocked
@@ -368,6 +384,7 @@
       return null;
     },
     bb_recommend_places: (args) => placeReputation(args && args.target_city),
+    claim_pending_invites: () => [],
     admin_overview: () => [{
       people: seed.households.length,
       people_with_entries: seed.households.length,
