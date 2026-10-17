@@ -58,14 +58,23 @@ function buildInviteFormHtml(invites) {
   `;
 }
 
-function buildSharePanelHtml(directory, shareUserIds, invites) {
-  const chipsHtml = directory.length
-    ? `<div class="chip-grid" id="share-chip-grid">${directory.map((p) => {
-        const label = p.name || 'Unnamed';
-        return `<button type="button" class="chip" aria-pressed="false" data-user-id="${escapeHtmlView(p.id)}">${p.avatar ? escapeHtmlView(p.avatar) + ' ' : '👤 '}${escapeHtmlView(label)}</button>`;
-      }).join('')}</div>`
-    : `<p class="field-sublabel">No one in your family or friends list yet.</p>`;
-  return `${chipsHtml}${buildInviteFormHtml(invites)}`;
+function sharePersonChipHtml(p) {
+  const label = p.name || 'Unnamed';
+  return `<button type="button" class="chip" aria-pressed="false" data-user-id="${escapeHtmlView(p.id)}">${p.avatar ? escapeHtmlView(p.avatar) + ' ' : '👤 '}${escapeHtmlView(label)}</button>`;
+}
+
+// `sharedPeople` is only the people this entry is already shared with (they show first, so they can be
+// un-shared). Anyone else is found by typing their name: the directory is never downloaded whole,
+// because the API silently cuts a list at 1,000 people.
+function buildSharePanelHtml(sharedPeople, shareUserIds, invites) {
+  return `
+    <div class="chip-grid" id="share-chip-grid">${sharedPeople.map(sharePersonChipHtml).join('')}</div>
+    <p class="field-sublabel" id="share-empty-note"${sharedPeople.length ? ' hidden' : ''}>Not shared with anyone yet.</p>
+    <label class="field-label" for="share-search" style="display:block; margin-top:14px;">Share with someone</label>
+    <input type="search" id="share-search" class="text-input" maxlength="100" autocomplete="off" placeholder="Start typing a name…" aria-describedby="share-search-note">
+    <p class="field-sublabel" id="share-search-note" role="status" aria-live="polite"></p>
+    <div class="chip-grid" id="share-results" role="group" aria-label="People found"></div>
+    ${buildInviteFormHtml(invites)}`;
 }
 
 function buildStoryHtml(entry, ctx) {
@@ -258,12 +267,13 @@ document.addEventListener('atewithme:ready', async () => {
 
   const myId = AteWithMeProfile.get().id;
   const isOwner = entry.ownerId === myId;
-  // The owner's share picker lists everyone; someone the entry was shared WITH only needs
-  // the owner's name.
-  const directory = isOwner
-    ? await AteWithMeStorage.listDirectory()
-    : await AteWithMeStorage.getDirectoryEntries([entry.ownerId]);
+  // The owner's share picker starts with the people it is already shared with (anyone else is found
+  // by typing a name, see the search box below); someone the entry was shared WITH only needs the
+  // owner's name. Never the whole directory: past 1,000 accounts the API would silently cut it.
   const shareUserIds = isOwner ? await AteWithMeStorage.getShareUserIds(entry.id) : new Set();
+  const directory = isOwner
+    ? await AteWithMeStorage.getDirectoryEntries([...shareUserIds])
+    : await AteWithMeStorage.getDirectoryEntries([entry.ownerId]);
   const invites = isOwner ? await AteWithMeStorage.listInvitesForEntry(entry.id) : [];
   const ownerName = isOwner ? null : (directory.find((p) => p.id === entry.ownerId) || {}).name;
 
@@ -298,7 +308,33 @@ document.addEventListener('atewithme:ready', async () => {
     });
 
     const shareStatus = document.getElementById('share-status');
-    document.querySelectorAll('#share-chip-grid .chip').forEach((chip) => {
+    const shareGrid = document.getElementById('share-chip-grid');
+    const shareEmptyNote = document.getElementById('share-empty-note');
+    const searchInput = document.getElementById('share-search');
+    const searchNote = document.getElementById('share-search-note');
+    const searchResults = document.getElementById('share-results');
+    const minChars = AteWithMeStorage.DIRECTORY_SEARCH_MIN_CHARS;
+    const resultLimit = AteWithMeStorage.DIRECTORY_SEARCH_LIMIT;
+
+    // Every chip for one person (in the "already shared" row and in the search results) shows the same state.
+    function syncChips(userId, selected) {
+      document.querySelectorAll('#share-wrap .chip[data-user-id]').forEach((c) => {
+        if (c.dataset.userId === userId) setChipSelected(c, selected);
+      });
+    }
+
+    // A person shared via search joins the "already shared" row, so they stay visible (and can be
+    // un-shared) after the search box is cleared.
+    function ensureInSharedRow(person) {
+      const there = Array.from(shareGrid.querySelectorAll('.chip[data-user-id]')).some((c) => c.dataset.userId === person.id);
+      if (!there) {
+        shareGrid.insertAdjacentHTML('beforeend', sharePersonChipHtml(person));
+        wireShareChip(shareGrid.lastElementChild, person);
+      }
+      shareEmptyNote.hidden = true;
+    }
+
+    function wireShareChip(chip, person) {
       setChipSelected(chip, shareUserIds.has(chip.dataset.userId));
       chip.addEventListener('click', async () => {
         const userId = chip.dataset.userId;
@@ -309,12 +345,44 @@ document.addEventListener('atewithme:ready', async () => {
           : await AteWithMeStorage.unshareEntry(entry.id, userId);
         chip.disabled = false;
         if (ok) {
-          setChipSelected(chip, nowSelected);
+          if (nowSelected) shareUserIds.add(userId); else shareUserIds.delete(userId);
+          syncChips(userId, nowSelected);
+          if (nowSelected) ensureInSharedRow(person);
           shareStatus.textContent = '';
         } else {
           shareStatus.textContent = '⚠️ Something went wrong — try again.';
         }
       });
+    }
+
+    const peopleById = new Map(directory.map((p) => [p.id, p]));
+    shareGrid.querySelectorAll('.chip[data-user-id]').forEach((chip) => wireShareChip(chip, peopleById.get(chip.dataset.userId) || { id: chip.dataset.userId }));
+    searchNote.textContent = `Type at least ${minChars} letters to find someone.`;
+
+    // Search as you type: nothing is requested until there are enough letters, a short pause lets
+    // typing finish, and an answer to an older search is ignored once a newer one has started.
+    let searchTimer = null;
+    let searchRound = 0;
+    searchInput.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      const text = searchInput.value.trim();
+      const round = ++searchRound;
+      if (Array.from(text).length < minChars) {
+        searchResults.innerHTML = '';
+        searchNote.textContent = `Type at least ${minChars} letters to find someone.`;
+        return;
+      }
+      searchNote.textContent = 'Searching…';
+      searchTimer = setTimeout(async () => {
+        const found = await AteWithMeStorage.searchDirectory(text);
+        if (round !== searchRound) return;
+        searchResults.innerHTML = found.map(sharePersonChipHtml).join('');
+        const byId = new Map(found.map((p) => [p.id, p]));
+        searchResults.querySelectorAll('.chip[data-user-id]').forEach((chip) => wireShareChip(chip, byId.get(chip.dataset.userId)));
+        searchNote.textContent = !found.length
+          ? 'No one found with that name. You can invite them below.'
+          : (found.length >= resultLimit ? `Showing the first ${resultLimit}. Type more of the name to narrow it down.` : '');
+      }, 250);
     });
 
     const inviteTargetInput = document.getElementById('invite-target');

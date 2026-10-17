@@ -77,11 +77,22 @@ const AteWithMeReactions = (() => {
 
   async function mountEntry(slot, entry, opts) {
     if (!slot || !entry || !entry.id || entry.status !== 'complete') return;
-    const o = opts || {};
+    let o = opts || {};
     const me = await myId();
     await load([entry.id]);
-    if (o.isOwner) mountOwner(slot, entry, o);
-    else mountRecipient(slot, entry, o, me);
+    if (o.isOwner) {
+      // The page only knows the people it is shared with; look up names for just the people who
+      // reacted and are not among them (the directory is never downloaded whole).
+      const known = new Set((o.directory || []).map((p) => p.id));
+      const unknown = (cache.get(entry.id) || []).map((r) => r.userId).filter((id) => !known.has(id));
+      if (unknown.length) {
+        const more = await AteWithMeStorage.getDirectoryEntries(unknown);
+        o = { ...o, directory: [...(o.directory || []), ...more] };
+      }
+      mountOwner(slot, entry, o);
+    } else {
+      mountRecipient(slot, entry, o, me);
+    }
     // Having looked is the answer to "X reacted" and to "X shared this with you",
     // so the bell can settle.
     AteWithMeStorage.markEntryNotificationsSeen(entry.id);

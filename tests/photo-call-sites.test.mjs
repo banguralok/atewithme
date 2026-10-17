@@ -87,14 +87,15 @@ test('the entry page loads its one entry with every link (it shows all the media
   assert.match(source['entry-view.js'], /getEntry\(/);
 });
 
-test('the whole people directory is downloaded only where it is needed', () => {
-  const users = Object.entries(source)
-    .filter(([, text]) => /\blistDirectory\(/.test(text))
+test('nothing downloads the whole people directory; people are found by searching a name', () => {
+  // The API silently cuts any list at 1,000 rows, so a picker that loaded everyone would lose people
+  // past 1,000 accounts. entry-view: the owner's "share with..." search; wishlist: the "who with" suggestions.
+  assert.deepEqual(Object.entries(source).filter(([, text]) => /\blistDirectory\(/.test(text)).map(([file]) => file), []);
+  const searchers = Object.entries(source)
+    .filter(([, text]) => /\bsearchDirectory\(/.test(text))
     .map(([file]) => file)
     .sort();
-  // entry-view: the owner's "share with..." picker; wishlist: the "who with" suggestions.
-  assert.deepEqual(users, ['entry-view.js', 'wishlist.js']);
-  assert.match(source['entry-view.js'], /isOwner\s*\n?\s*\?\s*await AteWithMeStorage\.listDirectory\(\)/);
+  assert.deepEqual(searchers, ['entry-view.js', 'wishlist.js']);
 });
 
 test('the capture screen shows links only for the entry being edited, never for the list', () => {

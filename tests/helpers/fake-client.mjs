@@ -10,6 +10,21 @@ export const ME = 'user-me';
 const WRITE_RETRY_JS = readFileSync(new URL('../../js/write-retry.js', import.meta.url), 'utf8');
 
 // ---------- a fake Supabase that behaves like the real API where it matters here ----------
+// SQL LIKE as the database reads it: % is any run of characters, _ is any one character, and a
+// backslash makes the next character literal. Case-insensitive, like ILIKE.
+function likeToRegExp(pattern) {
+  let re = '^';
+  for (let i = 0; i < pattern.length; i += 1) {
+    const c = pattern[i];
+    const lit = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (c === '\\' && i + 1 < pattern.length) { i += 1; re += lit(pattern[i]); }
+    else if (c === '%') re += '.*';
+    else if (c === '_') re += '.';
+    else re += lit(c);
+  }
+  return new RegExp(`${re}$`, 'is');
+}
+
 export function fakeClient({ tables, maxRows = 1000, onRequest = () => {}, failRequests = [], storage } = {}) {
   const requests = [];
   function builder(table) {
@@ -21,6 +36,7 @@ export function fakeClient({ tables, maxRows = 1000, onRequest = () => {}, failR
       eq(col, val) { filters.push({ op: 'eq', col, val }); return q; },
       neq(col, val) { filters.push({ op: 'neq', col, val }); return q; },
       gt(col, val) { filters.push({ op: 'gt', col, val }); return q; },
+      ilike(col, val) { filters.push({ op: 'ilike', col, val }); return q; },
       in(col, val) { filters.push({ op: 'in', col, val }); return q; },
       order(col, opts) { order = { col, asc: !(opts && opts.ascending === false) }; return q; },
       limit(n) { limit = n; return q; },
@@ -33,6 +49,7 @@ export function fakeClient({ tables, maxRows = 1000, onRequest = () => {}, failR
           if (f.op === 'eq') return r[f.col] === f.val;
           if (f.op === 'neq') return r[f.col] !== f.val;
           if (f.op === 'gt') return r[f.col] > f.val;
+          if (f.op === 'ilike') return likeToRegExp(f.val).test(String(r[f.col] ?? ''));
           if (f.op === 'in') return f.val.includes(r[f.col]);
           return true;
         }));

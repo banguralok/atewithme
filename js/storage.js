@@ -706,13 +706,35 @@ const AteWithMeStorage = (() => {
 
   // ---------- sharing ----------
 
-  async function listDirectory() {
+  // Finding people to share with. There is deliberately no "list everyone": the API cuts any list at
+  // 1,000 rows without saying so, so past 1,000 accounts people would silently go missing from a
+  // picker that loaded them all. Instead a person types at least two letters of a name and gets at
+  // most 20 matches, in name order. Nothing is requested for less than two letters.
+  const DIRECTORY_SEARCH_MIN_CHARS = 2;
+  const DIRECTORY_SEARCH_LIMIT = 20;
+
+  // What the person typed, made safe to put inside a LIKE pattern: "%", "_" and the backslash are
+  // matched literally, and "*" (the API's own wildcard) is dropped, so typed text can never widen the
+  // search or change the filter. Null when it is too short to search.
+  function directoryPattern(text) {
+    const cleaned = String(text || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
+    if (Array.from(cleaned).length < DIRECTORY_SEARCH_MIN_CHARS) return null;
+    return `%${cleaned.replace(/[\\%_]/g, '\\$&')}%`;
+  }
+
+  async function searchDirectory(text) {
+    const pattern = directoryPattern(text);
+    if (!pattern) return [];
     const userId = await currentUserId();
-    const { data, error } = await supabaseClient
+    let query = supabaseClient
       .from('profile_directory')
-      .select('id, name, avatar');
-    if (error || !data) return [];
-    return data.filter((p) => p.id !== userId);
+      .select('id, name, avatar')
+      .ilike('name', pattern);
+    if (userId) query = query.neq('id', userId);
+    const { data, error } = await query
+      .order('name', { ascending: true })
+      .limit(DIRECTORY_SEARCH_LIMIT);
+    return (error || !data) ? [] : data;
   }
 
   const DIRECTORY_BATCH = 100;
@@ -1423,7 +1445,9 @@ const AteWithMeStorage = (() => {
     duplicateForLogAgain,
     getRankingOrder,
     setRankingOrder,
-    listDirectory,
+    searchDirectory,
+    DIRECTORY_SEARCH_MIN_CHARS,
+    DIRECTORY_SEARCH_LIMIT,
     getDirectoryEntries,
     listMyShares,
     listSharesToMe,
