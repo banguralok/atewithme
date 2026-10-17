@@ -120,10 +120,17 @@ document.addEventListener('atewithme:ready', async () => {
 
     let body = '';
     let primary = '';
+    let extra = '';
 
     if (n.type === 'reaction' || n.type === 'shared_with_you' || n.type === 'entry_transferred') {
       body = `<div>${escapeHtmlNotif(n.message)}</div>`;
       if (n.entryId) primary = `<a href="entry-view.html?id=${encodeURIComponent(n.entryId)}" class="${goClass}">See it</a>`;
+      // Someone sharing with you can be refused without opening what they sent (the entry's title can be
+      // the unwelcome part). Mute: their shares disappear and stop notifying, silently. Block: that, plus
+      // no more shares between you. Neither is shown to them.
+      if (n.type === 'shared_with_you' && n.otherUserId) {
+        extra = `<button type="button" class="btn btn-back" data-mute>Mute</button><button type="button" class="btn btn-back" data-block>Block</button>`;
+      }
     } else if (INFO_ICON[n.type]) {
       body = `<div>${INFO_ICON[n.type]} ${escapeHtmlNotif(n.message)}</div>`;
       if (n.type.startsWith('nudge_')) primary = `<a href="entry.html" class="${goClass}">New entry</a>`;
@@ -185,10 +192,29 @@ document.addEventListener('atewithme:ready', async () => {
       return card;
     }
 
-    card.innerHTML = `${body}<div class="notif-actions">${primary}${toggle}</div>${meta}`;
+    card.innerHTML = `${body}<div class="notif-actions">${primary}${toggle}${extra}</div>${meta}`;
     card.querySelector('[data-toggle]').addEventListener('click', async () => {
       if (await setStatus(n, unread ? 'dismissed' : 'pending')) redraw(n);
     });
+    // Taking a sender off your list also removes what they shared, so the card goes with it.
+    const refuseSender = async (kind) => {
+      const verb = kind === 'mute' ? 'Mute' : 'Block';
+      const warning = kind === 'mute'
+        ? 'Everything they have shared with you will disappear from your view, and you will not be told about new shares. They will not be told. You can undo this on your profile page.'
+        : 'Everything shared between you will be removed, they will not be able to share with you again, and you will not show up when they search. They will not be told. You can undo this on your profile page.';
+      if (!window.confirm(`${verb} this person? ${warning}`)) return;
+      if (await AteWithMeStorage.blockUser(n.otherUserId, kind)) {
+        card.remove();
+        cards.delete(n.id);
+        const i = recent.indexOf(n);
+        if (i >= 0) recent.splice(i, 1);
+        syncChrome();
+      }
+    };
+    const muteBtn = card.querySelector('[data-mute]');
+    const blockBtn = card.querySelector('[data-block]');
+    if (muteBtn) muteBtn.addEventListener('click', () => refuseSender('mute'));
+    if (blockBtn) blockBtn.addEventListener('click', () => refuseSender('block'));
     return card;
   }
 

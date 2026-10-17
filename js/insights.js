@@ -319,4 +319,48 @@ document.addEventListener('atewithme:ready', async () => {
 
   runDeletionsBtn.addEventListener('click', () => callSweep(false));
   previewDeletionsBtn.addEventListener('click', () => callSweep(true));
+
+  // ---------- reports ----------
+  // What people have reported (migration 031). Admin only at the database level too.
+  const reportsEl = document.getElementById('insights-reports');
+  const reportsStatus = document.getElementById('reports-status');
+  const REASON_LABELS = { spam: 'Spam or unwanted', harassment: 'Harassment or bullying', inappropriate: 'Inappropriate or offensive', other: 'Something else' };
+
+  async function renderReports() {
+    let list = [];
+    try { list = await AteWithMeStorage.listReports(); } catch (e) { list = []; }
+    if (!list.length) {
+      reportsEl.innerHTML = '<table class="insights-table"><tbody><tr><td class="insights-empty">No reports yet.</td></tr></tbody></table>';
+      return;
+    }
+    const rows = list.map((r) => {
+      const when = String(r.created_at || '').slice(0, 10);
+      const closed = r.status === 'dismissed' || r.status === 'actioned';
+      const state = !closed
+        ? `<button type="button" class="btn-ghost" data-report="${escapeHtmlInsights(r.id)}" data-action="dismiss" style="padding: 6px 14px; border-radius: 999px; cursor: pointer;">Dismiss</button>
+           <button type="button" class="btn-ghost" data-report="${escapeHtmlInsights(r.id)}" data-action="pause_sharing" style="padding: 6px 14px; border-radius: 999px; cursor: pointer;">Pause their sharing</button>`
+        : (r.status === 'actioned' ? '✅ Sharing paused' : 'Dismissed');
+      return `<tr>
+        <td>${escapeHtmlInsights(when)}</td>
+        <td>${escapeHtmlInsights(REASON_LABELS[r.reason] || r.reason)}</td>
+        <td>${escapeHtmlInsights(r.reporter_name)} reported ${escapeHtmlInsights(r.reported_name)}</td>
+        <td>${escapeHtmlInsights(dash(r.note))}</td>
+        <td>${state}</td>
+      </tr>`;
+    }).join('');
+    reportsEl.innerHTML = `<table class="insights-table"><thead><tr><th>Date</th><th>Reason</th><th>Who</th><th>Their note</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  reportsEl.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-report]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+    if (action === 'pause_sharing' && !window.confirm("Pause this person's sharing? They will not be able to share with anyone, or be found in the picker, until sharing is switched back on. Their own journal is untouched.")) return;
+    btn.disabled = true;
+    const ok = await AteWithMeStorage.resolveReport(btn.dataset.report, action);
+    reportsStatus.classList.toggle('error', !ok);
+    reportsStatus.textContent = ok ? '✅ Done.' : '⚠️ Something went wrong — try again.';
+    renderReports();
+  });
+  renderReports();
 });

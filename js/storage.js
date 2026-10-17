@@ -801,7 +801,13 @@ const AteWithMeStorage = (() => {
     return new Set(data.map((row) => row.shared_with));
   }
 
+  // Why the last share was refused, for a friendly message. Only the daily limit is told apart: a
+  // refusal because someone blocked you looks like any other refusal on purpose (a block is silent).
+  let lastShareRefusal = null;
+  const shareRefusalReason = () => lastShareRefusal;
+
   async function shareEntry(entryId, userId) {
+    lastShareRefusal = null;
     const ownerId = await currentUserId();
     if (!ownerId) return false;
     // One id for every attempt: a repeat after a lost reply meets the stored row (same id, or the
@@ -811,6 +817,7 @@ const AteWithMeStorage = (() => {
       () => supabaseClient.from('shares').insert({ id: shareId, entry_id: entryId, shared_with: userId, shared_by: ownerId }),
       { idempotent: true, duplicateIsSuccess: true }
     );
+    if (error && (error.code === '54000' || /share_limit_reached/.test(String(error.message || '')))) lastShareRefusal = 'limit';
     return !error;
   }
 
@@ -818,6 +825,77 @@ const AteWithMeStorage = (() => {
     const { error } = await AteWithMeWrites.write(
       () => supabaseClient.from('shares').delete().eq('entry_id', entryId).eq('shared_with', userId),
       { idempotent: true }
+    );
+    return !error;
+  }
+
+  // ---------- hiding, muting, blocking and reporting (migration 031) ----------
+  // What a receiver can do about something they were sent. A mute hides a person's shared entries and
+  // silences their new shares, without telling them; a block does that and also ends every share between
+  // the two and stops them sharing with you again. Neither is ever shown to the other person.
+
+  async function blockUser(userId, kind) {
+    if (!userId) return false;
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.rpc('block_user', { p_user: userId, p_kind: kind === 'mute' ? 'mute' : 'block' }),
+      { idempotent: true }
+    );
+    return !error;
+  }
+
+  async function unblockUser(userId) {
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.from('blocks').delete().eq('blocked_id', userId),
+      { idempotent: true }
+    );
+    return !error;
+  }
+
+  // The people the signed-in person has blocked or muted, newest first.
+  async function listBlocks() {
+    const { data, error } = await supabaseClient
+      .from('blocks')
+      .select('blocked_id, kind, created_at')
+      .order('created_at', { ascending: false });
+    if (error || !data) return [];
+    return data.map((r) => ({ userId: r.blocked_id, kind: r.kind, createdAt: r.created_at }));
+  }
+
+  // Take a shared entry out of the signed-in person's own view (the sender is not told).
+  async function hideSharedEntry(entryId) {
+    const userId = await currentUserId();
+    if (!userId || !entryId) return false;
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.from('shares').delete().eq('entry_id', entryId).eq('shared_with', userId),
+      { idempotent: true }
+    );
+    return !error;
+  }
+
+  const REPORT_REASONS = ['spam', 'harassment', 'inappropriate', 'other'];
+
+  // File a report about a person (and optionally one entry they shared). Never repeated automatically:
+  // a repeat would file it twice. Resolves { ok, limited } (limited: today's 20 reports are used up).
+  async function reportUser({ userId, entryId, reason, note }) {
+    const me = await currentUserId();
+    if (!me || !userId || !REPORT_REASONS.includes(reason)) return { ok: false, limited: false };
+    const text = String(note || '').trim().slice(0, 500);
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.from('reports').insert({ reporter_id: me, reported_id: userId, entry_id: entryId || null, reason, note: text || null })
+    );
+    const limited = !!error && (error.code === '54000' || /report_limit_reached/.test(String(error.message || '')));
+    return { ok: !error, limited };
+  }
+
+  // Admin only (the database refuses anyone else): the report queue and what to do about one.
+  async function listReports() {
+    const { data, error } = await supabaseClient.rpc('admin_list_reports');
+    return (error || !data) ? [] : data;
+  }
+
+  async function resolveReport(reportId, action, note) {
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.rpc('admin_resolve_report', { p_id: reportId, p_action: action, p_note: note || null })
     );
     return !error;
   }
@@ -1446,6 +1524,15 @@ const AteWithMeStorage = (() => {
     getRankingOrder,
     setRankingOrder,
     searchDirectory,
+    blockUser,
+    unblockUser,
+    listBlocks,
+    hideSharedEntry,
+    reportUser,
+    REPORT_REASONS,
+    listReports,
+    resolveReport,
+    shareRefusalReason,
     DIRECTORY_SEARCH_MIN_CHARS,
     DIRECTORY_SEARCH_LIMIT,
     getDirectoryEntries,

@@ -114,6 +114,36 @@ function buildStoryHtml(entry, ctx) {
     ? `<p class="shared-by-note">👥 Shared by ${escapeHtmlView(ownerName || 'a family member')}</p>`
     : '';
 
+  // What someone who was SENT this entry can do about it. Shown only to recipients, never to the owner.
+  const safetyName = escapeHtmlView(ownerName || 'this person');
+  const safetyHtml = !isOwner
+    ? `
+      <div class="safety-row" id="safety-row" style="margin-top: 14px;">
+        <span class="field-sublabel">Not for you?</span>
+        <button type="button" class="toggle-link" id="hide-share-btn">Hide this</button>
+        <button type="button" class="toggle-link" id="mute-btn">Mute ${safetyName}</button>
+        <button type="button" class="toggle-link" id="block-btn">Block ${safetyName}</button>
+        <button type="button" class="toggle-link" id="report-btn">Report</button>
+        <div class="field-group" id="report-form" hidden style="margin-top: 12px;">
+          <label class="field-label" for="report-reason">What's wrong?</label>
+          <select id="report-reason" class="text-input">
+            <option value="spam">It's spam or unwanted</option>
+            <option value="harassment">It's harassment or bullying</option>
+            <option value="inappropriate">It's inappropriate or offensive</option>
+            <option value="other">Something else</option>
+          </select>
+          <textarea id="report-note" class="text-area" rows="2" maxlength="500" placeholder="Anything else we should know? (optional)" style="margin-top: 8px;"></textarea>
+          <label class="settings-toggle-row"><input type="checkbox" id="report-also-block" checked><span>Also block ${safetyName}</span></label>
+          <div style="display: flex; gap: 8px; margin-top: 8px;">
+            <button type="button" class="btn btn-primary" id="report-send">Send report</button>
+            <button type="button" class="btn btn-back" id="report-cancel">Cancel</button>
+          </div>
+        </div>
+        <p class="upload-status" id="safety-status" role="status" aria-live="polite"></p>
+      </div>
+    `
+    : '';
+
   const sharePanelHtml = isOwner
     ? `
       <button type="button" class="toggle-link" id="share-toggle-link">👥 Share with...</button>
@@ -132,6 +162,7 @@ function buildStoryHtml(entry, ctx) {
       <button type="button" class="btn btn-back" id="print-btn">🖨️ Print</button>
     </div>
     ${sharedByHtml}
+    ${safetyHtml}
     ${sharePanelHtml}
   `;
 
@@ -300,6 +331,55 @@ document.addEventListener('atewithme:ready', async () => {
     setTimeout(() => { shareBtn.innerHTML = label; }, 1200);
   });
 
+  // ---- what a recipient can do about a shared entry ----
+  const safetyRow = document.getElementById('safety-row');
+  if (safetyRow) {
+    const safetyStatus = document.getElementById('safety-status');
+    const who = ownerName || 'this person';
+    const say = (text, isError) => { safetyStatus.textContent = text; safetyStatus.classList.toggle('error', !!isError); };
+    // Once hidden, muted or blocked, this entry can no longer be opened, so go back to the list.
+    const leaveSoon = () => { say('Done. Taking you back to your entries…'); setTimeout(() => { window.location.href = 'entries.html'; }, 1200); };
+
+    document.getElementById('hide-share-btn').addEventListener('click', async () => {
+      if (!window.confirm(`Hide this from your view? ${who} won't be told.`)) return;
+      if (await AteWithMeStorage.hideSharedEntry(entry.id)) leaveSoon(); else say('⚠️ Something went wrong — try again.', true);
+    });
+    document.getElementById('mute-btn').addEventListener('click', async () => {
+      if (!window.confirm(`Mute ${who}? Everything they have shared with you will disappear from your view, and you won't be told about new shares. They won't be told. You can undo this on your profile page.`)) return;
+      if (await AteWithMeStorage.blockUser(entry.ownerId, 'mute')) leaveSoon(); else say('⚠️ Something went wrong — try again.', true);
+    });
+    document.getElementById('block-btn').addEventListener('click', async () => {
+      if (!window.confirm(`Block ${who}? Everything shared between you will be removed, they won't be able to share with you again, and you won't show up when they search. They won't be told. You can undo this on your profile page.`)) return;
+      if (await AteWithMeStorage.blockUser(entry.ownerId, 'block')) leaveSoon(); else say('⚠️ Something went wrong — try again.', true);
+    });
+
+    const reportForm = document.getElementById('report-form');
+    document.getElementById('report-btn').addEventListener('click', () => { reportForm.hidden = !reportForm.hidden; });
+    document.getElementById('report-cancel').addEventListener('click', () => { reportForm.hidden = true; });
+    document.getElementById('report-send').addEventListener('click', async () => {
+      const sendBtn = document.getElementById('report-send');
+      sendBtn.disabled = true;
+      const res = await AteWithMeStorage.reportUser({
+        userId: entry.ownerId,
+        entryId: entry.id,
+        reason: document.getElementById('report-reason').value,
+        note: document.getElementById('report-note').value,
+      });
+      sendBtn.disabled = false;
+      if (!res.ok) {
+        say(res.limited ? "You've sent a lot of reports today — please try again tomorrow." : '⚠️ Couldn\'t send that — try again.', true);
+        return;
+      }
+      reportForm.hidden = true;
+      if (document.getElementById('report-also-block').checked && await AteWithMeStorage.blockUser(entry.ownerId, 'block')) {
+        say('Thanks — we have your report and will look into it. Taking you back to your entries…');
+        setTimeout(() => { window.location.href = 'entries.html'; }, 1800);
+      } else {
+        say('Thanks — we have your report and will look into it.');
+      }
+    });
+  }
+
   const shareToggleLink = document.getElementById('share-toggle-link');
   if (shareToggleLink) {
     const shareWrap = document.getElementById('share-wrap');
@@ -350,7 +430,9 @@ document.addEventListener('atewithme:ready', async () => {
           if (nowSelected) ensureInSharedRow(person);
           shareStatus.textContent = '';
         } else {
-          shareStatus.textContent = '⚠️ Something went wrong — try again.';
+          shareStatus.textContent = AteWithMeStorage.shareRefusalReason() === 'limit'
+            ? "⚠️ You've reached today's limit for sharing with new people (20 a day, 5 for a brand-new account). More entries for people you've already shared with today still work."
+            : '⚠️ Something went wrong — try again.';
         }
       });
     }

@@ -126,7 +126,7 @@ test('a short Retry-After is honoured; a long one is not allowed to stall the pa
 
 test('rpc calls that only read are repeated; every other rpc is not', async () => {
   const rpc = (name) => `https://x.supabase.co/rest/v1/rpc/${name}`;
-  for (const name of ['bb_my_access', 'bb_recommend_places', 'admin_overview', 'admin_people', 'admin_retention', 'admin_funnel', 'admin_pages', 'admin_weekly', 'admin_sharing', 'admin_list_roles', 'admin_last_job_runs']) {
+  for (const name of ['bb_my_access', 'bb_recommend_places', 'admin_overview', 'admin_people', 'admin_retention', 'admin_funnel', 'admin_pages', 'admin_weekly', 'admin_sharing', 'admin_list_roles', 'admin_last_job_runs', 'admin_list_reports']) {
     const { fetchThroughClient, calls } = setup((n) => (n < 2 ? res(503) : res(200)));
     assert.equal((await fetchThroughClient(rpc(name), { method: 'POST', body: '{}' })).status, 200, name);
     assert.equal(calls.length, 2, name);
@@ -147,8 +147,8 @@ test('every rpc the app calls is either on the read list or known to write (a ne
   }
   const insights = fs(new URL('../js/insights.js', import.meta.url), 'utf8');
   for (const m of insights.matchAll(/rpc\('([A-Za-z0-9_]+)'\)/g)) used.add(m[1]);
-  const reads = new Set(['bb_my_access', 'bb_recommend_places', 'admin_overview', 'admin_people', 'admin_retention', 'admin_funnel', 'admin_pages', 'admin_weekly', 'admin_sharing', 'admin_list_roles', 'admin_last_job_runs']);
-  const writes = new Set(['claim_pending_invites', 'resolve_duplicate_by_removing_mine', 'report_possible_duplicate']);
+  const reads = new Set(['bb_my_access', 'bb_recommend_places', 'admin_overview', 'admin_people', 'admin_retention', 'admin_funnel', 'admin_pages', 'admin_weekly', 'admin_sharing', 'admin_list_roles', 'admin_last_job_runs', 'admin_list_reports']);
+  const writes = new Set(['claim_pending_invites', 'resolve_duplicate_by_removing_mine', 'report_possible_duplicate', 'block_user', 'admin_resolve_report']);
   const unknown = [...used].filter((n) => !reads.has(n) && !writes.has(n));
   assert.deepEqual(unknown, [], `classify these rpcs as read or write (and add reads to READ_RPCS): ${unknown.join(', ')}`);
   assert.ok(used.size >= 6, `found ${[...used].join(', ')}`);

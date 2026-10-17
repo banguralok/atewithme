@@ -116,6 +116,39 @@ document.addEventListener('atewithme:ready', () => {
   toggleAiPhotos.addEventListener('change', () =>
     handleToggle(toggleAiPhotos, 'ai_photo_analysis_enabled', (checked) => checked, 'AI photo analysis'));
 
+  // ---------- Blocked & muted people ----------
+  // The list a person can undo. Names come from the directory for just these people (a person who
+  // has since paused their account is not in it, so they show as "Someone").
+  const blockedList = document.getElementById('blocked-list');
+  const blockedStatus = document.getElementById('blocked-status');
+
+  async function renderBlocked() {
+    const blocks = await AteWithMeStorage.listBlocks();
+    if (!blocks.length) {
+      blockedList.innerHTML = '<p class="field-sublabel">You have not blocked or muted anyone.</p>';
+      return;
+    }
+    const people = new Map((await AteWithMeStorage.getDirectoryEntries(blocks.map((b) => b.userId))).map((p) => [p.id, p]));
+    blockedList.innerHTML = blocks.map((b) => {
+      const p = people.get(b.userId) || {};
+      const label = b.kind === 'mute' ? 'Muted' : 'Blocked';
+      return `<div class="settings-toggle-row" style="align-items:center; justify-content:space-between;">
+        <span>${p.avatar ? escapeHtmlProfile(p.avatar) + ' ' : '👤 '}<strong>${escapeHtmlProfile(p.name || 'Someone')}</strong> <span class="field-sublabel">· ${label}</span></span>
+        <button type="button" class="btn btn-back" data-unblock="${escapeHtmlProfile(b.userId)}">${b.kind === 'mute' ? 'Unmute' : 'Unblock'}</button>
+      </div>`;
+    }).join('');
+  }
+  blockedList.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-unblock]');
+    if (!btn) return;
+    btn.disabled = true;
+    const ok = await AteWithMeStorage.unblockUser(btn.dataset.unblock);
+    blockedStatus.classList.toggle('error', !ok);
+    blockedStatus.textContent = ok ? '✅ Done.' : '⚠️ Something went wrong — try again.';
+    if (ok) renderBlocked(); else btn.disabled = false;
+  });
+  renderBlocked();
+
   // ---------- Pause / delete account ----------
 
   pauseAccountBtn.addEventListener('click', async () => {
