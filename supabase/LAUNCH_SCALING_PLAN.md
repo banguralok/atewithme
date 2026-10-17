@@ -245,7 +245,8 @@ Done: A3 (migration 023, on production), A4 (paged journal and photo modes, live
 - [ ] **A7 dashboard hygiene, YOU (5 min):** delete the dead `atewithme3` redirect URL, minimum password length 10, leaked-password protection (needs Pro).
 
 **Launch-week hardening (workstream B), still open**
-- [ ] **B1 people directory:** the "Share with..." picker and the Wishlist suggestions download every person and the API returns at most 1,000 of them, silently. Search-as-you-type, 20 results. Also the privacy question: any signed-in user can read the directory.
+- [x] **B1 people directory, search half: built and committed 2026-10-17 (not yet deployed).** `listDirectory` is gone; `searchDirectory` (js/storage.js) needs 2+ characters, returns at most 20 names, escapes `%`, `_` and backslash and drops `*`, and never offers the signed-in person. The share panel starts with the people an entry is already shared with and finds anyone else by typing; the Wishlist "who with" suggestions add directory names the same way; reaction names are looked up for just the people who reacted. Tests in tests/directory-search.test.mjs (a person past the 1,000th account is found; nothing is requested under 2 letters; typed text is taken literally; no code path reads the whole directory). Still open from the original item: the privacy question that any signed-in user can read the directory (search does not change that; see C). Scale note: the name search scans the directory table, which is fine for tens of thousands of rows; add a trigram index if the directory ever reaches the hundreds of thousands.
+- [ ] **B1 privacy half:** any signed-in user can read the people directory (by id or by searching a name). Post-launch decision, see C.
 - [ ] **B2** client error beacon, Insights additions, a free uptime monitor. **B3** launch-day runbook. **B4** bigger load test (the beta has 1,500 entries; the plan wants about 100,000).
 
 **Found along the way (not in the original plan)**

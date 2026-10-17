@@ -137,11 +137,26 @@
     return rows.filter((r) => r.owner_id === ME || sharedIds.has(r.id));
   }
 
+  // SQL LIKE as the database reads it (see tests/helpers/fake-client.mjs).
+  function likeToRegExp(pattern) {
+    let re = '^';
+    for (let i = 0; i < pattern.length; i += 1) {
+      const c = pattern[i];
+      const lit = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (c === '\\' && i + 1 < pattern.length) { i += 1; re += lit(pattern[i]); }
+      else if (c === '%') re += '.*';
+      else if (c === '_') re += '.';
+      else re += lit(c);
+    }
+    return new RegExp(`${re}$`, 'is');
+  }
+
   function matches(row, filters) {
     return filters.every((f) => {
       const value = row[f.col];
       if (f.op === 'eq') return String(value) === String(f.val);
       if (f.op === 'neq') return String(value) !== String(f.val);
+      if (f.op === 'ilike') return likeToRegExp(f.val).test(String(value === null || value === undefined ? '' : value));
       if (f.op === 'in') return (f.val || []).map(String).includes(String(value));
       if (f.op === 'is') return f.val === null ? (value === null || value === undefined) : value === f.val;
       if (f.op === 'gte') return value >= f.val;
@@ -165,6 +180,7 @@
       select() { return api; },
       eq(col, val) { filters.push({ col, val, op: 'eq' }); return api; },
       neq(col, val) { filters.push({ col, val, op: 'neq' }); return api; },
+      ilike(col, val) { filters.push({ col, val, op: 'ilike' }); return api; },
       in(col, val) { filters.push({ col, val, op: 'in' }); return api; },
       is(col, val) { filters.push({ col, val, op: 'is' }); return api; },
       gte(col, val) { filters.push({ col, val, op: 'gte' }); return api; },
