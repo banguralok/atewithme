@@ -4,6 +4,42 @@ Newest first. One entry for every deploy to https://atewithme.netlify.app (the A
 
 ---
 
+## 2026-10-17 (eighth release) — You decide who can share with you, and a leak of where and when people eat is closed
+
+### What changed for you
+- **A share from someone new is now a request, not a surprise.** If a person you have not accepted before shares a meal with you, the bell shows "*Name* wants to share a meal with you" (their name only, never the dish) with four choices: **Accept**, **Always accept from them**, **Decline**, or **Decline and block**. Until you accept, they can read nothing of yours and you can read nothing of theirs. Declining is silent: they are never told, and sharing the same entry again does nothing.
+- **People you already share with are set to "Always accept", so nothing changes for them.** Your profile page lists them, with a button to go back to "ask me each time".
+- **Changed your mind later?** On a shared entry you can **Hide** it, **Mute** the sender (their shares disappear and stop notifying you, without them knowing) or **Block** them (everything a mute does, plus every share between you is removed, they cannot share with you again and cannot find you in search). You can also **Report** someone with a reason and an optional note. Blocked, muted and always-accept people are listed on your profile page, each with an undo.
+- **A limit on new people.** One account can start sharing with at most 20 different people a day (5 in its first day). Sharing more entries with someone you already shared with today does not count.
+- **Finding people to share with is a search.** Type two or more letters of a name and up to 20 matches appear; the picker no longer loads everyone.
+- **Entries must make sense.** A rating is 1 to 5, dates are real, and text fields have generous but fixed lengths (for example a dish name up to 500 characters), so a stray value can no longer break the stats pages. Anything you could normally type still saves.
+- **Deleting your account now really happens on time.** Thirty days after you ask, a daily job at 00:00 UTC (the admin button remains as a backup) erases the account, and an entry you shared passes to the first person who had accepted it.
+- Everything else looks and works as before.
+
+### Under the hood
+- **A privacy leak is closed.** The helper that spots "the same meal logged twice" used to show the place, date and map position of *every* entry a person had, to anyone they had shared even one meal with (and the other way round), whether or not they had accepted it. It now shows another person's entry only when it looks like one of your own (same place, within a day), and never across a block or a mute. Duplicate warnings for genuine matches work exactly as before.
+- Photos are also unreadable until a share is accepted, and a block removes the "loved it" reactions between the two people.
+- Reports go to a queue only an admin can read, where an admin can dismiss one or pause the reported person's sharing.
+
+### Database
+- **Migrations 029 to 033**, each tried on the beta stage first, then applied to production on 2026-10-17 before this app change: the daily deletion job and its run log (029); allowed values and length limits (030, applied earlier the same day); block, mute, report and the daily limit on new people (031); accept-first sharing (032); the narrower duplicate helper (033). Existing shares stayed accepted, and the entries, people and photos are unchanged.
+
+### Known gaps, not changed in this release
+- There is no published contact address yet for appeals or for reports made outside the app.
+- Anyone signed in can still look a person up by typing their name; whether to narrow that is a separate decision.
+- The first automatic deletion run is tonight; nobody is due, so it will simply log that it found nothing.
+- The other items from the launch-readiness review (sign-up email, privacy policy, backups and more) are still open.
+
+### How it was checked
+- 288 access checks pass on the beta stage (0 failed, 1 already-known), covering every rule above, including that a pending offer shows nothing, that a one-request bulk share cannot slip past the daily limit, and that the duplicate helper hides entries that do not look like yours. After each migration, production's rules and functions matched the beta stage and the counts of entries, people, shares and photos were unchanged.
+- The place-matching rule in the database was compared with the app's own on 38 names and 1,444 pairs: identical.
+- 289 automated tests pass; the whole flow was driven in the app against a fake server, and the deletion job was run end to end on the beta stage.
+
+### If something looks wrong
+- The previous app version can be restored from Netlify (Deploys, pick the earlier one, Publish deploy). Each migration's undo steps are in its header.
+
+---
+
 ## 2026-10-16 (seventh release) — Photo rules, a consistent "no photo" look, and clearer delete screens
 
 ### What changed for you
