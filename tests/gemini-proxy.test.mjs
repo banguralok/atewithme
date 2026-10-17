@@ -244,10 +244,14 @@ test('every request js/ai.js builds is accepted by the proxy\'s allow-list', asy
 });
 
 test('the client tells the daily cap, the pause and a busy Gemini apart', async () => {
-  const cap = loadAi({ invoke: async () => ({ data: { ok: false, status: 429, reason: 'daily_cap', error: "You have used today's 30 AI requests." }, error: null }) });
-  await assert.rejects(cap.ai.generateInsights({ today: 'x', entries: [] }), (e) => e.code === 'DAILY_CAP');
+  const cap = loadAi({ invoke: async () => ({ data: { ok: false, status: 429, reason: 'daily_cap', used: 30, limit: 30, error: "You have used today's 30 AI requests. The count resets at midnight UTC." }, error: null }) });
+  await assert.rejects(cap.ai.generateInsights({ today: 'x', entries: [] }), (e) => e.code === 'DAILY_CAP' && e.limit === 30);
   assert.equal(cap.sent.length, 1, 'no retry when the allowance is used up');
-  assert.match(cap.ai.friendlyErrorMessage({ code: 'DAILY_CAP', message: "You have used today's 30 AI requests." }), /30 AI requests/);
+  const words = cap.ai.friendlyErrorMessage({ code: 'DAILY_CAP', limit: 30, message: "You have used today's 30 AI requests. The count resets at midnight UTC." });
+  assert.match(words, /all 30 of today's AI requests/);
+  assert.match(words, /come back at .* (today|tomorrow)/);
+  assert.doesNotMatch(words, /UTC|midnight/, 'the person is told their own time, not the server\'s');
+  assert.match(words, /still log and edit meals yourself, browse and search your journal, and share/);
 
   const paused = loadAi({ invoke: async () => ({ data: { ok: false, status: 503, reason: 'paused', error: 'AI is paused right now.' }, error: null }) });
   await assert.rejects(paused.ai.generateInsights({ today: 'x', entries: [] }), (e) => e.code === 'AI_PAUSED');
@@ -269,4 +273,28 @@ test('a busy Gemini (429 with no reason) is retried once after a pause, then rep
   const always = loadAi({ sleeps: [], invoke: async () => busy });
   await assert.rejects(always.ai.generateInsights({ today: 'x', entries: [] }), (e) => e.code === 'RATE_LIMIT');
   assert.equal(always.sent.length, 2, 'one retry, not a loop');
+});
+
+test('the daily allowance comes back at the next 00:00 UTC, said in the person\'s own clock', () => {
+  const { ai } = loadAi();
+  const saved = process.env.TZ;
+  const now = new Date('2026-10-17T10:00:00Z');
+  const say = (tz) => { process.env.TZ = tz; return ai.dailyCapResetPhrase(now).replace(/\s+/g, ' '); };
+  try {
+    assert.equal(say('America/Los_Angeles'), '5:00 PM today');
+    assert.equal(say('Asia/Kolkata'), '5:30 AM tomorrow');
+    assert.equal(say('UTC'), '12:00 AM tomorrow');
+    assert.equal(say('Pacific/Auckland'), '1:00 PM tomorrow');
+    // just after the reset the next one is a day away
+    process.env.TZ = 'UTC';
+    assert.equal(ai.dailyCapResetPhrase(new Date('2026-10-18T00:00:01Z')).replace(/\s+/g, ' '), '12:00 AM tomorrow');
+  } finally {
+    if (saved === undefined) delete process.env.TZ; else process.env.TZ = saved;
+  }
+});
+
+test('an unknown limit still gives a plain, honest message', () => {
+  const { ai } = loadAi();
+  assert.match(ai.friendlyErrorMessage({ code: 'DAILY_CAP' }), /^You've used today's AI requests\. They come back at /);
+  assert.match(ai.friendlyErrorMessage({ code: 'DAILY_CAP', limit: 1 }), /^You've used today's AI request\. /);
 });
