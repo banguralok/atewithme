@@ -124,8 +124,19 @@ document.addEventListener('DOMContentLoaded', () => {
   if (inviteId) {
     setMode('signup');
     helpEl.textContent = "👋 You've been invited to see a food memory on 8w/me! Create an account to view it.";
-  } else if (new URLSearchParams(window.location.search).get('reason') === 'idle') {
-    showStatus("You were signed out after 15 minutes of inactivity. Sign back in to pick up where you left off.", false);
+  } else {
+    // Signed out for inactivity (js/idle-timeout.js). The page that was open saved what it held first and
+    // asked to come back to itself, so signing in lands exactly where the person was.
+    const reason = new URLSearchParams(window.location.search).get('reason');
+    const backTo = safeRedirectTarget(new URLSearchParams(window.location.search).get('redirect'));
+    const backToEntry = /^entry\.html\?/.test(backTo);
+    if (reason === 'idle') {
+      showStatus(backToEntry
+        ? "You were signed out after 15 minutes of inactivity. Anything you had written is saved (as a draft if the entry was not finished). Sign back in and you will be right back in your entry."
+        : "You were signed out after 15 minutes of inactivity. Sign back in to pick up where you left off.", false);
+    } else if (reason === 'idle-unsaved') {
+      showStatus("You were signed out after 15 minutes of inactivity, and your last change could not be saved before that (no connection?). Sign back in and check your entry.", true);
+    }
   }
 
   async function signInWithPassword() {

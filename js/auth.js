@@ -21,8 +21,13 @@ async function requireAuth() {
   if (redirectIfPasswordRecovery()) return null;
   const { data, error } = await supabaseClient.auth.getSession();
   if (error || !data.session) {
-    const here = window.location.pathname + window.location.search;
-    window.location.href = `login.html?redirect=${encodeURIComponent(here)}`;
+    // The page to come back to after signing in, in the one shape js/login.js accepts: a plain page
+    // name of this app plus its query (entry.html?id=...), with no leading slash or folder. (It used to
+    // be sent as "/entry.html", which the sign-in page refuses, so everyone landed on the journal instead.)
+    const here = String(window.location.pathname || '').split('/').pop() + (window.location.search || '');
+    window.location.href = /^[a-z][a-z0-9-]*\.html/i.test(here)
+      ? `login.html?redirect=${encodeURIComponent(here)}`
+      : 'login.html';
     return null;
   }
   return data.session;

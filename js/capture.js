@@ -101,6 +101,8 @@ document.addEventListener('atewithme:ready', async () => {
   // ============================================================
   let saveTimer = null;
   let saveChain = Promise.resolve(true);
+  let editSeq = 0;                      // counts edits; savedSeq is the last edit a save has taken in
+  let savedSeq = 0;
   let savedFadeTimer = null;
 
   function indicator(state) {
@@ -151,8 +153,10 @@ document.addEventListener('atewithme:ready', async () => {
       if (!final && !hasContent()) { indicator('idle'); return true; }
       ensureId();
       indicator('saving');
+      const seq = editSeq;
       let ok = false;
       try { ok = await AteWithMeStorage.saveEntry(snapshot(final)); } catch (err) { ok = false; }
+      if (ok) savedSeq = Math.max(savedSeq, seq);
       indicator(ok ? 'saved' : 'error');
       if (ok && final) { storedStatus = 'complete'; }
       return ok;
@@ -161,6 +165,7 @@ document.addEventListener('atewithme:ready', async () => {
   }
 
   function scheduleSave(delay = 700) {
+    editSeq += 1;
     indicator('pending');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => save(), delay);
@@ -169,6 +174,19 @@ document.addEventListener('atewithme:ready', async () => {
   // best effort when the tab is hidden or closed
   document.addEventListener('visibilitychange', () => { if (document.hidden && saveTimer) save(); });
   window.addEventListener('pagehide', () => { if (saveTimer) save(); });
+
+  // The idle sign-out (js/idle-timeout.js) asks every page to save what it holds just before signing
+  // someone out, then sends them back to this same entry after they sign in. Anything not yet saved
+  // goes in as a DRAFT (a new entry stays a draft; an entry that was already finished is simply updated
+  // in place, as autosave already does). Reports false if the save did not go through, so the sign-in
+  // page can say so. A finished entry nobody has changed is left alone.
+  if (typeof AteWithMeIdleTimeout !== 'undefined') {
+    AteWithMeIdleTimeout.beforeSignOut(async () => {
+      await saveChain;
+      if (storedStatus === 'complete' && editSeq <= savedSeq) return true;
+      return save();
+    });
+  }
 
   // ============================================================
   // small helpers
