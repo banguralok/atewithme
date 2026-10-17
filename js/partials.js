@@ -176,6 +176,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!session) return; // requireAuth() already redirected to login.html
     isSignedIn = true;
     if (typeof AteWithMeIdleTimeout !== 'undefined') AteWithMeIdleTimeout.start(session);
+    // Invitations addressed to this person's confirmed email become requests in their bell (once a session).
+    if (typeof AteWithMeStorage !== 'undefined' && AteWithMeStorage.sweepInvitations) await AteWithMeStorage.sweepInvitations();
     if (typeof AteWithMeProfile !== 'undefined') {
       const profile = await AteWithMeProfile.load();
       // Every gated page funnels through here, which makes this the one

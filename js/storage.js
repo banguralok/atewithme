@@ -706,35 +706,24 @@ const AteWithMeStorage = (() => {
 
   // ---------- sharing ----------
 
-  // Finding people to share with. There is deliberately no "list everyone": the API cuts any list at
-  // 1,000 rows without saying so, so past 1,000 accounts people would silently go missing from a
-  // picker that loaded them all. Instead a person types at least two letters of a name and gets at
-  // most 20 matches, in name order. Nothing is requested for less than two letters.
-  const DIRECTORY_SEARCH_MIN_CHARS = 2;
-  const DIRECTORY_SEARCH_LIMIT = 20;
-
-  // What the person typed, made safe to put inside a LIKE pattern: "%", "_" and the backslash are
-  // matched literally, and "*" (the API's own wildcard) is dropped, so typed text can never widen the
-  // search or change the filter. Null when it is too short to search.
-  function directoryPattern(text) {
-    const cleaned = String(text || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
-    if (Array.from(cleaned).length < DIRECTORY_SEARCH_MIN_CHARS) return null;
-    return `%${cleaned.replace(/[\\%_]/g, '\\$&')}%`;
-  }
-
-  async function searchDirectory(text) {
-    const pattern = directoryPattern(text);
-    if (!pattern) return [];
+  // Finding people to share with. Since migration 034 the directory only ever contains the signed-in
+  // person and their CONNECTIONS (people they share with, or who are waiting on them, or whom they blocked,
+  // muted or always accept), so this is simply "the directory": there is nothing to search and no way to
+  // browse strangers, even by asking the database directly. Someone new is reached by an invitation (see
+  // createInvite and js/invite.js) and joins this list once they accept.
+  async function listConnections() {
     const userId = await currentUserId();
-    let query = supabaseClient
-      .from('profile_directory')
-      .select('id, name, avatar')
-      .ilike('name', pattern);
-    if (userId) query = query.neq('id', userId);
-    const { data, error } = await query
-      .order('name', { ascending: true })
-      .limit(DIRECTORY_SEARCH_LIMIT);
-    return (error || !data) ? [] : data;
+    let rows;
+    try {
+      rows = await fetchAllRows(() => supabaseClient
+        .from('profile_directory')
+        .select('id, name, avatar')
+        .order('name', { ascending: true }));
+    } catch (err) {
+      console.error('8w/me: could not load your connections', err);
+      return [];
+    }
+    return rows.filter((p) => p.id !== userId);
   }
 
   const DIRECTORY_BATCH = 100;
@@ -955,6 +944,7 @@ const AteWithMeStorage = (() => {
   // ---------- inviting someone not yet on 8w/me ----------
 
   async function createInvite({ entryId, phone, email }) {
+    lastShareRefusal = null;
     const ownerId = await currentUserId();
     if (!ownerId) return null;
     const inviteId = newId();
@@ -973,13 +963,26 @@ const AteWithMeStorage = (() => {
         .single(),
       { idempotent: true, duplicateOnRepeatIsSuccess: true }
     );
+    if (error && (error.code === '54000' || /invite_limit_reached/.test(String(error.message || '')))) lastShareRefusal = 'limit';
     return error ? null : inviteId;
+  }
+
+  // Invitations addressed to this person's confirmed email become offers in their bell (migration 034).
+  // Run once per browser session, when the app opens, so an existing member finds out without having
+  // to open a link. Nothing is returned that could say whether anyone was waiting.
+  async function sweepInvitations() {
+    try {
+      if (sessionStorage.getItem('bb_invite_sweep')) return false;
+      sessionStorage.setItem('bb_invite_sweep', '1');
+    } catch (e) { /* no session storage: just try */ }
+    const { error } = await supabaseClient.rpc('claim_pending_invites');
+    return !error;
   }
 
   async function listInvitesForEntry(entryId) {
     const { data, error } = await supabaseClient
       .from('invites')
-      .select('id, invited_phone, invited_email, channel, status')
+      .select('id, invited_phone, invited_email, channel, status, claimed_by')
       .eq('entry_id', entryId);
     return (error || !data) ? [] : data;
   }
@@ -1575,7 +1578,6 @@ const AteWithMeStorage = (() => {
     duplicateForLogAgain,
     getRankingOrder,
     setRankingOrder,
-    searchDirectory,
     blockUser,
     unblockUser,
     listBlocks,
@@ -1590,9 +1592,9 @@ const AteWithMeStorage = (() => {
     listReports,
     resolveReport,
     shareRefusalReason,
-    DIRECTORY_SEARCH_MIN_CHARS,
-    DIRECTORY_SEARCH_LIMIT,
     getDirectoryEntries,
+    listConnections,
+    sweepInvitations,
     listMyShares,
     listSharesToMe,
     getShareUserIds,

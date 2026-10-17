@@ -43,10 +43,9 @@ document.addEventListener('atewithme:ready', async () => {
   let kind = 'place';
   let wishes = [];
 
-  // The people you might credit: your family roster always, plus anyone in 8w/me whose name matches
-  // what you are typing. The directory is never downloaded whole (the API would silently cut it at
-  // 1,000 people), so the 8w/me names come from a search that starts at two letters. Free text still
-  // works — this is a convenience, not a restriction.
+  // The people you might credit: your family roster always, plus the names of your connections (the
+  // directory holds nobody else, migration 034). The browser's own suggestion list narrows them as you
+  // type, so there is nothing to search. Free text still works — this is a convenience, not a restriction.
   function fillPeopleSuggestions() {
     const profile = AteWithMeProfile.get();
     const familyNames = [];
@@ -61,23 +60,9 @@ document.addEventListener('atewithme:ready', async () => {
         .map((n) => `<option value="${escapeHtmlWish(n)}"></option>`).join('');
     };
     show([]);
-
-    // Nothing is requested under two letters, a short pause lets typing finish, and an answer to an
-    // older search is ignored once a newer one has started.
-    let timer = null;
-    let round = 0;
-    byInput.addEventListener('input', () => {
-      clearTimeout(timer);
-      const text = byInput.value.trim();
-      const mine = ++round;
-      if (Array.from(text).length < AteWithMeStorage.DIRECTORY_SEARCH_MIN_CHARS) { show([]); return; }
-      timer = setTimeout(async () => {
-        let found = [];
-        try { found = await AteWithMeStorage.searchDirectory(text); } catch (e) { found = []; }
-        if (mine !== round) return;
-        show(found.map((p) => p.name));
-      }, 250);
-    });
+    AteWithMeStorage.listConnections()
+      .then((people) => show(people.map((p) => p.name)))
+      .catch(() => {});
   }
 
   function applyKind() {

@@ -93,6 +93,27 @@ declare
   m3 constant uuid := 'e3000000-0000-4000-8000-000000000003';
   m4 constant uuid := 'e3000000-0000-4000-8000-000000000004';
   m5 constant uuid := 'e3000000-0000-4000-8000-000000000005';
+  k1  constant uuid := 'a4000000-0000-4000-8000-000000000001';
+  k2  constant uuid := 'a4000000-0000-4000-8000-000000000002';
+  k3  constant uuid := 'a4000000-0000-4000-8000-000000000003';
+  k4  constant uuid := 'a4000000-0000-4000-8000-000000000004';
+  k5  constant uuid := 'a4000000-0000-4000-8000-000000000005';
+  k6  constant uuid := 'a4000000-0000-4000-8000-000000000006';
+  k7  constant uuid := 'a4000000-0000-4000-8000-000000000007';
+  k8  constant uuid := 'a4000000-0000-4000-8000-000000000008';
+  k9  constant uuid := 'a4000000-0000-4000-8000-000000000009';
+  k10 constant uuid := 'a4000000-0000-4000-8000-000000000010';
+  k11 constant uuid := 'a4000000-0000-4000-8000-000000000011';
+  k12 constant uuid := 'a4000000-0000-4000-8000-000000000012';
+  kx  constant uuid := 'a4000000-0000-4000-8000-000000000013';
+  kz  constant uuid := 'a4000000-0000-4000-8000-000000000014';
+  ke1 constant uuid := 'e4000000-0000-4000-8000-000000000001';
+  ke2 constant uuid := 'e4000000-0000-4000-8000-000000000002';
+  ki1 constant uuid := 'f4000000-0000-4000-8000-000000000001';
+  ki2 constant uuid := 'f4000000-0000-4000-8000-000000000002';
+  ki3 constant uuid := 'f4000000-0000-4000-8000-000000000003';
+  ki4 constant uuid := 'f4000000-0000-4000-8000-000000000004';
+  ki5 constant uuid := 'f4000000-0000-4000-8000-000000000005';
 begin
   perform test_harness.assert_beta();
   begin   -- everything in here is undone by the exception at the bottom
@@ -125,7 +146,7 @@ begin
 
     -- ---------- directory (D is paused, so absent) ----------
     v_rep := v_rep
-      || test_harness.line('directory: signed-in person lists everyone not paused', test_harness.as_user(b, 'authenticated', v_dir), '4')
+      || test_harness.line('directory: a signed-in person lists only themselves and their connections', test_harness.as_user(b, 'authenticated', v_dir), '2')
       || test_harness.line('directory: signed-out sees nothing',            test_harness.as_user(null, 'anon', v_dir), '0', 'ERR:42501');
 
     v_rep := v_rep
@@ -565,7 +586,7 @@ begin
       (17, 'an unknown kind is refused',                                      'c',    $q$select public.block_user(%4$L, 'shout')::text$q$, 'ERR:22023'),
       (18, 'the signed-out cannot block anyone',                              'anon', $q$select public.block_user(%4$L)::text$q$, 'ERR:42501'),
       (19, 'unblocking works',                                                'c',    $q$delete from public.blocks where blocked_id = %4$L$q$, '1'),
-      (20, 'after an unblock the person is found again',                      'd',    $q$select count(*)::text from public.profile_directory where id = %3$L$q$, '1'),
+      (20, 'after an unblock the person stays hidden until they connect again', 'd',  $q$select count(*)::text from public.profile_directory where id = %3$L$q$, '0'),
       (21, 'after an unblock the person can share again',                     'd',    $q$insert into public.shares (entry_id, shared_by, shared_with) values (%9$L, %4$L, %3$L)$q$, '1'),
       (22, 'a recipient can hide a share from their own view',                'c',    $q$delete from public.shares where entry_id = %9$L and shared_with = %3$L$q$, '1'),
       (23, 'a hidden share is gone for the recipient',                        'c',    $q$select count(*)::text from public.entries where id = %9$L$q$, '0'),
@@ -690,6 +711,92 @@ begin
         case when v_chk.who = 'anon' then test_harness.as_user(null, 'anon', v_sql)
              else test_harness.as_user(case v_chk.who when 'p1' then p1 when 'p2' then p2 when 'p3' then p3 when 'p4' then p4 when '10' then z end, 'authenticated', v_sql) end,
         v_chk.want);
+    end loop;
+
+    -- ---------- connections only, invitations as offers (034) ----------
+    -- Before 034 every signed-in person could read every other person's name, avatar and id. Setup, as the
+    -- database owner: k1 (established) shared an entry with k3 (accepted) and offered it to k2 (waiting);
+    -- k4 and kz are strangers; k1 muted k5; k6 blocked k1 while an accepted share is still on record;
+    -- k7 always accepts k1. Invitations: k8 follows a link, k9 blocked k1, k10 always accepts k1, k11 has a
+    -- confirmed email and k12 an unconfirmed one (both addressed by email).
+    insert into auth.users (id) values (k1), (k2), (k3), (k4), (k5), (k6), (k7), (k8), (k9), (k10), (kx), (kz);
+    insert into auth.users (id, email, email_confirmed_at) values
+      (k11, 'k11@invite.test', now()), (k12, 'k12@invite.test', null);
+    update public.profiles set created_at = now() - interval '3 days' where id in (k1, kx);
+    insert into public.entries (id, owner_id, status, food, place_name, ate_on) values
+      (ke1, k1, 'complete', 'secret dish k', 'Place K', current_date),
+      (ke2, kx, 'complete', 'dish kx', 'Place KX', current_date);
+    insert into public.shares (entry_id, shared_by, shared_with) values (ke1, k1, k3), (ke1, k1, k6);
+    perform set_config('bb.offer', '1', true);
+    insert into public.shares (entry_id, shared_by, shared_with) values (ke1, k1, k2);
+    perform set_config('bb.offer', '0', true);
+    insert into public.blocks (blocker_id, blocked_id, kind) values (k1, k5, 'mute'), (k6, k1, 'block'), (k9, k1, 'block');
+    insert into public.sender_trust (recipient_id, sender_id) values (k7, k1), (k10, k1);
+    insert into public.invites (id, invited_by, entry_id, invited_phone, channel) values
+      (ki1, k1, ke1, '+15550000001', 'sms'), (ki2, k1, ke1, '+15550000002', 'sms'), (ki3, k1, ke1, '+15550000003', 'sms');
+    insert into public.invites (id, invited_by, entry_id, invited_email) values
+      (ki4, k1, ke1, 'k11@invite.test'), (ki5, k1, ke1, 'k12@invite.test');
+    -- Positional arguments: 1=k1 2=k2 3=k3 4=k4 5=k5 6=k6 7=k7 8=k8 9=k9 10=k10 11=k11 12=k12 13=ke1
+    --   14=ki1 15=ki2 16=ki3 17=ki4 18=ki5 19=kx 20=ke2.
+    for v_chk in select * from (values
+      (1,  'a stranger sees only themselves in the directory',               'k4',  $q$select count(*)::text from public.profile_directory$q$, '1'),
+      (2,  '...and cannot look anyone up by id',                             'k4',  $q$select count(*)::text from public.profile_directory where id = %1$L$q$, '0'),
+      (3,  'a person sees someone they share with',                          'k1',  $q$select count(*)::text from public.profile_directory where id = %3$L$q$, '1'),
+      (4,  '...and is seen by them',                                         'k3',  $q$select count(*)::text from public.profile_directory where id = %1$L$q$, '1'),
+      (5,  'a person with an offer waiting sees who is offering',            'k2',  $q$select count(*)::text from public.profile_directory where id = %1$L$q$, '1'),
+      (6,  'the sender does not see a person who has not answered yet',      'k1',  $q$select count(*)::text from public.profile_directory where id = %2$L$q$, '0'),
+      (7,  'a person they muted is still listed, so the mute can be undone', 'k1',  $q$select count(*)::text from public.profile_directory where id = %5$L$q$, '1'),
+      (8,  'someone who blocked you stays hidden from you, share on record or not', 'k1', $q$select count(*)::text from public.profile_directory where id = %6$L$q$, '0'),
+      (9,  '...while the blocker still sees the person they blocked',        'k6',  $q$select count(*)::text from public.profile_directory where id = %1$L$q$, '1'),
+      (10, 'a person they always accept is listed',                          'k7',  $q$select count(*)::text from public.profile_directory where id = %1$L$q$, '1'),
+      (11, 'the signed-out cannot read the directory',                       'anon', $q$select count(*)::text from public.profile_directory$q$, 'ERR:42501'),
+      (12, 'the visibility helper answers only about the caller''s own relationships', 'k4', $q$select public.bb_can_see_person(%1$L)::text$q$, 'false'),
+      (20, 'following an invitation makes an offer, not access',             'k8',  $q$select share_status from public.claim_pending_invites(%14$L)$q$, 'pending'),
+      (21, '...the entry stays unreadable',                                  'k8',  $q$select count(*)::text from public.entries where id = %13$L$q$, '0'),
+      (22, '...an offer reaches their bell',                                 'k8',  $q$select count(*)::text from public.notifications where type = 'share_request' and entry_id = %13$L$q$, '1'),
+      (23, '...naming the sender and nothing about the dish',                'k8',  $q$select count(*)::text from public.notifications where type = 'share_request' and entry_id = %13$L and message not like '%%secret%%'$q$, '1'),
+      (24, '...the inviter does not see them until they accept',             'k1',  $q$select count(*)::text from public.profile_directory where id = %8$L$q$, '0'),
+      (25, '...but sees that the invitation was followed',                   'k1',  $q$select status from public.invites where id = %14$L$q$, 'claimed'),
+      (26, 'accepting the offer works',                                      'k8',  $q$select public.accept_share(%13$L)::text$q$, ''),
+      (27, '...and lets them read the entry',                                'k8',  $q$select count(*)::text from public.entries where id = %13$L$q$, '1'),
+      (28, '...and the inviter now sees them',                               'k1',  $q$select count(*)::text from public.profile_directory where id = %8$L$q$, '1'),
+      (29, 'an invitation to someone who blocked the sender makes nothing',  'k9',  $q$select coalesce(share_status, 'none') from public.claim_pending_invites(%15$L)$q$, 'none'),
+      (30, '...no share is created',                                         'k9',  $q$select count(*)::text from public.shares where shared_with = %9$L$q$, '0'),
+      (31, 'someone who always accepts the sender gets the share accepted',  'k10', $q$select share_status from public.claim_pending_invites(%16$L)$q$, 'accepted'),
+      (32, '...and can read it',                                             'k10', $q$select count(*)::text from public.entries where id = %13$L$q$, '1'),
+      (33, 'an invitation to a confirmed email arrives as an offer after sign-in', 'k11', $q$select share_status from public.claim_pending_invites()$q$, 'pending'),
+      (34, 'an unconfirmed email collects nothing',                          'k12', $q$select count(*)::text from public.claim_pending_invites()$q$, '0'),
+      (35, 'an invitation already followed cannot be followed again',        'k4',  $q$select count(*)::text from public.claim_pending_invites(%14$L)$q$, '0'),
+      (36, 'the signed-out cannot follow invitations',                       'anon', $q$select count(*)::text from public.claim_pending_invites(%14$L)$q$, 'ERR:42501'),
+      (40, 'an established account can invite 20 new people at once',        'kx',  $q$insert into public.invites (invited_by, invited_phone, channel) select %19$L, '+1555010' || lpad(g::text, 4, '0'), 'sms' from generate_series(1, 20) g$q$, '20'),
+      (41, '...but not a 21st',                                              'kx',  $q$insert into public.invites (invited_by, invited_phone, channel) values (%19$L, '+15550109999', 'sms')$q$, 'ERR:54000'),
+      (42, '...inviting someone already invited today does not count',       'kx',  $q$insert into public.invites (invited_by, entry_id, invited_phone, channel) values (%19$L, %20$L, '+15550100001', 'sms')$q$, '1'),
+      (43, 'a brand-new account can invite 5 new people',                    'k4',  $q$insert into public.invites (invited_by, invited_phone, channel) select %4$L, '+1555020' || lpad(g::text, 4, '0'), 'sms' from generate_series(1, 5) g$q$, '5'),
+      (44, '...but not a sixth',                                             'k4',  $q$insert into public.invites (invited_by, invited_phone, channel) values (%4$L, '+15550209999', 'sms')$q$, 'ERR:54000'),
+      (45, 'six new people in a single request cannot slip past the limit',  'k3',  $q$insert into public.invites (invited_by, invited_phone, channel) select %3$L, '+1555030' || lpad(g::text, 4, '0'), 'sms' from generate_series(1, 6) g$q$, 'ERR:54000')
+    ) as t(seq, name, who, stmt, want) order by seq loop
+      v_sql := case when left(v_chk.stmt, 6) = 'select'
+                    then format(v_chk.stmt, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, ke1, ki1, ki2, ki3, ki4, ki5, kx, ke2)
+                    else 'with u as (' || format(v_chk.stmt, k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, ke1, ki1, ki2, ki3, ki4, ki5, kx, ke2) || ' returning 1) select count(*)::text from u' end;
+      v_rep := v_rep || test_harness.line('connections: ' || v_chk.name,
+        case when v_chk.who = 'anon' then test_harness.as_user(null, 'anon', v_sql)
+             else test_harness.as_user(case v_chk.who when 'k1' then k1 when 'k2' then k2 when 'k3' then k3 when 'k4' then k4
+                                         when 'k6' then k6 when 'k7' then k7 when 'k8' then k8 when 'k9' then k9
+                                         when 'k10' then k10 when 'k11' then k11 when 'k12' then k12 when 'kx' then kx end,
+                                       'authenticated', v_sql) end,
+        v_chk.want);
+    end loop;
+
+    -- No open reads: a person with no connection and no data of their own (kz) must see NOTHING of anyone
+    -- else in any table or view a signed-in person can read. Their own profile and directory row are the
+    -- only things they are allowed to find. A table added later without a rule shows up here as a FAIL.
+    for v_chk in select c.relname from pg_class c
+                  where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v')
+                    and has_table_privilege('authenticated', c.oid, 'select')
+                  order by c.relname loop
+      v_rep := v_rep || test_harness.line('open reads: a stranger sees nothing of anyone else in ' || v_chk.relname,
+        test_harness.as_user(kz, 'authenticated', format('select count(*)::text from public.%I', v_chk.relname)),
+        case when v_chk.relname in ('profile_directory', 'profiles') then '1' else '0' end);
     end loop;
 
     -- ---------- shape of the catalog (only true after migration 023) ----------

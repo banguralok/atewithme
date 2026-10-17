@@ -13,10 +13,12 @@ const AteWithMeInvite = (() => {
     return /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
   }
 
-  function buildMessage({ senderName, food, url }) {
+  // The message names the sender and nothing about the meal: it goes to someone who has not agreed to
+  // anything yet, and the dish title could be the unwelcome part (the same rule as the request that
+  // arrives in the app). They choose whether to accept after opening the link.
+  function buildMessage({ senderName, url }) {
     const who = senderName || 'Someone';
-    const what = food ? ` — "${food}"` : '';
-    return `${who} saved a food memory on 8w/me${what}. See it here: ${url}`;
+    return `${who} would like to share a food memory with you on 8w/me. Open this link to see the request and accept or decline: ${url}`;
   }
 
   function isContactPickerSupported() {
