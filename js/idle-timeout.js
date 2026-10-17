@@ -8,16 +8,25 @@
 // after), and it's shared across every open tab (so switching between two
 // 8w/me tabs you're both using doesn't get either one logged out from
 // under you).
+//
+// Signing out must never cost someone their work. Before it happens, every page that holds
+// something unsaved (the entry editor) gets a short chance to save it
+// (beforeSignOut), and the person is sent to sign in with a link back to the very page
+// they were on, so a dinner photo hunted down in the camera app 20 minutes later
+// ends where it started: in the same entry, with everything they typed.
 const AteWithMeIdleTimeout = (() => {
   const LIMIT_MS = 15 * 60 * 1000;
   const CHECK_INTERVAL_MS = 30 * 1000;
   const WRITE_THROTTLE_MS = 5 * 1000;
   const STORAGE_KEY = 'bb_last_activity';
+  const FLUSH_TIMEOUT_MS = 6 * 1000;   // the most a save may delay signing out (a hung network must not keep anyone signed in)
   const ACTIVITY_EVENTS = ['mousedown', 'mousemove', 'keydown', 'scroll', 'touchstart', 'wheel'];
 
   let lastWrite = 0;
   let intervalId = null;
   let started = false;
+  let signingOut = false;
+  const beforeSignOutHooks = [];
   // When this session was signed in (Supabase's user.last_sign_in_at). Signing in
   // is activity: without it, anyone whose "last activity" stamp was stale — they
   // were idle-signed-out, or signed out themselves and came back later — would sign
@@ -58,9 +67,46 @@ const AteWithMeIdleTimeout = (() => {
     if (Date.now() - lastActivity() >= LIMIT_MS) forceLogout();
   }
 
-  function forceLogout() {
+  // A page that holds work not yet saved registers a function here. It is run just before an idle
+  // sign-out; it should save and return (or resolve to) false if the save did not go through.
+  function beforeSignOut(fn) {
+    if (typeof fn === 'function') beforeSignOutHooks.push(fn);
+  }
+
+  // The page to come back to after signing in: a plain page name of this app with its query string
+  // (entry.html?id=...), the only shape js/login.js accepts. Anything else means "no link".
+  function resumeTarget() {
+    try {
+      const page = String(window.location.pathname || '').split('/').pop();
+      const target = page + String(window.location.search || '');
+      return /^[a-z][a-z0-9-]*\.html(?:\?[^\s#]*)?$/i.test(target) ? target : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  // True when every hook reported its work saved. Never rejects and never takes longer than
+  // FLUSH_TIMEOUT_MS: signing out is the point, saving is the courtesy before it.
+  async function runBeforeSignOutHooks() {
+    if (beforeSignOutHooks.length === 0) return true;
+    let timer = null;
+    const runs = Promise.all(beforeSignOutHooks.map((fn) =>
+      Promise.resolve().then(fn).then((r) => r !== false, () => false)));
+    const cap = new Promise((resolve) => { timer = setTimeout(() => resolve([false]), FLUSH_TIMEOUT_MS); });
+    const results = await Promise.race([runs, cap]);
+    clearTimeout(timer);
+    return results.every(Boolean);
+  }
+
+  async function forceLogout() {
     stop();
-    if (typeof signOut === 'function') signOut('login.html?reason=idle');
+    if (signingOut) return;
+    signingOut = true;
+    const saved = await runBeforeSignOutHooks();
+    const params = new URLSearchParams({ reason: saved ? 'idle' : 'idle-unsaved' });
+    const back = resumeTarget();
+    if (back) params.set('redirect', back);
+    if (typeof signOut === 'function') signOut(`login.html?${params.toString()}`);
   }
 
   function stop() {
@@ -88,5 +134,5 @@ const AteWithMeIdleTimeout = (() => {
     intervalId = setInterval(check, CHECK_INTERVAL_MS);
   }
 
-  return { start, markActive };
+  return { start, markActive, beforeSignOut };
 })();
