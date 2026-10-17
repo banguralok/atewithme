@@ -54,6 +54,88 @@ const AteWithMeStorage = (() => {
     ['updatedAt', 'updated_at'],
   ];
 
+  // ---------- what a saved entry may contain ----------
+  // Mirrors supabase/migrations/030_value_checks.sql: the database refuses anything outside these
+  // rules, so every save passes through cleanEntryRow() first. An odd value (from AI-fill, an old
+  // backup, a script) becomes a valid one or empty instead of making the whole save fail. The
+  // limits are generous (5-10x the longest real value), so an ordinary entry is never changed.
+  // tests/value-checks.test.mjs fails if this list and the migration ever disagree.
+  const ENTRY_CHOICES = {
+    meal_type: ['breakfast', 'lunch', 'high-tea', 'dinner', 'supper', 'snack', 'light-munching'],
+    time_of_day: ['early-morning', 'morning', 'midday', 'afternoon', 'evening', 'night', 'late-night'],
+    time_mode: ['fuzzy', 'exact'],
+    would_eat_again: ['yes', 'maybe', 'no'],
+    eat_again_frequency: ['all-the-time', 'every-week', 'every-month', 'special-occasions'],
+    personal_rank: ['top', 'favorite', 'good', 'fine', 'not-for-me'],
+    place_source: ['manual', 'ai', 'geolocation'],
+  };
+  const ENTRY_TEXT_CAPS = {
+    food: 500, place_name: 200, place_address: 300, companion_names: 500, companion_detail: 1000,
+    drinks: 300, reason: 500, city: 100, country: 100,
+    cuisine: 250, place_type: 250, made_by: 250, made_by_name: 250, liked_other: 250,
+    reflection: 5000, ingredients_text: 10000, ingredients_link: 2000, menu_url: 2000, menu_dish_description: 2000,
+  };
+  const ENTRY_ARRAY_CAPS = { companion_types: [12, 250], liked_qualities: [12, 250], companion_family_ids: [30, 64] };
+  const ENTRY_MAX_PHOTOS = 5;
+  const ENTRY_MAX_VIDEOS = 4;
+  const EARLIEST_DAY = '1900-01-01';
+  const LATEST_OCCASION_DAY = '2100-12-31';
+
+  // Cut to at most `max` characters without leaving half of an emoji behind.
+  function clipText(text, max) {
+    if (text.length <= max) return text;
+    let cut = text.slice(0, max);
+    if (/[\ud800-\udbff]$/.test(cut)) cut = cut.slice(0, -1);
+    return cut;
+  }
+
+  // 'YYYY-MM-DD' that is a real day between the two bounds (inclusive), else null.
+  function validDay(value, earliest, latest) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    const d = new Date(`${value}T00:00:00Z`);
+    if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) return null;
+    return value >= earliest && value <= latest ? value : null;
+  }
+
+  function cleanCoords(c) {
+    if (c === null || c === undefined) return c;
+    const ok = typeof c === 'object' && !Array.isArray(c)
+      && typeof c.lat === 'number' && typeof c.lon === 'number'
+      && c.lat >= -90 && c.lat <= 90 && c.lon >= -180 && c.lon <= 180;
+    return ok ? { lat: c.lat, lon: c.lon } : null;
+  }
+
+  function cleanEntryRow(row) {
+    if ('rating' in row && row.rating !== null && row.rating !== undefined) {
+      const n = Number(row.rating);
+      row.rating = Number.isInteger(n) && n >= 1 && n <= 5 ? n : null;
+    }
+    if ('status' in row && row.status !== 'draft' && row.status !== 'complete') row.status = 'draft';
+    Object.keys(ENTRY_CHOICES).forEach((field) => {
+      if (field in row && row[field] !== null && row[field] !== undefined && !ENTRY_CHOICES[field].includes(row[field])) row[field] = null;
+    });
+    Object.keys(ENTRY_TEXT_CAPS).forEach((field) => {
+      if (typeof row[field] === 'string') row[field] = clipText(row[field], ENTRY_TEXT_CAPS[field]);
+    });
+    Object.keys(ENTRY_ARRAY_CAPS).forEach((field) => {
+      if (Array.isArray(row[field])) {
+        const [maxItems, maxLen] = ENTRY_ARRAY_CAPS[field];
+        row[field] = row[field].filter((x) => typeof x === 'string').slice(0, maxItems).map((x) => clipText(x, maxLen));
+      }
+    });
+    if ('ate_on' in row && row.ate_on !== null && row.ate_on !== undefined) {
+      row.ate_on = validDay(row.ate_on, EARLIEST_DAY, new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10));
+    }
+    if ('occasion_date' in row && row.occasion_date !== null && row.occasion_date !== undefined) {
+      row.occasion_date = validDay(row.occasion_date, EARLIEST_DAY, LATEST_OCCASION_DAY);
+    }
+    if ('exact_time' in row && row.exact_time !== null && row.exact_time !== undefined && !/^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(row.exact_time)) {
+      row.exact_time = null;
+    }
+    if ('coords' in row) row.coords = cleanCoords(row.coords);
+    return row;
+  }
+
   function newId() {
     return crypto.randomUUID();
   }
@@ -361,8 +443,9 @@ const AteWithMeStorage = (() => {
     FIELD_MAP.forEach(([camel, snake]) => {
       if (entry[camel] !== undefined) row[snake] = entry[camel];
     });
-    row.photos = await preparePhotosForSave(entry.id, entry.photos || []);
-    row.videos = await prepareVideosForSave(entry.id, entry.videos || []);
+    cleanEntryRow(row);
+    row.photos = await preparePhotosForSave(entry.id, (entry.photos || []).slice(0, ENTRY_MAX_PHOTOS));
+    row.videos = await prepareVideosForSave(entry.id, (entry.videos || []).slice(0, ENTRY_MAX_VIDEOS));
     row.ingredients_file = await prepareIngredientsFileForSave(entry.id, entry.ingredientsFile);
     return row;
   }
@@ -967,16 +1050,21 @@ const AteWithMeStorage = (() => {
     if (!userId) return null;
     const tripId = newId();
     const TRIP_COLUMNS = 'id, name, created_at, starts_on, ends_on, city';
+    // Same rules the database enforces (migration 030): real days between 1900 and 2100, and an end
+    // that is not before the start; anything else is left empty rather than failing the whole trip.
+    const tripStart = validDay((opts && opts.startsOn) || null, EARLIEST_DAY, LATEST_OCCASION_DAY);
+    let tripEnd = validDay((opts && opts.endsOn) || null, EARLIEST_DAY, LATEST_OCCASION_DAY);
+    if (tripStart && tripEnd && tripEnd < tripStart) tripEnd = null;
     const made = await AteWithMeWrites.write(
       () => supabaseClient
         .from('trips')
         .insert({
           id: tripId,
           owner_id: userId,
-          name,
-          starts_on: (opts && opts.startsOn) || null,
-          ends_on: (opts && opts.endsOn) || null,
-          city: (opts && opts.city) || null,
+          name: clipText(String(name || ''), 200),
+          starts_on: tripStart,
+          ends_on: tripEnd,
+          city: (opts && opts.city) ? clipText(String(opts.city), 100) : null,
         })
         .select(TRIP_COLUMNS)
         .single(),
@@ -1026,7 +1114,7 @@ const AteWithMeStorage = (() => {
   async function savePlaceNote(placeName, note) {
     const userId = await currentUserId();
     if (!userId || !placeName) return false;
-    const trimmed = (note || '').trim();
+    const trimmed = clipText((note || '').trim(), 5000);
     if (!trimmed) {
       const { error } = await AteWithMeWrites.write(
         () => supabaseClient.from('place_notes').delete().eq('owner_id', userId).eq('place_name', placeName),
@@ -1039,7 +1127,7 @@ const AteWithMeStorage = (() => {
       () => supabaseClient
         .from('place_notes')
         .upsert(
-          { owner_id: userId, place_name: placeName, note: trimmed, updated_at: savedAt },
+          { owner_id: userId, place_name: clipText(String(placeName), 200), note: trimmed, updated_at: savedAt },
           { onConflict: 'owner_id,place_name' }
         ),
       { idempotent: true }
@@ -1107,11 +1195,11 @@ const AteWithMeStorage = (() => {
           id: wishId,
           owner_id: userId,
           kind: wish.kind || 'place',
-          title: wish.title,
-          place_name: wish.placeName || null,
-          city: wish.city || null,
-          recommended_by: wish.recommendedBy || null,
-          note: wish.note || null,
+          title: clipText(String(wish.title || ''), 200),
+          place_name: wish.placeName ? clipText(String(wish.placeName), 200) : null,
+          city: wish.city ? clipText(String(wish.city), 100) : null,
+          recommended_by: wish.recommendedBy ? clipText(String(wish.recommendedBy), 200) : null,
+          note: wish.note ? clipText(String(wish.note), 2000) : null,
         })
         .select('*')
         .single(),

@@ -459,8 +459,12 @@ function likedQualitiesSummaryLabel(entry) {
 }
 
 function ratingStarsLabel(rating) {
-  if (!rating) return '';
-  return '★'.repeat(rating) + '☆'.repeat(5 - rating);
+  // A stray value (an old row, an import, a script) must never be able to crash a page: a rating
+  // outside 1-5 once meant repeating a character a negative number of times, which throws.
+  const n = Math.round(Number(rating));
+  if (!Number.isFinite(n) || n < 1) return '';
+  const stars = Math.min(n, 5);
+  return '★'.repeat(stars) + '☆'.repeat(5 - stars);
 }
 
 const EAT_AGAIN_LABELS = {

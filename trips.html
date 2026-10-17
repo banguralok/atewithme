@@ -32,15 +32,15 @@
 
   <button type="button" class="toggle-link" id="new-trip-toggle"><span data-icon="plus"></span> Start a New Trip</button>
   <div class="field-group" id="new-trip-wrap" style="display: none; margin-top: 14px; max-width: 420px;">
-    <input type="text" id="new-trip-name" class="text-input" placeholder="e.g. Italy, June 2026" autocomplete="off">
+    <input type="text" id="new-trip-name" class="text-input" maxlength="200" placeholder="e.g. Italy, June 2026" autocomplete="off">
     <button type="button" class="toggle-link" id="new-trip-future-toggle" style="margin-top: 10px;">✈️ This is a future trip</button>
     <div id="new-trip-future-wrap" style="display: none; margin-top: 10px;">
       <p class="field-sublabel">Lets Want to Try nudge you about wishlist items for the city you'll be in.</p>
       <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
-        <input type="date" id="new-trip-starts" class="text-input" style="flex: 1; min-width: 140px;">
-        <input type="date" id="new-trip-ends" class="text-input" style="flex: 1; min-width: 140px;">
+        <input type="date" id="new-trip-starts" class="text-input" min="1900-01-01" max="2100-12-31" style="flex: 1; min-width: 140px;">
+        <input type="date" id="new-trip-ends" class="text-input" min="1900-01-01" max="2100-12-31" style="flex: 1; min-width: 140px;">
       </div>
-      <input type="text" id="new-trip-city" class="text-input" placeholder="City (e.g. Rome)" autocomplete="off" style="margin-top: 8px;">
+      <input type="text" id="new-trip-city" class="text-input" maxlength="100" placeholder="City (e.g. Rome)" autocomplete="off" style="margin-top: 8px;">
     </div>
     <button type="button" class="btn btn-primary" id="new-trip-create-btn" style="margin-top: 10px;">Create Trip</button>
   </div>

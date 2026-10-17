@@ -48,7 +48,7 @@ function buildInviteFormHtml(invites) {
     <div class="invite-someone-new" id="invite-new-wrap" style="margin-top: 16px;">
       <p class="field-sublabel">Not on 8w/me yet?</p>
       <div class="invite-row" style="display:flex; gap:8px; flex-wrap:wrap;">
-        <input type="text" id="invite-target" placeholder="Phone number or email">
+        <input type="text" id="invite-target" placeholder="Phone number or email" maxlength="254">
         ${pickBtn}
         <button type="button" class="btn btn-back" id="invite-send-btn">Send Invite</button>
       </div>

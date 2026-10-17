@@ -43,7 +43,7 @@
   <div class="wizard-card">
     <div class="field-group">
       <label class="field-label">What should we call you?</label>
-      <input type="text" id="profile-name" class="text-input" placeholder="Your name" autocomplete="off">
+      <input type="text" id="profile-name" class="text-input" maxlength="100" placeholder="Your name" autocomplete="off">
     </div>
 
     <div class="field-group">
@@ -115,11 +115,11 @@
       <div class="date-pair-row">
         <div>
           <span class="field-sublabel" style="margin-top:0;">🎂 Your birthday</span>
-          <input type="date" id="profile-birthday" class="text-input" aria-label="Your birthday">
+          <input type="date" id="profile-birthday" class="text-input" min="1900-01-01" max="2100-12-31" aria-label="Your birthday">
         </div>
         <div>
           <span class="field-sublabel" style="margin-top:0;">💍 Your anniversary</span>
-          <input type="date" id="profile-anniversary" class="text-input" aria-label="Your anniversary">
+          <input type="date" id="profile-anniversary" class="text-input" min="1900-01-01" max="2100-12-31" aria-label="Your anniversary">
         </div>
       </div>
     </div>
@@ -148,20 +148,20 @@
           <button type="button" class="chip" aria-pressed="false" data-value="other">✏️ Other</button>
         </div>
         <div class="field-group" id="relationship-other-wrap" style="margin-top: 12px; display: none;">
-          <input type="text" id="relationship-other" class="text-input" placeholder="e.g. Uncle, Cousin..." autocomplete="off">
+          <input type="text" id="relationship-other" class="text-input" maxlength="100" placeholder="e.g. Uncle, Cousin..." autocomplete="off">
         </div>
         <div class="field-group" style="margin-top: 14px;">
           <span class="field-sublabel" style="margin-top:0;">Name (optional)</span>
-          <input type="text" id="family-name" class="text-input" placeholder="e.g. Priya" autocomplete="off">
+          <input type="text" id="family-name" class="text-input" maxlength="100" placeholder="e.g. Priya" autocomplete="off">
         </div>
         <div class="date-pair-row">
           <div>
             <span class="field-sublabel" style="margin-top:0;">🎂 Birthday</span>
-            <input type="date" id="family-birthday" class="text-input">
+            <input type="date" id="family-birthday" class="text-input" min="1900-01-01" max="2100-12-31">
           </div>
           <div>
             <span class="field-sublabel" style="margin-top:0;">💍 Anniversary</span>
-            <input type="date" id="family-anniversary" class="text-input">
+            <input type="date" id="family-anniversary" class="text-input" min="1900-01-01" max="2100-12-31">
           </div>
         </div>
         <div class="wizard-actions-right" style="margin-top: 14px; justify-content: flex-end; display: flex;">
@@ -176,7 +176,7 @@
       <span class="field-sublabel">
         This helps 8w/me quietly tell "eating at home" apart from "eating out" — used only for Quick Log's smart guesses.
       </span>
-      <input type="text" id="profile-home-address" class="text-input" placeholder="e.g. 12 Maple Street, Edison, NJ" autocomplete="off">
+      <input type="text" id="profile-home-address" class="text-input" maxlength="300" placeholder="e.g. 12 Maple Street, Edison, NJ" autocomplete="off">
       <div class="geo-row">
         <button type="button" class="btn-geo" id="use-home-geo-btn">📍 Set From My Current Location</button>
         <span class="geo-status" id="home-geo-status"></span>
