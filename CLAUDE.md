@@ -32,3 +32,4 @@ Every change goes **branch → beta stage → tests → production**. Never stra
 - Commit locally as you go; push only at a deploy window (user says "push"/"deploy").
 - Migrations are applied by Claude through the Supabase connection ("execute yourself" was the user's standing instruction), after saying the plan.
 - Test code lives in `supabase/tests/` (SQL, beta stage only) and, as it is added, `tests/` (Node).
+- **Every fix updates the audit doc, in the same turn, without being asked.** `LAUNCH_READINESS_AUDIT.md` is a snapshot of the living Claude Docs artifact `319807cc-2328-4016-9a92-2f0f08f01c46` (shown in the side panel). Add the fix to section 18, flip the item on the Status board at the top of "Start here" (✅ fixed and live · 🟡 fixed in the code, not deployed · 🧪 built and proven on beta · ❌ not fixed), fix the counts, then re-export the snapshot and commit it. Edit the artifact, never the snapshot file directly.
