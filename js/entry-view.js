@@ -429,9 +429,12 @@ document.addEventListener('atewithme:ready', async () => {
           shareStatus.textContent = '';
           refreshWaiting();
         } else {
-          shareStatus.textContent = AteWithMeStorage.shareRefusalReason() === 'limit'
-            ? "⚠️ You've reached today's limit for sharing with new people (20 a day, 5 for a brand-new account). More entries for people you've already shared with today still work."
-            : '⚠️ Something went wrong — try again.';
+          const refusal = AteWithMeStorage.shareRefusalReason();
+          shareStatus.textContent = refusal === 'limit'
+            ? "⚠️ You've reached today's limit for sharing with new people. More entries for people you've already shared with today still work."
+            : refusal === 'fast'
+              ? "⚠️ You're sending a lot to this person. Wait a little and try again."
+              : '⚠️ Something went wrong — try again.';
         }
       });
     }
@@ -514,7 +517,7 @@ document.addEventListener('atewithme:ready', async () => {
         const inviteId = await AteWithMeStorage.createInvite({ entryId: entry.id, phone, email });
         if (!inviteId) {
           inviteStatus.textContent = AteWithMeStorage.shareRefusalReason() === 'limit'
-            ? "⚠️ You've reached today's limit for reaching new people (20 a day, 5 for a brand-new account). People you are already connected to still work."
+            ? "⚠️ You've reached today's limit for reaching new people. People you are already connected to still work."
             : '⚠️ Something went wrong — try again.';
           inviteSendBtn.disabled = false;
           return;

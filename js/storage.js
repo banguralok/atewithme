@@ -648,10 +648,14 @@ const AteWithMeStorage = (() => {
 
     const entries = Object.values(incoming).map(sanitizeIncomingEntry);
     let successCount = 0;
+    let stoppedByLimit = false;
     for (const entry of entries) {
       const row = await mapEntryToRow(entry, ownerId);
-      const { error } = await upsertEntryRow(row);
-      if (!error) successCount += 1;
+      const result = await upsertEntryRow(row);
+      if (!result.error) successCount += 1;
+      // The admin's speed limit (migration 035) was reached. Going on would only be refused again, so stop and
+      // say so: importing the same file later skips what is already in (an entry that exists never counts).
+      if (result.rateLimited) { stoppedByLimit = true; break; }
     }
 
     if (parsed.profile && typeof parsed.profile === 'object' && typeof AteWithMeProfile !== 'undefined') {
@@ -662,7 +666,7 @@ const AteWithMeStorage = (() => {
       }
     }
 
-    return { ok: true, count: successCount };
+    return { ok: true, count: successCount, total: entries.length, stoppedByLimit };
   }
 
   async function duplicateForLogAgain(source) {
@@ -824,7 +828,8 @@ const AteWithMeStorage = (() => {
       () => supabaseClient.from('shares').insert({ id: shareId, entry_id: entryId, shared_with: userId, shared_by: ownerId }),
       { idempotent: true, duplicateIsSuccess: true }
     );
-    if (error && (error.code === '54000' || /share_limit_reached/.test(String(error.message || '')))) lastShareRefusal = 'limit';
+    if (error && /rate_limit_reached/.test(String(error.message || ''))) lastShareRefusal = 'fast';
+    else if (error && (error.code === '54000' || /share_limit_reached/.test(String(error.message || '')))) lastShareRefusal = 'limit';
     return !error;
   }
 

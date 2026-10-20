@@ -337,8 +337,75 @@
       .sort((a, b) => b.avg_rating - a.avg_rating || b.households - a.households);
   }
 
+  // Migration 035: the admin's speed limits. Same keys, numbers and wording as the migration, so the page can be
+  // judged in the demo; the stub applies the database's own rules to what the admin types.
+  const LIMIT_DEFAULTS = [
+    ['entries', 'Meals logged', 'New entries one person can create. Saving changes to an entry that already exists never counts, so editing and autosave are unaffected. Importing a journal creates many entries at once; if an import is stopped by this limit, importing the same file again later skips what is already in.', 'hour_day', 'refuse', true, 1000, 3000, null, 4, 12],
+    ['reactions', 'Reactions', 'Reactions one person can leave on other people\'s entries. Each one sends the owner a notification.', 'hour_day', 'refuse', true, 60, 300, null, 3, 9],
+    ['offers_per_person', 'Shares to the same person', 'Entries and trips one person can share with one other person. Stops a pile of requests landing on a single recipient.', 'hour_day', 'refuse', true, 30, 60, null, 2, 5],
+    ['new_people_shares', 'New people shared with', 'Different people one person can start sharing with in a day. A brand-new account (under a day old) gets the lower number. More entries for someone already shared with today do not count.', 'day_newaccount', 'refuse', true, null, 20, 5, null, 3],
+    ['new_people_invites', 'New people invited', 'Different phone numbers or emails one person can invite in a day. A brand-new account gets the lower number.', 'day_newaccount', 'refuse', true, null, 20, 5, null, 1],
+    ['reports', 'Reports', 'Reports one person can file about other people in a day.', 'day', 'refuse', true, null, 20, null, null, 0],
+    ['wishlist', 'Want-to-try items', 'Items one person can add to their Want to Try list.', 'hour_day', 'refuse', true, 100, 500, null, 2, 5],
+    ['trips', 'Trips', 'Trips one person can create.', 'hour_day', 'refuse', true, 30, 100, null, 1, 2],
+    ['place_notes', 'Place notes', 'Notes one person can start on places. Editing a note that exists never counts.', 'hour_day', 'refuse', true, 100, 500, null, 1, 3],
+    ['invites_total', 'Invitations created', 'Invitation records one person can create (one for each time they invite someone to see an entry). The number of different new people is limited separately above.', 'hour_day', 'refuse', true, 100, 500, null, 2, 4],
+    ['duplicate_reports', 'Duplicate reports', 'Possible-duplicate notices one person\'s app can raise about entries shared with them. Raised automatically when a page opens, so keep this generous.', 'hour_day', 'refuse', true, 200, 1000, null, 6, 21],
+    ['events', 'Usage events', 'The anonymous usage counts the app sends about itself. Over the limit they are dropped silently, so the app never shows an error.', 'hour_day', 'drop', true, 300, 2000, null, 11, 40],
+    ['ai_per_day', 'AI requests', 'AI requests one person can make in a day (the day resets at 00:00 UTC). This cannot be switched off: the AI key is shared and paid for.', 'day', 'refuse', false, null, 5, null, null, 4],
+  ];
+  function limitRows() {
+    if (!TABLES.rate_limits) {
+      TABLES.rate_limits = LIMIT_DEFAULTS.map(([key, label, description, windows, mode, can_disable, per_hour, per_day, na, busiest_hour, busiest_day], i) => ({
+        key, label, description, windows, mode, can_disable, enabled: true, per_hour, per_day, new_account_per_day: na,
+        default_per_hour: per_hour, default_per_day: per_day, default_new_account_per_day: na,
+        busiest_hour, busiest_day, sort_order: i, updated_at: new Date().toISOString(), updated_by_name: null,
+      }));
+      TABLES.rate_limit_changes = [];
+    }
+    return TABLES.rate_limits;
+  }
+  function logLimitChange(row, before, after) {
+    TABLES.rate_limit_changes.unshift({ changed_at: new Date().toISOString(), key: row.key, label: row.label, changed_by_name: 'Alok', old_values: before, new_values: after });
+  }
+  const limitValues = (r) => ({ enabled: r.enabled, per_hour: r.per_hour, per_day: r.per_day, new_account_per_day: r.new_account_per_day });
+
   const RPC = {
     bb_my_access: () => [{ is_admin: true }],
+    admin_list_rate_limits: () => limitRows().map((r) => ({ ...r })),
+    admin_rate_limit_changes: () => { limitRows(); return TABLES.rate_limit_changes.slice(0, 40); },
+    admin_set_rate_limit: (a) => {
+      const row = limitRows().find((r) => r.key === a.p_key);
+      if (!row) throw new Error('no such limit');
+      const enabled = a.p_enabled !== false;
+      if (!enabled && !row.can_disable) throw new Error('this limit cannot be switched off');
+      const inRange = (n) => n === null || n === undefined || (Number.isInteger(n) && n >= 1 && n <= 100000);
+      if (row.windows === 'hour_day') {
+        if (a.p_per_hour == null || a.p_per_day == null || a.p_new_account_per_day != null) throw new Error('this limit needs an hourly and a daily number');
+        if (a.p_per_hour > a.p_per_day) throw new Error('the hourly number cannot be above the daily number');
+      } else if (row.windows === 'day') {
+        if (a.p_per_day == null || a.p_per_hour != null || a.p_new_account_per_day != null) throw new Error('this limit needs a daily number only');
+      } else {
+        if (a.p_per_day == null || a.p_new_account_per_day == null || a.p_per_hour != null) throw new Error('this limit needs a daily number and a number for new accounts');
+        if (a.p_new_account_per_day > a.p_per_day) throw new Error('the number for new accounts cannot be above the daily number');
+      }
+      if (row.key === 'ai_per_day' && a.p_per_day > 1000) throw new Error('at most 1000 AI requests a day');
+      if (![a.p_per_hour, a.p_per_day, a.p_new_account_per_day].every(inRange)) throw new Error('numbers must be between 1 and 100000');
+      const before = limitValues(row);
+      Object.assign(row, { enabled, per_hour: a.p_per_hour, per_day: a.p_per_day, new_account_per_day: a.p_new_account_per_day, updated_by_name: 'Alok', updated_at: new Date().toISOString() });
+      if (JSON.stringify(before) !== JSON.stringify(limitValues(row))) logLimitChange(row, before, limitValues(row));
+      persist();
+      return null;
+    },
+    admin_reset_rate_limit: (a) => {
+      const row = limitRows().find((r) => r.key === a.p_key);
+      if (!row) throw new Error('no such limit');
+      const before = limitValues(row);
+      Object.assign(row, { enabled: true, per_hour: row.default_per_hour, per_day: row.default_per_day, new_account_per_day: row.default_new_account_per_day, updated_by_name: 'Alok', updated_at: new Date().toISOString() });
+      if (JSON.stringify(before) !== JSON.stringify(limitValues(row))) logLimitChange(row, before, limitValues(row));
+      persist();
+      return null;
+    },
     // Migration 031: a mute hides their entries; a block also ends every share between us.
     block_user: (args) => {
       const kind = args && args.p_kind === 'mute' ? 'mute' : 'block';
@@ -499,9 +566,13 @@
         from: (t) => query(t),
         rpc: (name, args) => {
           const fn = RPC[name];
-          return Promise.resolve(fn
-            ? { data: fn(args), error: null }
-            : { data: null, error: { message: `no demo stub for ${name}` } });
+          if (!fn) return Promise.resolve({ data: null, error: { message: `no demo stub for ${name}` } });
+          try {
+            return Promise.resolve({ data: fn(args), error: null });
+          } catch (err) {
+            // A stub that throws stands for the database refusing the call (a rule said no).
+            return Promise.resolve({ data: null, error: { message: String((err && err.message) || err) } });
+          }
         },
         storage: {
           from: () => ({

@@ -270,6 +270,27 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.dispatchEvent(new CustomEvent('atewithme:ready'));
 });
 
+// A save was refused because the person is going faster than the admin's speed limit allows (migration 035).
+// One plain notice at a time, whichever page they are on.
+(function () {
+  let lastShown = 0;
+  window.addEventListener('atewithme:rate-limited', () => {
+    const now = Date.now();
+    if (now - lastShown < 8000) return;
+    lastShown = now;
+    const toast = document.createElement('div');
+    toast.className = 'streak-toast';
+    toast.setAttribute('role', 'status');
+    toast.textContent = "You're going a little fast. Wait a few minutes and try again.";
+    document.body.appendChild(toast);
+    requestAnimationFrame(() => toast.classList.add('visible'));
+    setTimeout(() => {
+      toast.classList.remove('visible');
+      setTimeout(() => toast.remove(), 400);
+    }, 6000);
+  });
+})();
+
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('service-worker.js').catch(() => {});
