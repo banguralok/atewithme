@@ -124,8 +124,9 @@ const AteWithMeOccasions = (() => {
     container.style.display = 'flex';
     container.innerHTML = upcoming.map((o) => {
       const photo = o.lastTime && o.lastTime.photos && o.lastTime.photos[0];
-      const thumb = photo
-        ? `<img class="on-this-day-photo" src="${escapeHtml(photo.thumbUrl || photo.url)}" alt="">`
+      const photoLink = photo && (photo.thumbUrl || photo.url);   // a photo with no link (its file is gone) is drawn like no photo, not as an empty box
+      const thumb = photoLink
+        ? `<img class="on-this-day-photo" src="${escapeHtml(photoLink)}" alt="">`
         : `<div class="on-this-day-photo-placeholder">${escapeHtml(o.icon)}</div>`;
 
       const meta = o.lastTime

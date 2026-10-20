@@ -64,9 +64,10 @@ document.addEventListener('atewithme:ready', async () => {
   emptyEl.style.display = 'none';
   listEl.innerHTML = trips.map((trip) => {
     const tripEntries = entriesOfTrip(trip);
-    const photos = coverEntriesOfTrip(trip).map((e) => e.photos[0]);
-    const thumbsHtml = photos.length
-      ? `<div class="trip-thumb-stack">${photos.map((p) => `<img src="${escapeHtml(p.thumbUrl || p.url)}" alt="">`).join('')}</div>`
+    // a photo with no link (its file is gone) adds nothing to the stack; no links at all shows the plain placeholder
+    const photoLinks = coverEntriesOfTrip(trip).map((e) => e.photos[0].thumbUrl || e.photos[0].url).filter(Boolean);
+    const thumbsHtml = photoLinks.length
+      ? `<div class="trip-thumb-stack">${photoLinks.map((link) => `<img src="${escapeHtml(link)}" alt="">`).join('')}</div>`
       : `<div class="ranking-thumb-placeholder">✈️</div>`;
     return `
       <a href="trip-view.html?id=${encodeURIComponent(trip.id)}" class="ranking-row">

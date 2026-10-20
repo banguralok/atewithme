@@ -1,8 +1,9 @@
 
 function miniEntryRowHtml(entry) {
   const photo = entry.photos && entry.photos[0];
-  const thumbHtml = photo
-    ? `<img class="ranking-thumb" src="${escapeHtml(photo.thumbUrl || photo.url)}" alt="">`
+  const photoLink = photo && (photo.thumbUrl || photo.url);   // a photo with no link (its file is gone) is drawn like no photo, not as an empty box
+  const thumbHtml = photoLink
+    ? `<img class="ranking-thumb" src="${escapeHtml(photoLink)}" alt="">`
     : `<div class="ranking-thumb-placeholder" aria-hidden="true">${AteWithMeIcons.svg('camera')}</div>`;
   return `
     <div class="ranking-row">
@@ -151,8 +152,9 @@ document.addEventListener('atewithme:ready', async () => {
       const row = document.createElement('div');
       row.className = 'ranking-row';
       const photo = entry.photos && entry.photos[0];
-      const thumbHtml = photo
-        ? `<img class="ranking-thumb" src="${escapeHtml(photo.thumbUrl || photo.url)}" alt="">`
+      const photoLink = photo && (photo.thumbUrl || photo.url);   // a photo with no link (its file is gone) is drawn like no photo, not as an empty box
+      const thumbHtml = photoLink
+        ? `<img class="ranking-thumb" src="${escapeHtml(photoLink)}" alt="">`
         : `<div class="ranking-thumb-placeholder" aria-hidden="true">${AteWithMeIcons.svg('camera')}</div>`;
 
       row.innerHTML = `

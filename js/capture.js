@@ -278,7 +278,9 @@ document.addEventListener('atewithme:ready', async () => {
   function renderPhotos() {
     const thumbs = entry.photos.map((p, i) => `
       <div class="cap-thumb">
-        <img src="${esc(p.url || p.dataUrl)}" alt="Photo ${i + 1}">
+        ${(p.url || p.dataUrl)
+    ? `<img src="${esc(p.url || p.dataUrl)}" alt="Photo ${i + 1}">`
+    : `<span class="photo-gone" title="This photo's file can't be found, so it can't be shown. You can remove it.">${svg('camera')}<span>Unavailable</span></span>`}
         <button type="button" class="cap-thumb-x" data-photo-rm="${i}" aria-label="Remove photo ${i + 1}">${svg('x')}</button>
       </div>`).join('');
     el.photos.innerHTML = thumbs ? `${thumbs}${entry.photos.length < MAX_PHOTOS ? `<button type="button" class="cap-thumb cap-thumb-add" data-photo-add aria-label="Add another photo">${svg('plus')}</button>` : ''}` : '';
@@ -1181,7 +1183,9 @@ document.addEventListener('atewithme:ready', async () => {
   function renderMediaSheet() {
     const grid = $('mp-grid'); if (!grid) return;
     grid.innerHTML = entry.photos.map((p, i) => `
-      <div class="photo-tile-wrap"><div class="photo-tile"><img src="${esc(p.url || p.dataUrl)}" alt="">
+      <div class="photo-tile-wrap"><div class="photo-tile">${(p.url || p.dataUrl)
+    ? `<img src="${esc(p.url || p.dataUrl)}" alt="">`
+    : `<span class="photo-gone">${svg('camera')}<span>This photo's file can't be found, so it can't be shown. You can remove it.</span></span>`}
         <button type="button" class="photo-tile-remove" data-rm="${i}" aria-label="Remove this photo">✕</button></div>
         <input type="text" class="photo-caption-input" data-cap="${i}" maxlength="200" placeholder="Add a caption…" value="${esc(p.caption || '')}" aria-label="Caption for photo ${i + 1}"></div>`).join('')
       + (entry.photos.length < MAX_PHOTOS ? `<button type="button" class="photo-tile-add" data-add><span class="plus-icon" aria-hidden="true">＋</span><span>Add photo</span></button>` : '');

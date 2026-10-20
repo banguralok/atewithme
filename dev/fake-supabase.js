@@ -58,6 +58,25 @@
   function persist() {
     try { sessionStorage.setItem(PERSIST_KEY, JSON.stringify(TABLES)); } catch (err) { /* quota: fine */ }
   }
+
+  // Photos that cannot be shown (audit item 1.5), so the entry page can be judged in the demo. The storage stub
+  // below answers by the file's name: demo/missing-* does not exist, demo/flaky-* cannot be linked at first and
+  // works from the fifth request on, demo/broken-* is linked but the picture will not load.
+  [
+    ['demo-photo-missing', 'Demo: every photo file is gone', ['demo/missing-1.jpg', 'demo/missing-2.jpg']],
+    ['demo-photo-mixed', 'Demo: one photo file is gone, two are fine', ['demo/seed-1.jpg', 'demo/missing-3.jpg', 'demo/seed-2.jpg']],
+    ['demo-photo-flaky', 'Demo: photo links fail at first', ['demo/flaky-1.jpg', 'demo/seed-3.jpg']],
+    ['demo-photo-broken', 'Demo: the picture will not load', ['demo/broken-1.jpg', 'demo/broken-2.jpg']],
+    ['demo-photo-fine', 'Demo: three good photos', ['demo/seed-4.jpg', 'demo/seed-5.jpg', 'demo/seed-6.jpg']],
+  ].forEach(([id, food, paths], i) => {
+    if (TABLES.entries.some((e) => e.id === id)) return;
+    const template = TABLES.entries.find((e) => e.owner_id === ME);
+    TABLES.entries.push({
+      ...template, id, food, ate_on: `2026-09-${String(10 - i).padStart(2, '0')}`, status: 'complete',
+      photos: paths.map((path, k) => ({ path, width: 800, height: 600, caption: k === 1 ? 'Second photo, with a caption' : null })),
+      videos: [],
+    });
+  });
   // The real app signs you out after 15 idle minutes (js/idle-timeout.js, which reads a
   // timestamp in localStorage). In the demo that must never fire: the fake sign-out can't
   // really end a session (it lives in a variable that resets on every page load), so coming
@@ -600,8 +619,23 @@
         },
         storage: {
           from: () => ({
-            createSignedUrl: (path) => { const st = demoStats(); st.signRequests += 1; st.links += 1; return Promise.resolve({ data: { signedUrl: demoPhoto(path) }, error: null }); },
-            createSignedUrls: (paths) => { const st = demoStats(); st.signRequests += 1; st.links += paths.length; return Promise.resolve({ data: paths.map((path) => ({ path, signedUrl: demoPhoto(path), error: null })), error: null }); },
+            createSignedUrl: (path) => {
+              const st = demoStats(); st.signRequests += 1; st.links += 1;
+              if (/^demo\/missing-/.test(path)) return Promise.resolve({ data: null, error: { message: 'Object not found', statusCode: '404' } });
+              if (/^demo\/flaky-/.test(path)) {
+                window.__demoFlakyCalls = (window.__demoFlakyCalls || 0) + 1;
+                if (window.__demoFlakyCalls <= 4) return Promise.resolve({ data: null, error: { message: 'fetch failed' } });
+              }
+              return Promise.resolve({ data: { signedUrl: /^demo\/broken-/.test(path) ? 'dev/this-photo-does-not-exist.jpg' : demoPhoto(path) }, error: null });
+            },
+            createSignedUrls: (paths) => {
+              const st = demoStats(); st.signRequests += 1; st.links += paths.length;
+              return Promise.resolve({ data: paths.map((path) => {
+                if (/^demo\/missing-/.test(path)) return { path, signedUrl: null, error: 'Either the object does not exist or you do not have access to it' };
+                if (/^demo\/flaky-/.test(path)) return { path, signedUrl: null, error: 'Service temporarily unavailable, try again' };
+                return { path, signedUrl: /^demo\/broken-/.test(path) ? 'dev/this-photo-does-not-exist.jpg' : demoPhoto(path), error: null };
+              }), error: null });
+            },
             upload: () => Promise.resolve({ data: {}, error: null }),
           }),
         },

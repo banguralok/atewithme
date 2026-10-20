@@ -283,6 +283,24 @@ const AteWithMeStorage = (() => {
     return error || !data ? null : data.signedUrl;
   }
 
+  // Asks again for one photo's link: the entry page's "Try again", and a link that stopped working. The answer
+  // says why when there is none, so the page can tell "worth trying again" from "the file is not there":
+  //   { url }                    it worked
+  //   { reason: 'missing' }      the service says the file does not exist or is not ours to see; asking again
+  //                              will not change that
+  //   { reason: 'unavailable' }  it could not be reached (a dropped connection, Storage struggling)
+  async function refreshPhotoLink(path) {
+    if (!path) return { reason: 'missing' };
+    const { data, error } = await signWithRetry(() => supabaseClient.storage
+      .from(PHOTOS_BUCKET)
+      .createSignedUrl(path, 3600));
+    if (!error && data && data.signedUrl) return { url: data.signedUrl };
+    const text = String((error && (error.message || error)) || '');
+    const status = String((error && (error.statusCode || error.status)) || '');
+    if (error && (status === '404' || /not.?found|does not exist|no such|do not have access/i.test(text))) return { reason: 'missing' };
+    return { reason: 'unavailable' };
+  }
+
   // At most `limit` of `fn(item)` running at once.
   async function runLimited(items, limit, fn) {
     const queue = items.slice();
@@ -1596,6 +1614,7 @@ const AteWithMeStorage = (() => {
     hideSharedEntry,
     acceptShare,
     acceptRefusalReason,
+    refreshPhotoLink,
     declineShare,
     listTrusted,
     stopTrusting,

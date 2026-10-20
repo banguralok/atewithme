@@ -86,6 +86,9 @@ function buildStoryHtml(entry, ctx) {
   const whenLabel = dateTimeSummaryLabel(entry);
   const photos = entry.photos || [];
   const heroPhoto = photos[0];
+  // A photo can have no link (its file is gone, or Storage could not be reached): its place says so and offers
+  // "Try again" instead of an empty box (js/photo-fallback.js). 'down' = worth another try, 'missing' = no file at all.
+  const photoState = (p) => (p && p.url ? 'photo' : (p && p.path ? 'down' : 'missing'));
 
   // No photo: the hero still wears the dish's own colour, but the "No Photo" wording lives
   // inside story-hero-overlay as one more badge, not centered on the placeholder itself --
@@ -94,9 +97,9 @@ function buildStoryHtml(entry, ctx) {
   // collided with the title. Living inside the overlay's own badge row, it only ever adds
   // one more line to a box that already grows to fit its content; it cannot collide.
   const heroHtml = `
-    <div class="story-hero">
-      ${heroPhoto
-        ? `<img class="story-hero-photo" src="${escapeHtml(heroPhoto.url)}" alt="">`
+    <div class="story-hero"${heroPhoto ? ` data-photo-slot="hero" data-photo-path="${escapeHtml(heroPhoto.path || '')}" data-photo-hue="${escapeHtml(storyHue(entry))}" data-photo-state="${photoState(heroPhoto)}"` : ''}>
+      ${heroPhoto && heroPhoto.url
+        ? `<img class="story-hero-photo" src="${escapeHtml(heroPhoto.url)}" alt="" data-photo-img>`
         : `<div class="story-hero-placeholder" style="--h: ${storyHue(entry)}"></div>`}
       <div class="story-hero-overlay">
         <h1>${escapeHtml(title)}</h1>
@@ -220,7 +223,9 @@ function buildStoryHtml(entry, ctx) {
     }
     if (entry.ingredientsFile) {
       const f = entry.ingredientsFile;
-      inner += `<p><a href="${escapeHtml(f.url)}" download="${escapeHtml(f.name)}">${fileKindIcon(f.type)} ${escapeHtml(f.name)} — download</a></p>`;
+      inner += f.url
+        ? `<p><a href="${escapeHtml(f.url)}" download="${escapeHtml(f.name)}">${fileKindIcon(f.type)} ${escapeHtml(f.name)} — download</a></p>`
+        : `<p>${fileKindIcon(f.type)} ${escapeHtml(f.name)} <em>(this file can't be opened right now)</em></p>`;
     }
     sections.push(section('🥕', 'What Went Into It', inner, stepHref('entry-ingredients.html')));
   }
@@ -254,8 +259,8 @@ function buildStoryHtml(entry, ctx) {
 
   if (photos.length > 1) {
     const gallery = photos.slice(1).map((p) => `
-      <div class="story-gallery-item">
-        <img src="${escapeHtml(p.url)}" alt="">
+      <div class="story-gallery-item" data-photo-slot="gallery" data-photo-path="${escapeHtml(p.path || '')}" data-photo-state="${photoState(p)}">
+        ${p.url ? `<img src="${escapeHtml(p.url)}" alt="" data-photo-img>` : ''}
         ${p.caption ? `<p class="story-photo-caption">${escapeHtml(p.caption)}</p>` : ''}
       </div>
     `).join('');
@@ -266,7 +271,10 @@ function buildStoryHtml(entry, ctx) {
   if (videos.length) {
     const rows = videos.map((v) => {
       if (v.kind === 'file') {
-        return `<p>🎬 <a href="${escapeHtml(v.url)}" download="${escapeHtml(v.name)}">${escapeHtml(v.name)} — download</a></p>`;
+        // A video file with no link (the file is gone) is named, not offered as a download that goes nowhere.
+        return v.url
+          ? `<p>🎬 <a href="${escapeHtml(v.url)}" download="${escapeHtml(v.name)}">${escapeHtml(v.name)} — download</a></p>`
+          : `<p>🎬 ${escapeHtml(v.name)} <em>(this file can't be opened right now)</em></p>`;
       }
       if (isSafeUrl(v.url)) {
         return `<p><a href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(linkPlatformLabel(v.url))} — watch ↗</a></p>`;
@@ -311,6 +319,11 @@ document.addEventListener('atewithme:ready', async () => {
   const ownerName = isOwner ? null : (directory.find((p) => p.id === entry.ownerId) || {}).name;
 
   container.innerHTML = buildStoryHtml(entry, { isOwner, directory, connections, shareUserIds, ownerName, invites });
+
+  // A photo that has no link, or whose picture will not load, says so and offers "Try again" (audit item 1.5).
+  if (typeof AteWithMePhotoFallback !== 'undefined') {
+    AteWithMePhotoFallback.attach(container, { refresh: (path) => AteWithMeStorage.refreshPhotoLink(path) });
+  }
 
   if (typeof AteWithMeReactions !== 'undefined') {
     AteWithMeReactions.mountEntry(document.getElementById('reactions-slot'), entry, { isOwner, ownerName, directory });
