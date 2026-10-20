@@ -64,7 +64,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:a9f23fdef33d6db8'::text $k$;
+language sql immutable as $k$ select 'sha256:e50fa18565e2caab'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -920,7 +920,8 @@ begin
           || test_harness.line('rate limits: the signed-out cannot use the admin list', test_harness.as_user(null, 'anon', $q$select count(*)::text from public.admin_list_rate_limits()$q$), 'ERR:42501')
           || test_harness.line('rate limits: an ordinary person cannot change a limit', test_harness.as_user(r1, 'authenticated',
                $q$select public.admin_set_rate_limit('reactions', 20, 100, null, true)::text$q$), 'ERR:42501')
-          || test_harness.line('rate limits: an admin sees all thirteen limits', test_harness.as_user(z, 'authenticated', $q$select count(*)::text from public.admin_list_rate_limits()$q$), '13')
+          || test_harness.line('rate limits: an admin sees every limit (thirteen, and fifteen once the two expiry settings of 037 exist)', test_harness.as_user(z, 'authenticated', $q$select count(*)::text from public.admin_list_rate_limits()$q$),
+               case when to_regprocedure('public.expire_old_invitations_and_offers()') is not null then '15' else '13' end)
           || test_harness.line('rate limits: ...with the busiest use this hour', test_harness.as_user(z, 'authenticated',
                $q$select (busiest_hour >= 3)::text from public.admin_list_rate_limits() where key = 'entries'$q$), 'true')
           -- changing, validating, resetting
@@ -1049,6 +1050,266 @@ begin
                format($q$select 'ok' from (select public.report_possible_duplicate(%L, %L, %L, 'possible_duplicate', 'm')) x$q$, m2, q2, n2)), 'ok')
           || test_harness.line('036: ...a third is stopped by the duplicate-report limit (2 an hour here)', test_harness.as_user(q1, 'authenticated',
                format($q$select public.report_possible_duplicate(%L, %L, %L, 'possible_duplicate', 'm')::text$q$, m3, q2, n3)), 'ERR:54000');
+      end;
+    end if;
+
+    -- ---------- invitations and waiting shares expire; the moment a row was made is the database's to say (037) ----------
+    -- The matrix runs in one transaction, so time does not pass: rows are made the normal way and then aged by the
+    -- database owner (an UPDATE of created_at, which the owner may do and a signed-in person may not).
+    if to_regprocedure('public.expire_old_invitations_and_offers()') is not null then
+      declare
+        w1  constant uuid := 'a7000000-0000-4000-8000-000000000001';   -- the sender (an established account)
+        w2  constant uuid := 'a7000000-0000-4000-8000-000000000002';   -- offer 59 days old
+        w3  constant uuid := 'a7000000-0000-4000-8000-000000000003';   -- offer 61 days old
+        w4  constant uuid := 'a7000000-0000-4000-8000-000000000004';   -- offer 61 days old
+        w5  constant uuid := 'a7000000-0000-4000-8000-000000000005';   -- offer 10 days old
+        w6  constant uuid := 'a7000000-0000-4000-8000-000000000006';   -- two offers: 10 and 61 days old
+        w7  constant uuid := 'a7000000-0000-4000-8000-000000000007';   -- offer 100 days old
+        w8  constant uuid := 'a7000000-0000-4000-8000-000000000008';   -- accepted share, 100 days old
+        w9  constant uuid := 'a7000000-0000-4000-8000-000000000009';   -- declined share, 100 days old
+        w10 constant uuid := 'a7000000-0000-4000-8000-000000000010';   -- confirmed email, invited 29 days ago
+        w11 constant uuid := 'a7000000-0000-4000-8000-000000000011';   -- confirmed email, invited 31 days ago
+        w12 constant uuid := 'a7000000-0000-4000-8000-000000000012';   -- follows a link 29 days old
+        w13 constant uuid := 'a7000000-0000-4000-8000-000000000013';   -- follows a link 31 days old
+        w14 constant uuid := 'a7000000-0000-4000-8000-000000000014';   -- follows a link 100 days old; also a brand-new account
+        w15 constant uuid := 'a7000000-0000-4000-8000-000000000015';
+        sx1 constant uuid := 'e7000000-0000-4000-8000-000000000001';
+        sx2 constant uuid := 'e7000000-0000-4000-8000-000000000002';
+        sx3 constant uuid := 'e7000000-0000-4000-8000-000000000003';
+        fi1 constant uuid := 'f7000000-0000-4000-8000-000000000001';   -- link, 29 days
+        fi2 constant uuid := 'f7000000-0000-4000-8000-000000000002';   -- link, 31 days
+        fi3 constant uuid := 'f7000000-0000-4000-8000-000000000003';   -- link, 100 days
+        fi4 constant uuid := 'f7000000-0000-4000-8000-000000000004';   -- email w10, 29 days
+        fi5 constant uuid := 'f7000000-0000-4000-8000-000000000005';   -- email w11, 31 days
+        fi6 constant uuid := 'f7000000-0000-4000-8000-000000000006';   -- already followed, 100 days
+        v_got  text;
+        v_res  jsonb;
+        v_res2 jsonb;
+      begin
+        -- The owner's setup steps run as no one in particular (earlier blocks leave the last person's identity behind).
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id) values (w1), (w2), (w3), (w4), (w5), (w6), (w7), (w8), (w9), (w12), (w13), (w14), (w15);
+        insert into auth.users (id, email, email_confirmed_at) values
+          (w10, 'w10@expiry.test', now()), (w11, 'w11@expiry.test', now());
+        update public.profiles set name = 'W-' || right(id::text, 2)
+         where id in (w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15);
+        update public.profiles set created_at = now() - interval '3 days' where id = w1;
+        update public.rate_limits set per_hour = 1000, per_day = 10000 where key in ('entries', 'invites_total');
+        insert into public.entries (id, owner_id, status, food, place_name, ate_on) values
+          (sx1, w1, 'complete', 'expiry dish 1', 'Place W', current_date),
+          (sx2, w1, 'complete', 'expiry dish 2', 'Place W', current_date),
+          (sx3, w14, 'complete', 'expiry dish 3', 'Place W', current_date);
+        -- an accepted and a declined share, written by the owner
+        insert into public.shares (entry_id, shared_by, shared_with) values (sx1, w1, w8), (sx1, w1, w9);
+        update public.shares set status = 'declined' where shared_with = w9;
+        -- invitations written by the owner keep the date they are given (a signed-in person's would not)
+        insert into public.invites (id, invited_by, entry_id, invited_phone, channel, created_at) values
+          (fi1, w1, sx1, '+15557000001', 'sms', now() - interval '29 days'),
+          (fi2, w1, sx1, '+15557000002', 'sms', now() - interval '31 days'),
+          (fi3, w1, sx1, '+15557000003', 'sms', now() - interval '100 days'),
+          (fi6, w1, sx1, '+15557000006', 'sms', now() - interval '100 days');
+        insert into public.invites (id, invited_by, entry_id, invited_email, created_at) values
+          (fi4, w1, sx1, 'w10@expiry.test', now() - interval '29 days'),
+          (fi5, w1, sx1, 'w11@expiry.test', now() - interval '31 days');
+        update public.invites set status = 'claimed', claimed_by = w15, claimed_at = now() where id = fi6;
+
+        v_rep := v_rep
+          -- the two settings exist with their original values
+          || test_harness.line('037: the invitation setting starts at 30 days', test_harness.as_user(z, 'authenticated',
+               $q$select days::text || '/' || default_days::text || '/' || enabled::text from public.admin_list_rate_limits() where key = 'invite_expiry'$q$), '30/30/true')
+          || test_harness.line('037: the waiting-share setting starts at 60 days', test_harness.as_user(z, 'authenticated',
+               $q$select days::text || '/' || default_days::text || '/' || enabled::text from public.admin_list_rate_limits() where key = 'offer_expiry'$q$), '60/60/true')
+          -- a sender offers seven things the normal way (a share is always made as an offer)
+          || test_harness.line('037: a sender can offer entries to six people (seven offers)', test_harness.as_user(w1, 'authenticated',
+               format($q$with u as (insert into public.shares (entry_id, shared_by, shared_with) values (%1$L, %3$L, %4$L), (%1$L, %3$L, %5$L), (%1$L, %3$L, %6$L), (%1$L, %3$L, %7$L), (%1$L, %3$L, %8$L), (%2$L, %3$L, %8$L), (%1$L, %3$L, %9$L) returning 1) select count(*)::text from u$q$,
+                 sx1, sx2, w1, w2, w3, w4, w5, w6, w7)), '7');
+        -- ...and time passes
+        update public.shares set created_at = now() - interval '59 days' where shared_with = w2;
+        update public.shares set created_at = now() - interval '61 days' where shared_with in (w3, w4);
+        update public.shares set created_at = now() - interval '10 days' where shared_with = w5;
+        update public.shares set created_at = now() - interval '10 days' where shared_with = w6 and entry_id = sx1;
+        update public.shares set created_at = now() - interval '61 days' where shared_with = w6 and entry_id = sx2;
+        update public.shares set created_at = now() - interval '100 days' where shared_with in (w7, w8, w9);
+        select count(*) into v_n from public.notifications where user_id = w3 and type = 'share_request' and entry_id = sx1;
+        v_rep := v_rep
+          || test_harness.line('037: (setup) the offer to the person who will let it expire reached their bell', v_n::text, '1')
+          || test_harness.line('037: the owner keeps the date they give a row', (select count(*)::text from public.invites where id = fi3 and created_at < now() - interval '99 days'), '1')
+          -- the admin sees how many are waiting and how old the oldest is
+          || test_harness.line('037: the admin list counts the invitations still waiting', test_harness.as_user(z, 'authenticated',
+               $q$select (waiting_count >= 5 and oldest_days >= 100)::text from public.admin_list_rate_limits() where key = 'invite_expiry'$q$), 'true')
+          || test_harness.line('037: ...and the shares still waiting', test_harness.as_user(z, 'authenticated',
+               $q$select (waiting_count >= 7 and oldest_days >= 100)::text from public.admin_list_rate_limits() where key = 'offer_expiry'$q$), 'true')
+          -- who can see whom
+          || test_harness.line('037: a share waiting 10 days shows the person who is offering', test_harness.as_user(w5, 'authenticated',
+               format($q$select public.bb_can_see_person(%L)::text$q$, w1)), 'true')
+          || test_harness.line('037: ...and appears in their directory', test_harness.as_user(w5, 'authenticated',
+               format($q$select count(*)::text from public.profile_directory where id = %L$q$, w1)), '1')
+          || test_harness.line('037: a share waiting 61 days no longer shows who offered it', test_harness.as_user(w4, 'authenticated',
+               format($q$select public.bb_can_see_person(%L)::text$q$, w1)), 'false')
+          || test_harness.line('037: ...and the sender is not in their directory', test_harness.as_user(w4, 'authenticated',
+               format($q$select count(*)::text from public.profile_directory where id = %L$q$, w1)), '0')
+          -- following an invitation link
+          || test_harness.line('037: a link 29 days old still works', test_harness.as_user(w12, 'authenticated',
+               format($q$select share_status from public.claim_pending_invites(%L)$q$, fi1)), 'pending')
+          || test_harness.line('037: a link 31 days old says it expired', test_harness.as_user(w13, 'authenticated',
+               format($q$select share_status from public.claim_pending_invites(%L)$q$, fi2)), 'expired')
+          || test_harness.line('037: ...makes no offer', test_harness.as_user(w13, 'authenticated',
+               format($q$select count(*)::text from public.shares where shared_with = %L$q$, w13)), '0')
+          -- invitations addressed to a confirmed email
+          || test_harness.line('037: an invitation to a confirmed email, 29 days old, is collected after sign-in', test_harness.as_user(w10, 'authenticated',
+               $q$select share_status from public.claim_pending_invites()$q$), 'pending')
+          || test_harness.line('037: ...one 31 days old is not collected', test_harness.as_user(w11, 'authenticated',
+               $q$select count(*)::text from public.claim_pending_invites()$q$), '0')
+          -- accepting a share
+          || test_harness.line('037: a share waiting 59 days can still be accepted', test_harness.as_user(w2, 'authenticated',
+               format($q$select public.accept_share(%L)::text$q$, sx1)), '')
+          || test_harness.line('037: ...one waiting 61 days cannot', test_harness.as_user(w3, 'authenticated',
+               format($q$select public.accept_share(%L)::text$q$, sx1)), 'ERR:P0002')
+          || test_harness.line('037: ...nor with "always accept" on it', test_harness.as_user(w3, 'authenticated',
+               format($q$select public.accept_share(%L, true)::text$q$, sx1)), 'ERR:P0002')
+          || test_harness.line('037: ...nor by editing the row (the recipient cannot change it)', test_harness.as_user(w3, 'authenticated',
+               format($q$with u as (update public.shares set status = 'accepted' where shared_with = %L returning 1) select count(*)::text from u$q$, w3)), '0')
+          || test_harness.line('037: ...so the entry stays unreadable', test_harness.as_user(w3, 'authenticated',
+               format($q$select count(*)::text from public.entries where id = %L$q$, sx1)), '0')
+          || test_harness.line('037: "always accept" accepts the offer that is still alive', test_harness.as_user(w6, 'authenticated',
+               format($q$select public.accept_share(%L, true)::text$q$, sx1)), '');
+        select status into v_got from public.shares where entry_id = sx2 and shared_with = w6;
+        v_rep := v_rep || test_harness.line('037: ...but not the expired one from the same sender, which stays unanswered', v_got, 'pending');
+
+        -- the admin changes the setting and what is already waiting follows at once
+        v_rep := v_rep
+          || test_harness.line('037: an admin can switch the waiting-share expiry off', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_expiry('offer_expiry', 60, false)::text$q$), '')
+          || test_harness.line('037: ...then a share waiting 100 days can be accepted', test_harness.as_user(w7, 'authenticated',
+               format($q$select public.accept_share(%L)::text$q$, sx1)), '')
+          || test_harness.line('037: ...and an old offer shows its sender again', test_harness.as_user(w4, 'authenticated',
+               format($q$select public.bb_can_see_person(%L)::text$q$, w1)), 'true')
+          || test_harness.line('037: an admin can set it to 120 days', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_expiry('offer_expiry', 120, true)::text$q$), '')
+          || test_harness.line('037: ...then a share waiting 61 days can be accepted', test_harness.as_user(w4, 'authenticated',
+               format($q$select public.accept_share(%L)::text$q$, sx1)), '')
+          || test_harness.line('037: ...and the list shows 120', test_harness.as_user(z, 'authenticated',
+               $q$select days::text from public.admin_list_rate_limits() where key = 'offer_expiry'$q$), '120')
+          || test_harness.line('037: an admin can reset it', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_reset_rate_limit('offer_expiry')::text$q$), '')
+          || test_harness.line('037: ...back to 60 days, on', test_harness.as_user(z, 'authenticated',
+               $q$select days::text || '/' || enabled::text from public.admin_list_rate_limits() where key = 'offer_expiry'$q$), '60/true')
+          || test_harness.line('037: ...and the three changes are in the log', test_harness.as_user(z, 'authenticated',
+               $q$select count(*)::text from public.admin_rate_limit_changes() where key = 'offer_expiry'$q$), '3')
+          || test_harness.line('037: ...with the old and the new number of days', test_harness.as_user(z, 'authenticated',
+               $q$select count(*)::text from public.admin_rate_limit_changes() where key = 'offer_expiry' and old_values->>'days' = '60' and new_values->>'days' = '120'$q$), '1')
+          -- who may change it, and what is accepted
+          || test_harness.line('037: an ordinary person cannot change an expiry', test_harness.as_user(w1, 'authenticated',
+               $q$select public.admin_set_expiry('offer_expiry', 90, true)::text$q$), 'ERR:42501')
+          || test_harness.line('037: the signed-out cannot either', test_harness.as_user(null, 'anon',
+               $q$select public.admin_set_expiry('offer_expiry', 90, true)::text$q$), 'ERR:42501')
+          || test_harness.line('037: fewer than 7 days is refused', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_expiry('offer_expiry', 6, true)::text$q$), 'ERR:22003')
+          || test_harness.line('037: more than 3650 days is refused', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_expiry('offer_expiry', 3651, true)::text$q$), 'ERR:22003')
+          || test_harness.line('037: no number is refused', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_expiry('offer_expiry', null, true)::text$q$), 'ERR:22003')
+          || test_harness.line('037: a speed limit is not an expiry setting', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_expiry('entries', 30, true)::text$q$), 'ERR:P0002')
+          || test_harness.line('037: an unknown setting is refused', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_expiry('nonsense', 30, true)::text$q$), 'ERR:P0002')
+          || test_harness.line('037: the speed-limit setter refuses an expiry setting', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_rate_limit('invite_expiry', null, 5, 1, true)::text$q$), 'ERR:22023')
+          || test_harness.line('037: ...and nothing changed', test_harness.as_user(z, 'authenticated',
+               $q$select days::text from public.admin_list_rate_limits() where key = 'invite_expiry'$q$), '30');
+
+        -- the table itself refuses a nonsense row (a second line of defence behind the admin functions)
+        begin
+          update public.rate_limits set days = 3 where key = 'offer_expiry';
+          v_got := 'allowed';
+        exception when check_violation then v_got := 'refused'; end;
+        v_rep := v_rep || test_harness.line('037: the table refuses an expiry of 3 days', v_got, 'refused');
+        begin
+          update public.rate_limits set days = null where key = 'offer_expiry';
+          v_got := 'allowed';
+        exception when check_violation then v_got := 'refused'; end;
+        v_rep := v_rep || test_harness.line('037: ...and an expiry setting with no number', v_got, 'refused');
+        begin
+          update public.rate_limits set per_day = 5 where key = 'offer_expiry';
+          v_got := 'allowed';
+        exception when check_violation then v_got := 'refused'; end;
+        v_rep := v_rep || test_harness.line('037: ...and an expiry setting that also carries a speed number', v_got, 'refused');
+
+        -- the clean-up
+        v_rep := v_rep
+          || test_harness.line('037: an ordinary person cannot run the clean-up', test_harness.as_user(w1, 'authenticated',
+               $q$select public.expire_old_invitations_and_offers()::text$q$), 'ERR:42501')
+          || test_harness.line('037: ...nor the signed-out', test_harness.as_user(null, 'anon',
+               $q$select public.expire_old_invitations_and_offers()::text$q$), 'ERR:42501')
+          || test_harness.line('037: the expiry test cannot be called by the app', test_harness.as_user(w1, 'authenticated',
+               $q$select public.bb_waiting_alive('offer_expiry', now())::text$q$), 'ERR:42501')
+          || test_harness.line('037: ...nor the timestamp trigger function', test_harness.as_user(w1, 'authenticated',
+               $q$select public.force_server_created_at()::text$q$), 'ERR:42501');
+        select count(*) into v_n from cron.job where jobname = 'expire-invitations-and-offers' and schedule = '37 3 * * *'
+           and command like '%expire_old_invitations_and_offers%';
+        v_rep := v_rep || test_harness.line('037: the clean-up is scheduled every day', v_n::text, '1');
+        select count(*) into v_n from public.shares where status = 'pending' and shared_by = w1;   -- w5, w12, w10 are alive; w3 and (w6, sx2) are not
+        v_rep := v_rep || test_harness.line('037: (setup) five offers from the sender are waiting before the clean-up', v_n::text, '5');
+        v_res := public.expire_old_invitations_and_offers();
+        v_res2 := public.expire_old_invitations_and_offers();
+        v_rep := v_rep
+          || test_harness.line('037: the clean-up removed the two expired offers (at least)', ((v_res->>'shares_removed')::int >= 2)::text, 'true')
+          || test_harness.line('037: ...the offer to w3 is gone', (select count(*)::text from public.shares where entry_id = sx1 and shared_with = w3), '0')
+          || test_harness.line('037: ...and so is the second offer to w6', (select count(*)::text from public.shares where entry_id = sx2 and shared_with = w6), '0')
+          || test_harness.line('037: ...the offers that are still alive are kept (w5, w10, w12)', (select count(*)::text from public.shares where shared_by = w1 and status = 'pending'), '3')
+          || test_harness.line('037: ...accepted shares are never removed, however old', (select count(*)::text from public.shares where shared_by = w1 and status = 'accepted'), '5')
+          || test_harness.line('037: ...nor declined ones', (select count(*)::text from public.shares where shared_by = w1 and status = 'declined'), '1')
+          || test_harness.line('037: ...the card left the bell of the person whose offer expired', (select count(*)::text from public.notifications where user_id = w3 and type = 'share_request' and entry_id = sx1), '0')
+          || test_harness.line('037: ...and stayed in the bell of the person whose offer is alive', (select count(*)::text from public.notifications where user_id = w5 and type = 'share_request' and entry_id = sx1), '1')
+          || test_harness.line('037: a second clean-up has nothing more to do', (v_res2->>'shares_removed') || '/' || (v_res2->>'invitations_expired') || '/' || (v_res2->>'invitations_revived'), '0/0/0')
+          -- invitations are marked
+          || test_harness.line('037: expired invitations are marked expired', (select string_agg(status, ',' order by id) from public.invites where id in (fi2, fi3, fi5)), 'expired,expired,expired')
+          || test_harness.line('037: ...followed invitations stay followed, however old', (select string_agg(status, ',' order by id) from public.invites where id in (fi1, fi4, fi6)), 'claimed,claimed,claimed')
+          || test_harness.line('037: ...the expired link still says so', test_harness.as_user(w13, 'authenticated',
+               format($q$select share_status from public.claim_pending_invites(%L)$q$, fi2)), 'expired')
+          || test_harness.line('037: the sender can offer the entry again once the old offer is gone', test_harness.as_user(w1, 'authenticated',
+               format($q$with u as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from u$q$, sx1, w1, w3)), '1')
+          || test_harness.line('037: ...and the person can accept the new one', test_harness.as_user(w3, 'authenticated',
+               format($q$select public.accept_share(%L)::text$q$, sx1)), '');
+
+        -- raising the setting brings the expired invitations back; the answer is judged live, not by the daily marking
+        v_rep := v_rep
+          || test_harness.line('037: an admin can lengthen the invitation setting to 120 days', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_expiry('invite_expiry', 120, true)::text$q$), '');
+        v_res := public.expire_old_invitations_and_offers();
+        v_rep := v_rep
+          || test_harness.line('037: ...the next clean-up brings the expired invitations back', ((v_res->>'invitations_revived')::int >= 3)::text, 'true')
+          || test_harness.line('037: ...a link 100 days old works', test_harness.as_user(w14, 'authenticated',
+               format($q$select share_status from public.claim_pending_invites(%L)$q$, fi3)), 'pending')
+          || test_harness.line('037: ...and the invitation to w11''s email is collected', test_harness.as_user(w11, 'authenticated',
+               $q$select share_status from public.claim_pending_invites()$q$), 'pending')
+          || test_harness.line('037: an admin can reset the invitation setting', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_reset_rate_limit('invite_expiry')::text$q$), '')
+          || test_harness.line('037: ...back to 30 days', test_harness.as_user(z, 'authenticated',
+               $q$select days::text from public.admin_list_rate_limits() where key = 'invite_expiry'$q$), '30')
+          || test_harness.line('037: ...and the link 31 days old is refused again at once (it was marked pending, but the answer is live)', test_harness.as_user(w13, 'authenticated',
+               format($q$select share_status from public.claim_pending_invites(%L)$q$, fi2)), 'expired')
+          || test_harness.line('037: an admin can switch the invitation expiry off', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_expiry('invite_expiry', 30, false)::text$q$), '')
+          || test_harness.line('037: ...then the link 31 days old works', test_harness.as_user(w13, 'authenticated',
+               format($q$select share_status from public.claim_pending_invites(%L)$q$, fi2)), 'pending');
+
+        -- the moment a row was made is the database's, not the person's
+        v_rep := v_rep
+          || test_harness.line('037: a back-dated share is stamped with today', test_harness.as_user(w1, 'authenticated',
+               format($q$with u as (insert into public.shares (entry_id, shared_by, shared_with, created_at) values (%L, %L, %L, '2020-01-01') returning created_at) select (created_at > now() - interval '1 hour')::text from u$q$, sx2, w1, w15)), 'true')
+          || test_harness.line('037: a future-dated invitation is stamped with now, so it cannot dodge expiry', test_harness.as_user(w1, 'authenticated',
+               format($q$with u as (insert into public.invites (invited_by, invited_phone, channel, created_at) values (%L, '+15557000090', 'sms', now() + interval '400 days') returning created_at) select (created_at <= now())::text from u$q$, w1)), 'true')
+          || test_harness.line('037: a back-dated report is stamped with today', test_harness.as_user(w2, 'authenticated',
+               format($q$with u as (insert into public.reports (reporter_id, reported_id, reason, created_at) values (%L, %L, 'spam', '2020-01-01') returning created_at) select (created_at > now() - interval '1 hour')::text from u$q$, w2, w1)), 'true')
+          || test_harness.line('037: back-dated shares do not dodge the new-people limit (a new account, six people in one request)', test_harness.as_user(w14, 'authenticated',
+               format($q$with u as (insert into public.shares (entry_id, shared_by, shared_with, created_at) select %L, %L, r, '2020-01-01' from unnest(array[%L, %L, %L, %L, %L, %L]::uuid[]) r returning 1) select count(*)::text from u$q$, sx3, w14, w2, w3, w4, w5, w6, w7)), 'ERR:54000')
+          || test_harness.line('037: the stamping trigger fires first on shares, invitations and reports', (
+               select string_agg(c.relname || '=' || (select t.tgname from pg_trigger t where t.tgrelid = c.oid and not t.tgisinternal
+                                                       and (t.tgtype & 7) = 7 order by t.tgname limit 1), ',' order by c.relname)
+                 from pg_class c where c.oid in ('public.shares'::regclass, 'public.invites'::regclass, 'public.reports'::regclass)),
+               'invites=a_server_created_at,reports=a_server_created_at,shares=a_server_created_at');
       end;
     end if;
 
