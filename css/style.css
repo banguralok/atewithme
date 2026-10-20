@@ -834,6 +834,11 @@
   .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; margin-block-start: 14px; }
   .photo-tile { position: relative; aspect-ratio: 1; border-radius: var(--r-md); overflow: hidden; background: var(--well); box-shadow: var(--sh-1); }
   .photo-tile img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+  /* A photo whose file is gone (audit item 1.5): said in words, with the remove button still there. */
+  .photo-gone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; inline-size: 100%; block-size: 100%; padding: 4px; text-align: center; color: var(--text-3); font-size: .56rem; line-height: 1.25; overflow-wrap: anywhere; }
+  .photo-gone .icn { inline-size: 1.2rem; block-size: 1.2rem; margin: 0; opacity: .7; }
+  .photo-tile .photo-gone { font-size: .72rem; padding: 12px; }
+  .cap-thumb .photo-gone { justify-content: flex-end; padding-block-end: 8px; }   /* the remove button sits top right: keep the words clear of it */
   .photo-tile-remove {
     position: absolute; inset: 6px 6px auto auto; inline-size: 28px; block-size: 28px;
     display: grid; place-items: center; border: 0; border-radius: 50%;
@@ -1498,6 +1503,24 @@
   .story-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-block-start: 10px; }
   .story-gallery img { inline-size: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-md); box-shadow: var(--sh-1); transition: transform .4s var(--ease); }
   .story-gallery img:hover { transform: scale(1.03); }
+  /* A photo that cannot be shown (js/photo-fallback.js, audit item 1.5): the same square as a picture, in words. */
+  .story-photo-missing {
+    aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    padding: 10px; text-align: center; border-radius: var(--r-md); background: var(--well);
+    border: 1px dashed var(--line-strong); color: var(--text-2); font-size: .8rem; line-height: 1.35;
+  }
+  .story-photo-missing .photo-missing-icon .icn { inline-size: 1.4rem; block-size: 1.4rem; margin: 0; opacity: .7; }
+  .story-section .story-photo-missing p { margin: 0; color: var(--text-2); line-height: 1.35; }
+  .story-badge-group { display: contents; }
+  /* The notice adds a row of badges, and on a phone the overlay is taller than the picture-shaped block behind it.
+     In these states only, the hero grows to fit its title and badges instead of clipping the top of the title.
+     (A hero with a picture, or with no photo at all, is unchanged.) */
+  .story-hero:is([data-photo-state="down"], [data-photo-state="still"], [data-photo-state="busy"], [data-photo-state="missing"]) { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .story-hero:is([data-photo-state="down"], [data-photo-state="still"], [data-photo-state="busy"], [data-photo-state="missing"]) > .story-hero-placeholder { grid-area: 1 / 1; align-self: stretch; }
+  .story-hero:is([data-photo-state="down"], [data-photo-state="still"], [data-photo-state="busy"], [data-photo-state="missing"]) > .story-hero-overlay { grid-area: 1 / 1; position: relative; inset: auto; align-self: end; }
+  .story-badge-photo .photo-missing-icon .icn { inline-size: 1rem; block-size: 1rem; margin: 0; }
+  [data-photo-retry][aria-disabled="true"] { opacity: .6; cursor: progress; }
+  button.story-badge-btn { cursor: pointer; font-family: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
   .story-empty { text-align: center; padding: 60px 20px; }
   .story-empty h3 { margin-block: 12px 6px; }
   .story-empty p { margin-block-end: 20px; }

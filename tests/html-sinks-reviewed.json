@@ -20,7 +20,8 @@
   "entries-list.js#(callback)#yearsAgo": {
     "reason": "A number counted or computed in code (never text a person typed).",
     "hashes": [
-      "a1f00bf96940"
+      "a1f00bf96940",
+      "1bca58fdc01f"
     ]
   },
   "entry-view.js#(callback)#shareBtn.innerHTML": {

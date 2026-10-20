@@ -64,8 +64,9 @@ function renderOnThisDay(entries) {
   container.style.display = 'flex';
   container.innerHTML = matches.map(({ entry, yearsAgo }) => {
     const photo = entry.photos && entry.photos[0];
-    const thumbHtml = photo
-      ? `<img class="on-this-day-photo" src="${escapeHtml(photo.thumbUrl || photo.url)}" alt="">`
+    const photoLink = photo && (photo.thumbUrl || photo.url);   // a photo with no link (its file is gone) is drawn like no photo, not as an empty box
+    const thumbHtml = photoLink
+      ? `<img class="on-this-day-photo" src="${escapeHtml(photoLink)}" alt="">`
       : `<div class="on-this-day-photo-placeholder" aria-hidden="true">${AteWithMeIcons.svg('camera')}</div>`;
     const metaBits = [entry.placeName, ratingStarsLabel(entry.rating)].filter(Boolean).join(' · ');
     return `

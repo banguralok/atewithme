@@ -269,9 +269,10 @@ const AteWithMeYear = (() => {
     document.getElementById('year-highlights').innerHTML = cards.join('');
 
     const strip = document.getElementById('year-photos');
-    if (stats.photos.length) {
+    const photoLinks = stats.photos.map((p) => p.thumbUrl || p.url).filter(Boolean);   // a photo with no link adds nothing
+    if (photoLinks.length) {
       strip.style.display = 'grid';
-      strip.innerHTML = stats.photos.map((p) => `<img src="${escapeHtml(p.thumbUrl || p.url)}" alt="">`).join('');
+      strip.innerHTML = photoLinks.map((link) => `<img src="${escapeHtml(link)}" alt="">`).join('');
     } else {
       strip.style.display = 'none';
     }

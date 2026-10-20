@@ -67,13 +67,12 @@ document.addEventListener('atewithme:ready', async () => {
   // Viewing is viewing here, same as everywhere else; both branches open the entry the same
   // way and are equally decorative (the card's own title link carries the real destination).
   function entryMediaHtml(entry, viewHref) {
-    const hasPhoto = !!(entry.photos && entry.photos.length);
+    // The cover is the first photo's link. A photo with no link (its file is gone) is drawn like no photo,
+    // the same rule as entries-list.js, rather than as an empty box.
     const cover = entry.photos && entry.photos[0] && (entry.photos[0].thumbUrl || entry.photos[0].url);
-    if (hasPhoto) {
+    if (cover) {
       const count = entry.photos.length;
-      return `<a class="entry-media" href="${viewHref}" tabindex="-1" aria-hidden="true">${cover
-        ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" decoding="async">`
-        : ''}${count > 1 ? `<span class="entry-photo-count">${count}</span>` : ''}</a>`;
+      return `<a class="entry-media" href="${viewHref}" tabindex="-1" aria-hidden="true"><img src="${escapeHtml(cover)}" alt="" loading="lazy" decoding="async">${count > 1 ? `<span class="entry-photo-count">${count}</span>` : ''}</a>`;
     }
     return `<a class="entry-media" href="${viewHref}" tabindex="-1" aria-hidden="true">
       <div class="entry-plate">${AteWithMeIcons.svg('camera')}<span>No Photo</span></div></a>`;
