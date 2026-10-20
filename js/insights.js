@@ -5,21 +5,12 @@
 // bb_is_admin(). A non-admin who loads this page by typing the URL gets empty
 // results from the database, not just a hidden page — the lock is in the
 // database, and the check below is only there to explain that politely.
-function escapeHtmlInsights(str) {
-  const div = document.createElement('div');
-  div.textContent = (str === null || str === undefined) ? '' : String(str);
-  // innerHTML alone leaves a literal quote mark untouched, which can break
-  // out of an HTML attribute (title=/value=/data-*) wherever this text is
-  // placed there rather than as plain content — so both quote styles are
-  // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-  return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 function tile(value, label) {
   return `
     <div class="stat-tile">
-      <div class="stat-tile-value">${escapeHtmlInsights(value)}</div>
-      <div class="stat-tile-label">${escapeHtmlInsights(label)}</div>
+      <div class="stat-tile-value">${escapeHtml(value)}</div>
+      <div class="stat-tile-label">${escapeHtml(label)}</div>
     </div>
   `;
 }
@@ -28,9 +19,9 @@ function table(headers, rows) {
   if (!rows.length) {
     return `<tbody><tr><td class="insights-empty">Nothing recorded yet.</td></tr></tbody>`;
   }
-  const head = `<thead><tr>${headers.map((h) => `<th>${escapeHtmlInsights(h)}</th>`).join('')}</tr></thead>`;
+  const head = `<thead><tr>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>`;
   const body = rows.map((cells) => (
-    `<tr>${cells.map((c) => `<td>${escapeHtmlInsights(c)}</td>`).join('')}</tr>`
+    `<tr>${cells.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`
   )).join('');
   return `${head}<tbody>${body}</tbody>`;
 }
@@ -130,7 +121,7 @@ document.addEventListener('atewithme:ready', async () => {
     const width = top > 0 ? Math.max(4, Math.round((count / top) * 100)) : 4;
     return `
       <div class="insights-bar-row">
-        <span class="insights-bar-label">${escapeHtmlInsights(f.step)}</span>
+        <span class="insights-bar-label">${escapeHtml(f.step)}</span>
         <span class="insights-bar-track"><span class="insights-bar-fill" style="width: ${width}%;"></span></span>
         <span class="insights-bar-value">${count}</span>
       </div>
@@ -212,12 +203,12 @@ document.addEventListener('atewithme:ready', async () => {
 
     const head = `<thead><tr><th>Person</th><th>Joined</th><th>Entries</th></tr></thead>`;
     const body = rows.map((r) => {
-      const name = r.name ? escapeHtmlInsights(r.name) : '(no name set)';
+      const name = r.name ? escapeHtml(r.name) : '(no name set)';
       const admin = r.is_admin ? ' <span class="role-admin-badge">admin</span>' : '';
       return `<tr>
         <td>${name}${admin}</td>
-        <td>${escapeHtmlInsights(dash(r.joined))}</td>
-        <td>${escapeHtmlInsights(r.entries)}</td>
+        <td>${escapeHtml(dash(r.joined))}</td>
+        <td>${escapeHtml(r.entries)}</td>
       </tr>`;
     }).join('');
     rolesEl.innerHTML = `${head}<tbody>${body}</tbody>`;
@@ -337,14 +328,14 @@ document.addEventListener('atewithme:ready', async () => {
       const when = String(r.created_at || '').slice(0, 10);
       const closed = r.status === 'dismissed' || r.status === 'actioned';
       const state = !closed
-        ? `<button type="button" class="btn-ghost" data-report="${escapeHtmlInsights(r.id)}" data-action="dismiss" style="padding: 6px 14px; border-radius: 999px; cursor: pointer;">Dismiss</button>
-           <button type="button" class="btn-ghost" data-report="${escapeHtmlInsights(r.id)}" data-action="pause_sharing" style="padding: 6px 14px; border-radius: 999px; cursor: pointer;">Pause their sharing</button>`
+        ? `<button type="button" class="btn-ghost" data-report="${escapeHtml(r.id)}" data-action="dismiss" style="padding: 6px 14px; border-radius: 999px; cursor: pointer;">Dismiss</button>
+           <button type="button" class="btn-ghost" data-report="${escapeHtml(r.id)}" data-action="pause_sharing" style="padding: 6px 14px; border-radius: 999px; cursor: pointer;">Pause their sharing</button>`
         : (r.status === 'actioned' ? '✅ Sharing paused' : 'Dismissed');
       return `<tr>
-        <td>${escapeHtmlInsights(when)}</td>
-        <td>${escapeHtmlInsights(REASON_LABELS[r.reason] || r.reason)}</td>
-        <td>${escapeHtmlInsights(r.reporter_name)} reported ${escapeHtmlInsights(r.reported_name)}</td>
-        <td>${escapeHtmlInsights(dash(r.note))}</td>
+        <td>${escapeHtml(when)}</td>
+        <td>${escapeHtml(REASON_LABELS[r.reason] || r.reason)}</td>
+        <td>${escapeHtml(r.reporter_name)} reported ${escapeHtml(r.reported_name)}</td>
+        <td>${escapeHtml(dash(r.note))}</td>
         <td>${state}</td>
       </tr>`;
     }).join('');

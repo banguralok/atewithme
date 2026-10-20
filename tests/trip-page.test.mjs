@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import { fakePage } from './helpers/fake-dom.mjs';
 
 // TRIP_VIEW_JS points the tests at another copy of the script (to check that they fail on a broken or old one).
-const SCRIPT = readFileSync(process.env.TRIP_VIEW_JS || new URL('../js/trip-view.js', import.meta.url), 'utf8');
+const ESCAPE = readFileSync(new URL('../js/escape.js', import.meta.url), 'utf8');   // the page scripts rely on the shared escape helper
+const SCRIPT = ESCAPE + '\n' + readFileSync(process.env.TRIP_VIEW_JS || new URL('../js/trip-view.js', import.meta.url), 'utf8');
 const HTML = readFileSync(new URL('../trip-view.html', import.meta.url), 'utf8');
 const CSS = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
 const TRIP = 'trip-1';

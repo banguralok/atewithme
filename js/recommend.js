@@ -8,24 +8,15 @@
 // Tier 2 never names anyone. The three-household floor is enforced in the
 // database (migration 011), not here — a privacy rule written in JavaScript
 // is a suggestion, since anyone can open the console and ignore it.
-function escapeHtmlRec(str) {
-  const div = document.createElement('div');
-  div.textContent = (str === null || str === undefined) ? '' : String(str);
-  // innerHTML alone leaves a literal quote mark untouched, which can break
-  // out of an HTML attribute (title=/value=/data-*) wherever this text is
-  // placed there rather than as plain content — so both quote styles are
-  // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-  return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 function recCard(opts) {
   return `
     <div class="rec-card">
       <div class="rec-card-main">
-        <strong class="rec-name">${escapeHtmlRec(opts.name)}</strong>
-        ${opts.meta ? `<span class="rec-meta">${escapeHtmlRec(opts.meta)}</span>` : ''}
-        ${opts.why ? `<p class="rec-why">${escapeHtmlRec(opts.why)}</p>` : ''}
-        ${opts.link ? `<a class="rec-source" href="${escapeHtmlRec(opts.link.href)}" ${opts.link.external ? 'target="_blank" rel="noopener noreferrer"' : ''}>${escapeHtmlRec(opts.link.label)}</a>` : ''}
+        <strong class="rec-name">${escapeHtml(opts.name)}</strong>
+        ${opts.meta ? `<span class="rec-meta">${escapeHtml(opts.meta)}</span>` : ''}
+        ${opts.why ? `<p class="rec-why">${escapeHtml(opts.why)}</p>` : ''}
+        ${opts.link ? `<a class="rec-source" href="${escapeHtml(opts.link.href)}" ${opts.link.external ? 'target="_blank" rel="noopener noreferrer"' : ''}>${escapeHtml(opts.link.label)}</a>` : ''}
       </div>
     </div>
   `;
@@ -33,7 +24,7 @@ function recCard(opts) {
 
 function emptyRec(hostId, message) {
   const host = document.getElementById(hostId);
-  if (host) host.innerHTML = `<p class="chart-empty">${escapeHtmlRec(message)}</p>`;
+  if (host) host.innerHTML = `<p class="chart-empty">${escapeHtml(message)}</p>`;
 }
 
 document.addEventListener('atewithme:ready', async () => {
@@ -176,17 +167,17 @@ document.addEventListener('atewithme:ready', async () => {
     try {
       result = await AteWithMeAI.findPlacesOnTheWeb(city, want);
     } catch (err) {
-      webHost.innerHTML = `<p class="chart-empty">${escapeHtmlRec(AteWithMeAI.friendlyErrorMessage(err))}</p>`;
+      webHost.innerHTML = `<p class="chart-empty">${escapeHtml(AteWithMeAI.friendlyErrorMessage(err))}</p>`;
       return;
     }
 
     if (!result.places.length) {
-      webHost.innerHTML = `<p class="chart-empty">${escapeHtmlRec(result.note || 'Nothing useful came back.')}</p>`;
+      webHost.innerHTML = `<p class="chart-empty">${escapeHtml(result.note || 'Nothing useful came back.')}</p>`;
       return;
     }
 
     const sources = (result.sources || []).slice(0, 4)
-      .map((s) => `<a href="${escapeHtmlRec(s.uri)}" target="_blank" rel="noopener noreferrer">${escapeHtmlRec(s.title)} ↗</a>`)
+      .map((s) => `<a href="${escapeHtml(s.uri)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.title)} ↗</a>`)
       .join(' · ');
 
     webHost.innerHTML = `

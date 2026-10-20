@@ -1,12 +1,3 @@
-function escapeHtmlView(str) {
-  const div = document.createElement('div');
-  div.textContent = str;
-  // innerHTML alone leaves a literal quote mark untouched, which can break
-  // out of an HTML attribute (title=/value=/data-*) wherever this text is
-  // placed there rather than as plain content — so both quote styles are
-  // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-  return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 // The no-photo hero wears the dish's own colours, same as its feed card; the words are
 // always "No Photo" here — this page is a read-only story, never where an entry is made
@@ -39,7 +30,7 @@ function buildInviteFormHtml(invites) {
     const target = inv.invited_phone || inv.invited_email || '';
     const via = inv.channel === 'sms' ? 'texted' : 'emailed';
     const state = inv.status === 'claimed' ? '✅ opened the invitation' : `⏳ ${via} — waiting for them to open it`;
-    return `<p class="field-sublabel invite-pending-row" data-claimed-by="${escapeHtmlView(inv.claimed_by || '')}">${escapeHtmlView(target)} — <span class="invite-state">${state}</span></p>`;
+    return `<p class="field-sublabel invite-pending-row" data-claimed-by="${escapeHtml(inv.claimed_by || '')}">${escapeHtml(target)} — <span class="invite-state">${state}</span></p>`;
   }).join('');
   const canPick = typeof AteWithMeInvite !== 'undefined' && AteWithMeInvite.isContactPickerSupported();
   const pickBtn = canPick
@@ -64,7 +55,7 @@ function buildInviteFormHtml(invites) {
 
 function sharePersonChipHtml(p) {
   const label = p.name || 'Unnamed';
-  return `<button type="button" class="chip" aria-pressed="false" data-user-id="${escapeHtmlView(p.id)}">${p.avatar ? escapeHtmlView(p.avatar) + ' ' : '👤 '}${escapeHtmlView(label)}</button>`;
+  return `<button type="button" class="chip" aria-pressed="false" data-user-id="${escapeHtml(p.id)}">${p.avatar ? escapeHtml(p.avatar) + ' ' : '👤 '}${escapeHtml(label)}</button>`;
 }
 
 // `sharedPeople` is the people this entry is already shared with (they show first, so they can be
@@ -106,24 +97,24 @@ function buildStoryHtml(entry, ctx) {
         ? `<img class="story-hero-photo" src="${heroPhoto.url}" alt="">`
         : `<div class="story-hero-placeholder" style="--h: ${storyHue(entry)}"></div>`}
       <div class="story-hero-overlay">
-        <h1>${escapeHtmlView(title)}</h1>
+        <h1>${escapeHtml(title)}</h1>
         <div class="story-badges">
           ${!heroPhoto ? `<span class="story-badge">${AteWithMeIcons.svg('camera')} No Photo</span>` : ''}
           ${mealLabel ? `<span class="story-badge">${mealLabel}</span>` : ''}
           ${cuisLabel ? `<span class="story-badge">${cuisLabel}</span>` : ''}
-          ${whenLabel ? `<span class="story-badge">🕰️ ${escapeHtmlView(whenLabel)}</span>` : ''}
+          ${whenLabel ? `<span class="story-badge">🕰️ ${escapeHtml(whenLabel)}</span>` : ''}
         </div>
       </div>
     </div>
-    ${heroPhoto && heroPhoto.caption ? `<p class="story-photo-caption">${escapeHtmlView(heroPhoto.caption)}</p>` : ''}
+    ${heroPhoto && heroPhoto.caption ? `<p class="story-photo-caption">${escapeHtml(heroPhoto.caption)}</p>` : ''}
   `;
 
   const sharedByHtml = !isOwner
-    ? `<p class="shared-by-note">👥 Shared by ${escapeHtmlView(ownerName || 'a family member')}</p>`
+    ? `<p class="shared-by-note">👥 Shared by ${escapeHtml(ownerName || 'a family member')}</p>`
     : '';
 
   // What someone who was SENT this entry can do about it. Shown only to recipients, never to the owner.
-  const safetyName = escapeHtmlView(ownerName || 'this person');
+  const safetyName = escapeHtml(ownerName || 'this person');
   const safetyHtml = !isOwner
     ? `
       <div class="safety-row" id="safety-row" style="margin-top: 14px;">
@@ -184,10 +175,10 @@ function buildStoryHtml(entry, ctx) {
   // indistinguishable from things the family wrote themselves.
   if (entry.foodSource === 'menu') {
     const link = entry.menuUrl && isSafeUrl(entry.menuUrl)
-      ? ` <a href="${escapeHtmlView(entry.menuUrl)}" target="_blank" rel="noopener noreferrer">see the menu ↗</a>`
+      ? ` <a href="${escapeHtml(entry.menuUrl)}" target="_blank" rel="noopener noreferrer">see the menu ↗</a>`
       : '';
     sections.push(section('📋', "The Restaurant's Own Words", `
-      ${entry.menuDishDescription ? `<p>${escapeHtmlView(entry.menuDishDescription)}</p>` : ''}
+      ${entry.menuDishDescription ? `<p>${escapeHtml(entry.menuDishDescription)}</p>` : ''}
       <p class="field-sublabel" style="margin-top:8px;">This dish name was taken from the restaurant's menu, not written by hand.${link}</p>
     `, null));
   }
@@ -195,45 +186,45 @@ function buildStoryHtml(entry, ctx) {
   const placeBits = [entry.placeName, entry.placeAddress].filter(Boolean).join(' — ');
   if (placeBits || entry.placeType) {
     sections.push(section('📍', 'Where', `
-      <p>${escapeHtmlView(placeBits || '')}</p>
+      <p>${escapeHtml(placeBits || '')}</p>
       ${entry.placeType ? `<div class="story-chip-row"><span class="story-static-chip">${placeTypeLabel(entry.placeType)}</span></div>` : ''}
     `, stepHref('entry-where.html')));
   }
 
   const companionText = companionSummaryLabel(entry);
   if (companionText) {
-    sections.push(section('👥', 'Good Company', `<p>${escapeHtmlView(companionText)}</p>`, stepHref('entry-who.html')));
+    sections.push(section('👥', 'Good Company', `<p>${escapeHtml(companionText)}</p>`, stepHref('entry-who.html')));
   }
 
   const makerText = makerSummaryLabel(entry);
   if (makerText) {
-    sections.push(section('👩‍🍳', 'Made By', `<p>${escapeHtmlView(makerText)}</p>`, stepHref('entry-made.html')));
+    sections.push(section('👩‍🍳', 'Made By', `<p>${escapeHtml(makerText)}</p>`, stepHref('entry-made.html')));
   }
 
   const reasonText = reasonSummaryLabel(entry);
   if (reasonText) {
-    sections.push(section('🎈', 'The Occasion', `<p>${escapeHtmlView(reasonText)}</p>`, stepHref('entry-why.html')));
+    sections.push(section('🎈', 'The Occasion', `<p>${escapeHtml(reasonText)}</p>`, stepHref('entry-why.html')));
   }
 
   if (entry.ingredientsText || entry.ingredientsLink || entry.ingredientsFile) {
     let inner = '';
-    if (entry.ingredientsText) inner += `<p>${escapeHtmlView(entry.ingredientsText)}</p>`;
+    if (entry.ingredientsText) inner += `<p>${escapeHtml(entry.ingredientsText)}</p>`;
     if (entry.ingredientsLink) {
       if (isSafeUrl(entry.ingredientsLink)) {
-        inner += `<p><a href="${escapeHtmlView(entry.ingredientsLink)}" target="_blank" rel="noopener noreferrer">${escapeHtmlView(linkPlatformLabel(entry.ingredientsLink))} — open recipe ↗</a></p>`;
+        inner += `<p><a href="${escapeHtml(entry.ingredientsLink)}" target="_blank" rel="noopener noreferrer">${escapeHtml(linkPlatformLabel(entry.ingredientsLink))} — open recipe ↗</a></p>`;
       } else {
-        inner += `<p>🔗 ${escapeHtmlView(entry.ingredientsLink)} <em>(this link doesn't look safe, so it's not clickable)</em></p>`;
+        inner += `<p>🔗 ${escapeHtml(entry.ingredientsLink)} <em>(this link doesn't look safe, so it's not clickable)</em></p>`;
       }
     }
     if (entry.ingredientsFile) {
       const f = entry.ingredientsFile;
-      inner += `<p><a href="${f.url}" download="${escapeHtmlView(f.name)}">${fileKindIcon(f.type)} ${escapeHtmlView(f.name)} — download</a></p>`;
+      inner += `<p><a href="${f.url}" download="${escapeHtml(f.name)}">${fileKindIcon(f.type)} ${escapeHtml(f.name)} — download</a></p>`;
     }
     sections.push(section('🥕', 'What Went Into It', inner, stepHref('entry-ingredients.html')));
   }
 
   if (entry.drinks) {
-    sections.push(section('🥤', 'And To Drink', `<p>${escapeHtmlView(entry.drinks)}</p>`, stepHref('entry-ingredients.html')));
+    sections.push(section('🥤', 'And To Drink', `<p>${escapeHtml(entry.drinks)}</p>`, stepHref('entry-ingredients.html')));
   }
 
   const likedTypes = entry.likedQualities || [];
@@ -247,7 +238,7 @@ function buildStoryHtml(entry, ctx) {
     }
     if (entry.wouldEatAgain) {
       const freq = entry.eatAgainFrequency ? ` — ${frequencyLabel(entry.eatAgainFrequency)}` : '';
-      inner += `<p style="margin-top:8px;">${eatAgainLabel(entry.wouldEatAgain)}${escapeHtmlView(freq)}</p>`;
+      inner += `<p style="margin-top:8px;">${eatAgainLabel(entry.wouldEatAgain)}${escapeHtml(freq)}</p>`;
     }
     if (entry.personalRank) {
       inner += `<div class="story-chip-row" style="margin-top:8px;"><span class="story-static-chip">${rankLabel(entry.personalRank)}</span></div>`;
@@ -256,14 +247,14 @@ function buildStoryHtml(entry, ctx) {
   }
 
   if (entry.reflection) {
-    sections.push(section('📝', 'In Their Own Words', `<p class="story-quote">${escapeHtmlView(entry.reflection)}</p>`, stepHref('entry-loved.html')));
+    sections.push(section('📝', 'In Their Own Words', `<p class="story-quote">${escapeHtml(entry.reflection)}</p>`, stepHref('entry-loved.html')));
   }
 
   if (photos.length > 1) {
     const gallery = photos.slice(1).map((p) => `
       <div class="story-gallery-item">
         <img src="${p.url}" alt="">
-        ${p.caption ? `<p class="story-photo-caption">${escapeHtmlView(p.caption)}</p>` : ''}
+        ${p.caption ? `<p class="story-photo-caption">${escapeHtml(p.caption)}</p>` : ''}
       </div>
     `).join('');
     sections.push(section('📸', 'More Photos', `<div class="story-gallery">${gallery}</div>`, stepHref('entry-photos.html')));
@@ -273,12 +264,12 @@ function buildStoryHtml(entry, ctx) {
   if (videos.length) {
     const rows = videos.map((v) => {
       if (v.kind === 'file') {
-        return `<p>🎬 <a href="${v.url}" download="${escapeHtmlView(v.name)}">${escapeHtmlView(v.name)} — download</a></p>`;
+        return `<p>🎬 <a href="${v.url}" download="${escapeHtml(v.name)}">${escapeHtml(v.name)} — download</a></p>`;
       }
       if (isSafeUrl(v.url)) {
-        return `<p><a href="${escapeHtmlView(v.url)}" target="_blank" rel="noopener noreferrer">${escapeHtmlView(linkPlatformLabel(v.url))} — watch ↗</a></p>`;
+        return `<p><a href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(linkPlatformLabel(v.url))} — watch ↗</a></p>`;
       }
-      return `<p>🔗 ${escapeHtmlView(v.url)} <em>(this link doesn't look safe, so it's not clickable)</em></p>`;
+      return `<p>🔗 ${escapeHtml(v.url)} <em>(this link doesn't look safe, so it's not clickable)</em></p>`;
     }).join('');
     sections.push(section('🎬', 'Videos', rows, stepHref('entry-photos.html')));
   }

@@ -10,15 +10,6 @@
 // Status in the database: 'pending' = unread; 'actioned' (opened the entry it
 // is about) and 'dismissed' (marked read) both = read.
 
-function escapeHtmlNotif(str) {
-  const div = document.createElement('div');
-  div.textContent = str || '';
-  // innerHTML alone leaves a literal quote mark untouched, which can break
-  // out of an HTML attribute (title=/value=/data-*) wherever this text is
-  // placed there rather than as plain content — so both quote styles are
-  // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-  return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 // "3 h ago" — enough to tell this morning's from last week's.
 function notifAgo(iso) {
@@ -117,11 +108,11 @@ document.addEventListener('atewithme:ready', async () => {
   async function buildOfferCard(n, card, meta) {
     const people = n.otherUserId ? await AteWithMeStorage.getDirectoryEntries([n.otherUserId]) : [];
     const who = (people[0] && people[0].name) || 'this person';
-    card.innerHTML = `<div>${escapeHtmlNotif(n.message)}</div>
+    card.innerHTML = `<div>${escapeHtml(n.message)}</div>
       <p class="stat-empty-note">Nothing of theirs is visible to you until you accept. They are not told if you decline.</p>
       <div class="notif-actions">
         <button type="button" class="btn btn-primary" data-accept>Accept</button>
-        <button type="button" class="btn btn-back" data-accept-always>Always accept from ${escapeHtmlNotif(who)}</button>
+        <button type="button" class="btn btn-back" data-accept-always>Always accept from ${escapeHtml(who)}</button>
         <button type="button" class="btn btn-back" data-decline>Decline</button>
         <button type="button" class="btn btn-back" data-decline-block>Block</button>
       </div>
@@ -167,9 +158,9 @@ document.addEventListener('atewithme:ready', async () => {
           el.classList.remove('is-unread');
           el.classList.add('is-read');
           const link = other.entryId ? ` <a class="link-pill" href="entry-view.html?id=${encodeURIComponent(other.entryId)}">See it</a>` : '';
-          el.innerHTML = `<div>✅ Accepted too, since you chose to always accept ${escapeHtmlNotif(who)}.${link}</div>`;
+          el.innerHTML = `<div>✅ Accepted too, since you chose to always accept ${escapeHtml(who)}.${link}</div>`;
         });
-        settled(`<div>✅ Accepted. Future shares from ${escapeHtmlNotif(who)} will arrive without asking — you can change that any time on your profile page.${seeIt}</div>`);
+        settled(`<div>✅ Accepted. Future shares from ${escapeHtml(who)} will arrive without asking — you can change that any time on your profile page.${seeIt}</div>`);
       } else fail();
     });
     card.querySelector('[data-decline]').addEventListener('click', async () => {
@@ -190,7 +181,7 @@ document.addEventListener('atewithme:ready', async () => {
     card.dataset.id = n.id;
 
     const goClass = unread ? 'btn btn-primary' : 'btn btn-back';
-    const meta = `<p class="notif-meta">${unread ? '<span class="notif-dot" aria-hidden="true"></span>New · ' : ''}${escapeHtmlNotif(notifAgo(n.createdAt))}</p>`;
+    const meta = `<p class="notif-meta">${unread ? '<span class="notif-dot" aria-hidden="true"></span>New · ' : ''}${escapeHtml(notifAgo(n.createdAt))}</p>`;
     const toggle = `<button type="button" class="btn btn-back" data-toggle>${unread ? 'Mark as read' : 'Mark as unread'}</button>`;
 
     if (n.type === 'share_request') return buildOfferCard(n, card, meta);
@@ -200,7 +191,7 @@ document.addEventListener('atewithme:ready', async () => {
     let extra = '';
 
     if (n.type === 'reaction' || n.type === 'shared_with_you' || n.type === 'entry_transferred') {
-      body = `<div>${escapeHtmlNotif(n.message)}</div>`;
+      body = `<div>${escapeHtml(n.message)}</div>`;
       if (n.entryId) primary = `<a href="entry-view.html?id=${encodeURIComponent(n.entryId)}" class="${goClass}">See it</a>`;
       // Someone sharing with you can be refused without opening what they sent (the entry's title can be
       // the unwelcome part). Mute: their shares disappear and stop notifying, silently. Block: that, plus
@@ -209,7 +200,7 @@ document.addEventListener('atewithme:ready', async () => {
         extra = `<button type="button" class="btn btn-back" data-mute>Mute</button><button type="button" class="btn btn-back" data-block>Block</button>`;
       }
     } else if (INFO_ICON[n.type]) {
-      body = `<div>${INFO_ICON[n.type]} ${escapeHtmlNotif(n.message)}</div>`;
+      body = `<div>${INFO_ICON[n.type]} ${escapeHtml(n.message)}</div>`;
       if (n.type.startsWith('nudge_')) primary = `<a href="entry.html" class="${goClass}">New entry</a>`;
     } else {
       // A possible duplicate: a decision to make while unread, a record once made.
@@ -219,8 +210,8 @@ document.addEventListener('atewithme:ready', async () => {
 
       const iAmOlder = new Date(mine.createdAt) <= new Date(theirSig.created_at);
       const whenLabel = mine.ateOn ? formatDateLabel(mine.ateOn) : '';
-      const heading = `<div><strong>${escapeHtmlNotif(mine.food || 'Untitled entry')}</strong> at ${escapeHtmlNotif(mine.placeName || '')}${whenLabel ? ` — ${escapeHtmlNotif(whenLabel)}` : ''}</div>
-        <div>${escapeHtmlNotif(n.message)}</div>`;
+      const heading = `<div><strong>${escapeHtml(mine.food || 'Untitled entry')}</strong> at ${escapeHtml(mine.placeName || '')}${whenLabel ? ` — ${escapeHtml(whenLabel)}` : ''}</div>
+        <div>${escapeHtml(n.message)}</div>`;
 
       if (!unread) {
         card.innerHTML = `${heading}
@@ -335,8 +326,8 @@ document.addEventListener('atewithme:ready', async () => {
           ? `<a class="link-pill" href="entry-view.html?id=${encodeURIComponent(n.entryId)}">See it</a>`
           : '';
         return `<div class="notif-archive-row">
-          <span class="notif-archive-msg">${escapeHtmlNotif(n.message)}</span>
-          <span class="notif-meta">${escapeHtmlNotif(notifAgo(n.createdAt))}</span>${link}
+          <span class="notif-archive-msg">${escapeHtml(n.message)}</span>
+          <span class="notif-meta">${escapeHtml(notifAgo(n.createdAt))}</span>${link}
         </div>`;
       }).join('');
     });

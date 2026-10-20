@@ -240,15 +240,6 @@ const AteWithMeNudges = (() => {
       .slice(0, MAX_IDEAS);
   }
 
-  function escapeHtmlNudge(str) {
-    const div = document.createElement('div');
-    div.textContent = str || '';
-    // innerHTML alone leaves a literal quote mark untouched, which can break
-    // out of an HTML attribute (title=/value=/data-*) wherever this text is
-    // placed there rather than as plain content — so both quote styles are
-    // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
 
   function render(containerId, ideas, onLog) {
     const host = document.getElementById(containerId);
@@ -267,9 +258,9 @@ const AteWithMeNudges = (() => {
       <div class="idea-list">
         ${ideas.map((idea, i) => `
           <div class="idea-card">
-            <span class="idea-tag">${escapeHtmlNudge(idea.tag)}</span>
-            <strong class="idea-headline">${escapeHtmlNudge(idea.headline)}</strong>
-            <p class="idea-reason">${escapeHtmlNudge(idea.reason)}</p>
+            <span class="idea-tag">${escapeHtml(idea.tag)}</span>
+            <strong class="idea-headline">${escapeHtml(idea.headline)}</strong>
+            <p class="idea-reason">${escapeHtml(idea.reason)}</p>
             ${idea.wish ? `<button type="button" class="link-pill" data-idea="${i}">I'm going — start an entry</button>` : ''}
           </div>
         `).join('')}

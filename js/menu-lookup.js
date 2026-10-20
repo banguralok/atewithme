@@ -13,15 +13,6 @@
 const AteWithMeMenuLookup = (() => {
   let counter = 0;
 
-  function escapeHtmlMenu(str) {
-    const div = document.createElement('div');
-    div.textContent = (str === null || str === undefined) ? '' : String(str);
-    // innerHTML alone leaves a literal quote mark untouched, which can break
-    // out of an HTML attribute (title=/value=/data-*) wherever this text is
-    // placed there rather than as plain content — so both quote styles are
-    // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
 
   const CONFIDENCE_LABEL = {
     high: 'Close match',
@@ -33,9 +24,9 @@ const AteWithMeMenuLookup = (() => {
     const bits = [];
 
     if (result.dishes.length === 0) {
-      bits.push(`<p class="menu-note">${escapeHtmlMenu(result.note || "Couldn't find a menu for this place.")}</p>`);
+      bits.push(`<p class="menu-note">${escapeHtml(result.note || "Couldn't find a menu for this place.")}</p>`);
     } else {
-      bits.push(`<p class="menu-note">${escapeHtmlMenu(result.note || 'Pick the one you actually had.')}</p>`);
+      bits.push(`<p class="menu-note">${escapeHtml(result.note || 'Pick the one you actually had.')}</p>`);
       bits.push('<div class="menu-options" role="radiogroup" aria-label="Dishes from the menu">');
       result.dishes.forEach((dish, i) => {
         const id = `${groupName}-${i}`;
@@ -43,9 +34,9 @@ const AteWithMeMenuLookup = (() => {
           <label class="menu-option" for="${id}">
             <input type="radio" name="${groupName}" id="${id}" value="${i}">
             <span class="menu-option-body">
-              <span class="menu-option-name">${escapeHtmlMenu(dish.name)}</span>
-              ${dish.description ? `<span class="menu-option-desc">${escapeHtmlMenu(dish.description)}</span>` : ''}
-              <span class="menu-option-conf">${escapeHtmlMenu(CONFIDENCE_LABEL[dish.confidence] || 'Possible match')}</span>
+              <span class="menu-option-name">${escapeHtml(dish.name)}</span>
+              ${dish.description ? `<span class="menu-option-desc">${escapeHtml(dish.description)}</span>` : ''}
+              <span class="menu-option-conf">${escapeHtml(CONFIDENCE_LABEL[dish.confidence] || 'Possible match')}</span>
             </span>
           </label>
         `);
@@ -59,11 +50,11 @@ const AteWithMeMenuLookup = (() => {
     if (result.menuUrl || sources.length) {
       const links = [];
       if (result.menuUrl) {
-        links.push(`<a href="${escapeHtmlMenu(result.menuUrl)}" target="_blank" rel="noopener noreferrer">The menu it used ↗</a>`);
+        links.push(`<a href="${escapeHtml(result.menuUrl)}" target="_blank" rel="noopener noreferrer">The menu it used ↗</a>`);
       }
       sources.forEach((src) => {
         if (src.uri === result.menuUrl) return;
-        links.push(`<a href="${escapeHtmlMenu(src.uri)}" target="_blank" rel="noopener noreferrer">${escapeHtmlMenu(src.title)} ↗</a>`);
+        links.push(`<a href="${escapeHtml(src.uri)}" target="_blank" rel="noopener noreferrer">${escapeHtml(src.title)} ↗</a>`);
       });
       if (links.length) {
         bits.push(`<p class="menu-sources">Found on: ${links.join(' · ')}</p>`);

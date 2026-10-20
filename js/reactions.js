@@ -19,15 +19,7 @@ const AteWithMeReactions = (() => {
   let myIdPromise = null;
   const myId = () => { myIdPromise = myIdPromise || AteWithMeStorage.getCurrentUserId(); return myIdPromise; };
 
-  const esc = (s) => {
-    const d = document.createElement('div');
-    d.textContent = (s === null || s === undefined) ? '' : String(s);
-    // innerHTML alone leaves a literal quote mark untouched, which can break
-    // out of an HTML attribute (title=/value=/data-*) wherever this text is
-    // placed there rather than as plain content — so both quote styles are
-    // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-    return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  };
+  const esc = escapeHtml;
   const track = (name, props) => { if (typeof AteWithMeTrack !== 'undefined') AteWithMeTrack.event(name, props); };
   const calm = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const kindOf = (k) => BY_ID[k] || { emoji: '❤️', label: 'Reacted' };

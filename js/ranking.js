@@ -1,12 +1,3 @@
-function escapeHtmlRank(str) {
-  const div = document.createElement('div');
-  div.textContent = str;
-  // innerHTML alone leaves a literal quote mark untouched, which can break
-  // out of an HTML attribute (title=/value=/data-*) wherever this text is
-  // placed there rather than as plain content — so both quote styles are
-  // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-  return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 function miniEntryRowHtml(entry) {
   const photo = entry.photos && entry.photos[0];
@@ -17,7 +8,7 @@ function miniEntryRowHtml(entry) {
     <div class="ranking-row">
       ${thumbHtml}
       <div class="ranking-info">
-        <a href="entry-view.html?id=${encodeURIComponent(entry.id)}">${escapeHtmlRank(entry.food || 'Untitled entry')}</a>
+        <a href="entry-view.html?id=${encodeURIComponent(entry.id)}">${escapeHtml(entry.food || 'Untitled entry')}</a>
         ${entry.rating ? `<span class="stars">${ratingStarsLabel(entry.rating)}</span>` : ''}
       </div>
     </div>
@@ -70,7 +61,7 @@ function buildPlacesWorthReturning(entries) {
     <div class="ranking-row">
       <div class="ranking-thumb-placeholder">📍</div>
       <div class="ranking-info">
-        <a href="entries.html">${escapeHtmlRank(p.name)}</a>
+        <a href="entries.html">${escapeHtml(p.name)}</a>
         <span class="stars">${'★'.repeat(Math.round(p.avg))}${'☆'.repeat(5 - Math.round(p.avg))} · ${p.count} visits</span>
       </div>
     </div>
@@ -106,7 +97,7 @@ function buildTasteEvolution(entries) {
     const bits = [topCuisine, avg ? `avg ${avg} ★` : null].filter(Boolean).join(' · ');
     return `
       <div class="bar-row">
-        <div class="bar-row-label"><span>${escapeHtmlRank(bucket.label)}</span><span>${bits}</span></div>
+        <div class="bar-row-label"><span>${escapeHtml(bucket.label)}</span><span>${bits}</span></div>
       </div>
     `;
   }).join('');
@@ -168,7 +159,7 @@ document.addEventListener('atewithme:ready', async () => {
         <div class="ranking-position">${index + 1}</div>
         ${thumbHtml}
         <div class="ranking-info">
-          <a href="entry-view.html?id=${encodeURIComponent(entry.id)}">${escapeHtmlRank(entry.food || 'Untitled entry')}</a>
+          <a href="entry-view.html?id=${encodeURIComponent(entry.id)}">${escapeHtml(entry.food || 'Untitled entry')}</a>
           ${entry.rating ? `<span class="stars">${ratingStarsLabel(entry.rating)}</span>` : ''}
         </div>
         <div class="ranking-arrows">

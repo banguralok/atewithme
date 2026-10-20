@@ -9,15 +9,6 @@
 // Marking something as tried does not delete it. It creates a draft entry,
 // links the two, and moves the item to "already tried" — so the list keeps
 // the record that a recommendation actually paid off.
-function escapeHtmlWish(str) {
-  const div = document.createElement('div');
-  div.textContent = str || '';
-  // innerHTML alone leaves a literal quote mark untouched, which can break
-  // out of an HTML attribute (title=/value=/data-*) wherever this text is
-  // placed there rather than as plain content — so both quote styles are
-  // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-  return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 document.addEventListener('atewithme:ready', async () => {
   const addToggle = document.getElementById('add-wish-toggle');
@@ -57,7 +48,7 @@ document.addEventListener('atewithme:ready', async () => {
       const names = new Set(familyNames);
       extraNames.forEach((n) => { if (n) names.add(n); });
       peopleList.innerHTML = Array.from(names)
-        .map((n) => `<option value="${escapeHtmlWish(n)}"></option>`).join('');
+        .map((n) => `<option value="${escapeHtml(n)}"></option>`).join('');
     };
     show([]);
     AteWithMeStorage.listConnections()
@@ -99,9 +90,9 @@ document.addEventListener('atewithme:ready', async () => {
     if (wish.recommendedBy) bits.push(`From ${wish.recommendedBy}`);
 
     const actions = wish.status === 'open'
-      ? `<button type="button" class="entry-icon-btn" title="I went — start an entry" aria-label="Log &quot;${escapeHtmlWish(wish.title)}&quot;" data-log="${escapeHtmlWish(wish.id)}">${AteWithMeIcons.svg('check')}</button>
-         <button type="button" class="entry-icon-btn" title="Remove from the list" aria-label="Remove &quot;${escapeHtmlWish(wish.title)}&quot;" data-remove="${escapeHtmlWish(wish.id)}">${AteWithMeIcons.svg('trash')}</button>`
-      : `<button type="button" class="entry-icon-btn" title="Put it back on the list" aria-label="Reopen &quot;${escapeHtmlWish(wish.title)}&quot;" data-reopen="${escapeHtmlWish(wish.id)}">${AteWithMeIcons.svg('repeat')}</button>`;
+      ? `<button type="button" class="entry-icon-btn" title="I went — start an entry" aria-label="Log &quot;${escapeHtml(wish.title)}&quot;" data-log="${escapeHtml(wish.id)}">${AteWithMeIcons.svg('check')}</button>
+         <button type="button" class="entry-icon-btn" title="Remove from the list" aria-label="Remove &quot;${escapeHtml(wish.title)}&quot;" data-remove="${escapeHtml(wish.id)}">${AteWithMeIcons.svg('trash')}</button>`
+      : `<button type="button" class="entry-icon-btn" title="Put it back on the list" aria-label="Reopen &quot;${escapeHtml(wish.title)}&quot;" data-reopen="${escapeHtml(wish.id)}">${AteWithMeIcons.svg('repeat')}</button>`;
 
     const link = (wish.status === 'done' && wish.entryId)
       ? `<a class="link-pill" href="entry-view.html?id=${encodeURIComponent(wish.entryId)}">See the meal</a>`
@@ -110,12 +101,12 @@ document.addEventListener('atewithme:ready', async () => {
     return `
       <div class="entry-card">
         <div class="entry-card-main" style="padding: 16px 18px;">
-          <h3>${escapeHtmlWish(wish.title)}</h3>
+          <h3>${escapeHtml(wish.title)}</h3>
           <div class="entry-card-tags">
             <span class="entry-tag">${wish.kind === 'dish' ? AteWithMeIcons.svg('plate') : AteWithMeIcons.svg('pin')} ${kindLabel}</span>
-            ${bits.map((b) => `<span class="entry-tag">${escapeHtmlWish(b)}</span>`).join('')}
+            ${bits.map((b) => `<span class="entry-tag">${escapeHtml(b)}</span>`).join('')}
           </div>
-          ${wish.note ? `<p class="story-quote" style="margin: 10px 0 0;">${escapeHtmlWish(wish.note)}</p>` : ''}
+          ${wish.note ? `<p class="story-quote" style="margin: 10px 0 0;">${escapeHtml(wish.note)}</p>` : ''}
           ${link ? `<div style="margin-top: 10px;">${link}</div>` : ''}
         </div>
         <div class="entry-card-actions">${actions}</div>

@@ -1,12 +1,3 @@
-function escapeHtmlStats(str) {
-  const div = document.createElement('div');
-  div.textContent = str;
-  // innerHTML alone leaves a literal quote mark untouched, which can break
-  // out of an HTML attribute (title=/value=/data-*) wherever this text is
-  // placed there rather than as plain content — so both quote styles are
-  // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-  return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 function tallyBy(entries, getValueFn) {
   const counts = {};
@@ -65,7 +56,7 @@ function buildFoodStoryNarrative(entries) {
     }
   });
   if (problemChild) {
-    sentences.push(`${escapeHtmlStats(problemChild.name)} has a problem — you've ordered it ${problemChild.count} times but only rated it well ${problemChild.highCount} time${problemChild.highCount === 1 ? '' : 's'}.`);
+    sentences.push(`${escapeHtml(problemChild.name)} has a problem — you've ordered it ${problemChild.count} times but only rated it well ${problemChild.highCount} time${problemChild.highCount === 1 ? '' : 's'}.`);
   }
 
   const placeCounts = tallyBy(entries, (e) => e.placeName);
@@ -73,9 +64,9 @@ function buildFoodStoryNarrative(entries) {
   const topPlace = placeCounts[0];
   const topFood = foodCounts[0];
   if (topPlace && topPlace[1] >= 3) {
-    sentences.push(`You've been to ${escapeHtmlStats(topPlace[0])} ${topPlace[1]} times.`);
+    sentences.push(`You've been to ${escapeHtml(topPlace[0])} ${topPlace[1]} times.`);
   } else if (topFood && topFood[1] >= 3) {
-    sentences.push(`You've ordered ${escapeHtmlStats(topFood[0])} ${topFood[1]} times.`);
+    sentences.push(`You've ordered ${escapeHtml(topFood[0])} ${topFood[1]} times.`);
   }
 
   return sentences;
@@ -89,7 +80,7 @@ function barBlock(title, pairs, labelFn) {
   const max = top[0][1];
   const rows = top.map(([key, count]) => `
     <div class="bar-row">
-      <div class="bar-row-label"><span>${escapeHtmlStats(labelFn(key))}</span><span>${count}</span></div>
+      <div class="bar-row-label"><span>${escapeHtml(labelFn(key))}</span><span>${count}</span></div>
       <div class="bar-track"><div class="bar-fill" style="width: ${(count / max) * 100}%;"></div></div>
     </div>
   `).join('');
@@ -214,7 +205,7 @@ document.addEventListener('atewithme:ready', async () => {
   const topRatedBlock = topRated ? `
     <div class="stat-block">
       <h3>🏆 Top-Rated Dish</h3>
-      <p><a href="entry-view.html?id=${encodeURIComponent(topRated.id)}"><strong>${escapeHtmlStats(topRated.food)}</strong></a> — ${ratingStarsLabel(topRated.rating)}</p>
+      <p><a href="entry-view.html?id=${encodeURIComponent(topRated.id)}"><strong>${escapeHtml(topRated.food)}</strong></a> — ${ratingStarsLabel(topRated.rating)}</p>
     </div>
   ` : '';
 
@@ -275,7 +266,7 @@ document.addEventListener('atewithme:ready', async () => {
         insightsStatus.textContent = 'Not enough data yet for a pattern — log a few more meals and try again.';
       } else {
         insightsHint.style.display = 'none';
-        insightsList.innerHTML = insights.map((i) => `<li>${escapeHtmlStats(i)}</li>`).join('');
+        insightsList.innerHTML = insights.map((i) => `<li>${escapeHtml(i)}</li>`).join('');
         insightsList.style.display = 'flex';
       }
     } catch (err) {

@@ -19,7 +19,7 @@ const AteWithMeGraphNudge = (() => {
   const MIN_NEW = 2;
   let contextPromise = null;
 
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = escapeHtml;
 
   const MARK = `<svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true" focusable="false">
     <g stroke="currentColor" stroke-opacity=".5" stroke-width="1.5" fill="none" stroke-linecap="round"><path d="M24 24 11 13M24 24 37 15M24 24 33 38M24 24 12 35"/></g>

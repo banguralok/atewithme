@@ -133,15 +133,6 @@ const AteWithMeStreak = (() => {
     };
   }
 
-  function escapeHtmlStreak(str) {
-    const div = document.createElement('div');
-    div.textContent = str || '';
-    // innerHTML alone leaves a literal quote mark untouched, which can break
-    // out of an HTML attribute (title=/value=/data-*) wherever this text is
-    // placed there rather than as plain content — so both quote styles are
-    // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
 
   function render(containerId, dates) {
     const container = document.getElementById(containerId);
@@ -159,8 +150,8 @@ const AteWithMeStreak = (() => {
     container.innerHTML = `
       <span class="streak-flame">${copy.icon}</span>
       <span class="streak-copy">
-        <span class="streak-title">${escapeHtmlStreak(copy.title)}</span>
-        <span class="streak-sub">${escapeHtmlStreak(copy.sub)}</span>
+        <span class="streak-title">${escapeHtml(copy.title)}</span>
+        <span class="streak-sub">${escapeHtml(copy.sub)}</span>
       </span>
     `;
 
