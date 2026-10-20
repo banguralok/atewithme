@@ -283,12 +283,12 @@ document.addEventListener('atewithme:ready', () => {
       if (member.anniversary) dates.push(`💍 ${monthDayLabel(member.anniversary)}`);
 
       card.innerHTML = `
-        <div class="family-card-icon">${icon}</div>
+        <div class="family-card-icon">${escapeHtml(icon)}</div>
         <div class="family-card-info">
           <div class="family-card-name">${escapeHtml(familyMemberDisplayName(member))}</div>
           <div class="family-card-meta">${escapeHtml([relLabel.replace(/^[^ ]+ /, ''), ...dates].filter(Boolean).join(' · '))}</div>
         </div>
-        <button type="button" class="entry-icon-btn" data-remove="${member.id}" aria-label="Remove ${escapeHtml(familyMemberDisplayName(member))}">🗑️</button>
+        <button type="button" class="entry-icon-btn" data-remove="${escapeHtml(member.id)}" aria-label="Remove ${escapeHtml(familyMemberDisplayName(member))}">🗑️</button>
       `;
       familyListEl.appendChild(card);
     });

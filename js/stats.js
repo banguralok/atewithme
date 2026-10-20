@@ -33,7 +33,7 @@ function buildFoodStoryNarrative(entries) {
     const [topCuisine, count] = cuisineCounts[0];
     const share = count / total;
     if (share >= 0.25) {
-      sentences.push(`You really love ${cuisineLabel(topCuisine)} food — ${Math.round(share * 100)}% of your logged meals.`);
+      sentences.push(`You really love ${escapeHtml(cuisineLabel(topCuisine))} food — ${Math.round(share * 100)}% of your logged meals.`);
     }
   }
 

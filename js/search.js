@@ -179,7 +179,7 @@ const AteWithMeSearch = (() => {
         lastGroup = r.group;
       }
       html += `
-        <a class="palette-item" role="option" id="pal-opt-${i}" data-index="${i}" href="${r.href || '#'}" aria-selected="${i === 0}">
+        <a class="palette-item" role="option" id="pal-opt-${i}" data-index="${i}" href="${escapeHtml(r.href || '#')}" aria-selected="${i === 0}">
           <span class="tile-ico">${AteWithMeIcons.svg(r.icon)}</span>
           <span class="palette-text">
             <strong>${escapeHtml(r.label)}</strong>

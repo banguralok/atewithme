@@ -148,7 +148,7 @@ const AteWithMeStreak = (() => {
 
     container.style.display = 'flex';
     container.innerHTML = `
-      <span class="streak-flame">${copy.icon}</span>
+      <span class="streak-flame">${escapeHtml(copy.icon)}</span>
       <span class="streak-copy">
         <span class="streak-title">${escapeHtml(copy.title)}</span>
         <span class="streak-sub">${escapeHtml(copy.sub)}</span>

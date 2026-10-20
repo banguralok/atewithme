@@ -94,14 +94,14 @@ function buildStoryHtml(entry, ctx) {
   const heroHtml = `
     <div class="story-hero">
       ${heroPhoto
-        ? `<img class="story-hero-photo" src="${heroPhoto.url}" alt="">`
+        ? `<img class="story-hero-photo" src="${escapeHtml(heroPhoto.url)}" alt="">`
         : `<div class="story-hero-placeholder" style="--h: ${storyHue(entry)}"></div>`}
       <div class="story-hero-overlay">
         <h1>${escapeHtml(title)}</h1>
         <div class="story-badges">
           ${!heroPhoto ? `<span class="story-badge">${AteWithMeIcons.svg('camera')} No Photo</span>` : ''}
-          ${mealLabel ? `<span class="story-badge">${mealLabel}</span>` : ''}
-          ${cuisLabel ? `<span class="story-badge">${cuisLabel}</span>` : ''}
+          ${mealLabel ? `<span class="story-badge">${escapeHtml(mealLabel)}</span>` : ''}
+          ${cuisLabel ? `<span class="story-badge">${escapeHtml(cuisLabel)}</span>` : ''}
           ${whenLabel ? `<span class="story-badge">🕰️ ${escapeHtml(whenLabel)}</span>` : ''}
         </div>
       </div>
@@ -187,7 +187,7 @@ function buildStoryHtml(entry, ctx) {
   if (placeBits || entry.placeType) {
     sections.push(section('📍', 'Where', `
       <p>${escapeHtml(placeBits || '')}</p>
-      ${entry.placeType ? `<div class="story-chip-row"><span class="story-static-chip">${placeTypeLabel(entry.placeType)}</span></div>` : ''}
+      ${entry.placeType ? `<div class="story-chip-row"><span class="story-static-chip">${escapeHtml(placeTypeLabel(entry.placeType))}</span></div>` : ''}
     `, stepHref('entry-where.html')));
   }
 
@@ -218,7 +218,7 @@ function buildStoryHtml(entry, ctx) {
     }
     if (entry.ingredientsFile) {
       const f = entry.ingredientsFile;
-      inner += `<p><a href="${f.url}" download="${escapeHtml(f.name)}">${fileKindIcon(f.type)} ${escapeHtml(f.name)} — download</a></p>`;
+      inner += `<p><a href="${escapeHtml(f.url)}" download="${escapeHtml(f.name)}">${fileKindIcon(f.type)} ${escapeHtml(f.name)} — download</a></p>`;
     }
     sections.push(section('🥕', 'What Went Into It', inner, stepHref('entry-ingredients.html')));
   }
@@ -231,7 +231,7 @@ function buildStoryHtml(entry, ctx) {
   if (likedTypes.length || entry.rating || entry.wouldEatAgain || entry.personalRank) {
     let inner = '';
     if (likedTypes.length) {
-      inner += `<div class="story-chip-row">${likedTypes.map((q) => `<span class="story-static-chip">${likedQualityLabel(q)}</span>`).join('')}</div>`;
+      inner += `<div class="story-chip-row">${likedTypes.map((q) => `<span class="story-static-chip">${escapeHtml(likedQualityLabel(q))}</span>`).join('')}</div>`;
     }
     if (entry.rating) {
       inner += `<p style="margin-top:12px;" class="story-stars">${ratingStarsLabel(entry.rating)}</p>`;
@@ -253,7 +253,7 @@ function buildStoryHtml(entry, ctx) {
   if (photos.length > 1) {
     const gallery = photos.slice(1).map((p) => `
       <div class="story-gallery-item">
-        <img src="${p.url}" alt="">
+        <img src="${escapeHtml(p.url)}" alt="">
         ${p.caption ? `<p class="story-photo-caption">${escapeHtml(p.caption)}</p>` : ''}
       </div>
     `).join('');
@@ -264,7 +264,7 @@ function buildStoryHtml(entry, ctx) {
   if (videos.length) {
     const rows = videos.map((v) => {
       if (v.kind === 'file') {
-        return `<p>🎬 <a href="${v.url}" download="${escapeHtml(v.name)}">${escapeHtml(v.name)} — download</a></p>`;
+        return `<p>🎬 <a href="${escapeHtml(v.url)}" download="${escapeHtml(v.name)}">${escapeHtml(v.name)} — download</a></p>`;
       }
       if (isSafeUrl(v.url)) {
         return `<p><a href="${escapeHtml(v.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(linkPlatformLabel(v.url))} — watch ↗</a></p>`;

@@ -777,11 +777,11 @@ const AteWithMeGraphView = (() => {
 
       const icon = d.type === 'you' ? 'sparkle' : (d.type === 'person' ? 'person' : TYPE_ICON[d.type]);
       const badge = (d.avatar && d.type === 'person')
-        ? `<span class="kg-p-badge kg-t-${d.type}" aria-hidden="true">${esc(d.avatar)}</span>`
-        : `<span class="kg-p-badge kg-t-${d.type}" aria-hidden="true">${AteWithMeIcons.svg(icon)}</span>`;
+        ? `<span class="kg-p-badge kg-t-${esc(d.type)}" aria-hidden="true">${esc(d.avatar)}</span>`
+        : `<span class="kg-p-badge kg-t-${esc(d.type)}" aria-hidden="true">${AteWithMeIcons.svg(icon)}</span>`;
 
       const chip = (it) => (it.id
-        ? `<button type="button" class="kg-chip kg-t-${S.model.reg.get(it.id).type}" data-focus="${esc(it.id)}"><i class="kg-dot" aria-hidden="true"></i>${esc(it.label)}<span>${esc(it.meta || '')}</span></button>`
+        ? `<button type="button" class="kg-chip kg-t-${esc(S.model.reg.get(it.id).type)}" data-focus="${esc(it.id)}"><i class="kg-dot" aria-hidden="true"></i>${esc(it.label)}<span>${esc(it.meta || '')}</span></button>`
         : `<span class="kg-chip is-plain">${esc(it.label)}<span>${esc(it.meta || '')}</span></span>`);
 
       let html = `
@@ -801,7 +801,7 @@ const AteWithMeGraphView = (() => {
         html += `<section class="kg-p-sec"><h4>Recent meals</h4><ul class="kg-p-meals">${d.recent.map((r) => `<li><a href="entry-view.html?id=${encodeURIComponent(r.id)}"><strong>${esc(r.title)}</strong><small>${esc(r.meta)}</small></a></li>`).join('')}</ul></section>`;
       }
       const acts = [];
-      if (d.links) acts.push(`<a class="btn btn-ghost btn-sm" href="${d.links}">All meals</a>`);
+      if (d.links) acts.push(`<a class="btn btn-ghost btn-sm" href="${esc(d.links)}">All meals</a>`);
       if (d.wish) acts.push(`<button type="button" class="btn btn-sm" data-act="wish" data-kind="${esc(d.wish.kind)}" data-title="${esc(d.wish.title)}" data-by="${esc(d.wish.by || '')}"><span data-icon="bookmark"></span> Want to try</button>`);
       if (acts.length) html += `<div class="kg-p-actions">${acts.join('')}</div>`;
 

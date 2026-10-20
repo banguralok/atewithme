@@ -221,10 +221,10 @@ const AteWithMePatterns = (() => {
     const grid = document.createElement('div');
     grid.className = 'cal-heat';
     grid.innerHTML = `
-      <div class="cal-months">${monthMarks.map((m) => `<span class="cal-month" style="grid-column: ${m.index + 1};">${m.label}</span>`).join('')}</div>
+      <div class="cal-months">${monthMarks.map((m) => `<span class="cal-month" style="grid-column: ${m.index + 1};">${esc(m.label)}</span>`).join('')}</div>
       <div class="cal-body">
         <div class="cal-daynames">${[1, 3, 5].map((i) => `<span style="grid-row: ${i + 1};">${DAY_NAMES[i]}</span>`).join('')}</div>
-        <div class="cal-cells" id="${hostId}-cells"></div>
+        <div class="cal-cells" id="${esc(hostId)}-cells"></div>
       </div>
     `;
     host.appendChild(grid);
@@ -632,7 +632,7 @@ document.addEventListener('atewithme:ready', async () => {
   let place = 'all';
 
   rangeChips.innerHTML = years.map((y) => `
-    <button type="button" class="chip small${y === range ? ' selected' : ''}" aria-pressed="${y === range}" data-range="${y}">${y}</button>
+    <button type="button" class="chip small${y === range ? ' selected' : ''}" aria-pressed="${y === range}" data-range="${esc(y)}">${esc(y)}</button>
   `).join('') + `<button type="button" class="chip small" aria-pressed="false" data-range="all">All time</button>`;
 
   const cities = P.tally(all, (e) => P.cityOf(e));

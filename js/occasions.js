@@ -125,8 +125,8 @@ const AteWithMeOccasions = (() => {
     container.innerHTML = upcoming.map((o) => {
       const photo = o.lastTime && o.lastTime.photos && o.lastTime.photos[0];
       const thumb = photo
-        ? `<img class="on-this-day-photo" src="${photo.thumbUrl || photo.url}" alt="">`
-        : `<div class="on-this-day-photo-placeholder">${o.icon}</div>`;
+        ? `<img class="on-this-day-photo" src="${escapeHtml(photo.thumbUrl || photo.url)}" alt="">`
+        : `<div class="on-this-day-photo-placeholder">${escapeHtml(o.icon)}</div>`;
 
       const meta = o.lastTime
         ? `Last time: ${[o.lastTime.food, o.lastTime.placeName].filter(Boolean).join(' at ')}`

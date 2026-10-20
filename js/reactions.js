@@ -95,7 +95,7 @@ const AteWithMeReactions = (() => {
     slot.innerHTML = `
       <div class="react-bar" role="group" aria-label="React to this meal">
         <span class="react-prompt">React</span>
-        ${KINDS.map((k) => `<button type="button" class="react-btn" data-kind="${k.id}" aria-pressed="false"><span class="react-emoji" aria-hidden="true">${k.emoji}</span> ${k.label}</button>`).join('')}
+        ${KINDS.map((k) => `<button type="button" class="react-btn" data-kind="${esc(k.id)}" aria-pressed="false"><span class="react-emoji" aria-hidden="true">${esc(k.emoji)}</span> ${esc(k.label)}</button>`).join('')}
       </div>
       <p class="react-note" role="status" aria-live="polite"></p>`;
     const bar = slot.querySelector('.react-bar');
@@ -135,7 +135,7 @@ const AteWithMeReactions = (() => {
         ${rows.map((r) => {
           const k = kindOf(r.kind);
           const p = people.get(r.userId) || {};
-          return `<span class="react-person"><span aria-hidden="true">${k.emoji}</span> ${esc(p.name || 'Someone')}<span class="sr-only"> — ${esc(k.label)}</span></span>`;
+          return `<span class="react-person"><span aria-hidden="true">${esc(k.emoji)}</span> ${esc(p.name || 'Someone')}<span class="sr-only"> — ${esc(k.label)}</span></span>`;
         }).join('')}
       </div>`;
   }
@@ -164,7 +164,7 @@ const AteWithMeReactions = (() => {
       rowFor(card, true).innerHTML = KINDS
         .map((k) => ({ k, n: rows.filter((r) => r.kind === k.id).length }))
         .filter((x) => x.n > 0)
-        .map(({ k, n }) => `<span class="react-chip" aria-label="${n} ${esc(k.label)}"><span aria-hidden="true">${k.emoji}</span> ${n}</span>`)
+        .map(({ k, n }) => `<span class="react-chip" aria-label="${n} ${esc(k.label)}"><span aria-hidden="true">${esc(k.emoji)}</span> ${n}</span>`)
         .join('');
       return;
     }
@@ -174,7 +174,7 @@ const AteWithMeReactions = (() => {
       row.innerHTML = `
         <span class="react-prompt">React</span>
         <div class="react-quick" role="group" aria-label="React to this meal">
-          ${KINDS.map((k) => `<button type="button" class="react-qbtn" data-kind="${k.id}" aria-pressed="false" aria-label="${esc(k.label)}" title="${esc(k.label)}">${k.emoji}</button>`).join('')}
+          ${KINDS.map((k) => `<button type="button" class="react-qbtn" data-kind="${esc(k.id)}" aria-pressed="false" aria-label="${esc(k.label)}" title="${esc(k.label)}">${esc(k.emoji)}</button>`).join('')}
         </div>`;
     }
     const mine = mineFor(id, me);

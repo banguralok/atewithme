@@ -271,7 +271,7 @@ const AteWithMeYear = (() => {
     const strip = document.getElementById('year-photos');
     if (stats.photos.length) {
       strip.style.display = 'grid';
-      strip.innerHTML = stats.photos.map((p) => `<img src="${p.thumbUrl || p.url}" alt="">`).join('');
+      strip.innerHTML = stats.photos.map((p) => `<img src="${escapeHtml(p.thumbUrl || p.url)}" alt="">`).join('');
     } else {
       strip.style.display = 'none';
     }
