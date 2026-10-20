@@ -4,6 +4,39 @@ Newest first. One entry for every deploy to https://atewithme.netlify.app (the A
 
 ---
 
+## 2026-10-20 (ninth release) — Only your connections can see you, sign-out that keeps your work, and stricter pages
+
+### What changed for you
+- **Nobody can browse a list of the people on 8w/me any more.** You see yourself and your connections only: people you have an accepted share with (either way), someone waiting for your answer, and people you blocked, muted or always accept (so you can still undo it). Everyone else is simply absent.
+- **Sharing with someone new is a request to connect.** In the share picker, choose **Share with someone new**: pick a person from your phone's contacts (where the browser allows it) or type a phone number or email, and the invitation is the request. When they follow the link, or later sign in with that email, it arrives in their bell like any other share, with **Accept**, **Always accept**, **Decline** and **Decline and block**; nothing is readable until they accept. Someone who already always-accepts you gets it accepted straight away; a blocked or muted pair gets nothing. You can invite at most 20 new people a day (5 in a brand-new account's first day).
+- **Being signed out after 15 minutes away no longer loses your work.** The limit is unchanged, but the entry you were typing is saved as a draft first, and after you sign in again you land on the same page.
+- **After signing in you go to the page you came from,** not always the journal.
+- **The AI limit message now says when your allowance comes back in your own time** (for example "8:00 PM today") and what still works meanwhile.
+- **The fonts now come from 8w/me itself.** Nothing looks different; your browser no longer contacts Google to draw the page.
+- Everything else looks and works as before. People you already share with are still connected, so the share picker still lists them.
+
+### Under the hood
+- **Text people type is shown strictly as text on every page.** There is now one shared helper for it, and an automatic check that reads every page script and fails if any value is put into a page without being made safe (it found and closed a few answers, such as cuisine, type of place and what you liked, that were not). The look of 17 pages was compared before and after on demo data: identical.
+- **Browser protections on every page:** the page may only run its own scripts and the two libraries it loads (each now pinned to an exact version with an integrity check), may not be framed by other sites, and may use the camera, microphone and location only for itself.
+- **The database check that runs before changes now uses the test kit kept in the repository**, not a hand-installed copy.
+
+### Database
+- **Migration 034**, tried on the beta stage first (341 checks pass, 0 fail, 1 already-known) and applied to production on 2026-10-20 before this app change: the people directory shows only you and your connections; an invitation creates an offer instead of granting access; only a confirmed email address collects invitations sent to it; a daily limit on invitations. Existing shares stayed accepted, and the counts of people, entries, shares and notifications are unchanged.
+
+### Known gaps, not changed in this release
+- The contacts picker works only where the browser offers it (Chrome on Android today); elsewhere you type the number or email.
+- There is no published contact address yet for appeals or for reports made outside the app.
+- The other items from the launch-readiness review (sign-up email, privacy policy and terms, backups, bot protection and more) are still open.
+
+### How it was checked
+- 341 access checks pass on the beta stage, including that a stranger sees nothing of anyone else in any table or view a signed-in person can read. After the migration, production's rules and functions matched the beta stage.
+- 330 automated tests pass. Every page was driven against demo data with attack text in every free-text field: nothing was drawn as page markup. With the browser protections on, all 30 pages loaded with no blocked request, and a real iPhone-format photo was converted.
+
+### If something looks wrong
+- Restore the previous app version from Netlify (Deploys, pick the earlier one, Publish deploy). If the directory change itself must be undone, the undo steps are in the header of migration 034, and the previous app version must be restored first.
+
+---
+
 ## 2026-10-17 (eighth release) — You decide who can share with you, and a leak of where and when people eat is closed
 
 ### What changed for you
