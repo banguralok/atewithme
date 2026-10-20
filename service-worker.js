@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atewithme-v4';
+const CACHE_NAME = 'atewithme-v5';
 
 const APP_SHELL = [
   'index.html',
@@ -8,6 +8,10 @@ const APP_SHELL = [
   'stats.html',
   'ranking.html',
   'css/style.css',
+  'css/fonts.css',
+  'fonts/geist-latin.woff2',
+  'fonts/sora-latin.woff2',
+  'fonts/geist-mono-latin.woff2',
   'js/partials.js',
   'js/storage.js',
   'js/labels.js',
