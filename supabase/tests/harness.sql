@@ -64,7 +64,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:cfcd130903b25904'::text $k$;
+language sql immutable as $k$ select 'sha256:a9f23fdef33d6db8'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -398,6 +398,10 @@ begin
 
     -- ---------- AI allowance and the events size guard (only exist after migration 024) ----------
     if to_regclass('public.ai_usage') is not null then
+      -- From migration 035 the admin's table decides the daily allowance, not the number the proxy passes.
+      if to_regclass('public.rate_limits') is not null then
+        update public.rate_limits set per_day = 3 where key = 'ai_per_day';
+      end if;
       v_rep := v_rep
         || test_harness.line('ai cap: 1st call is counted', test_harness.as_user(a, 'authenticated', $q$select public.ai_take_slot(3)->>'used'$q$), '1')
         || test_harness.line('ai cap: 2nd call is counted', test_harness.as_user(a, 'authenticated', $q$select public.ai_take_slot(3)->>'used'$q$), '2')
@@ -405,8 +409,18 @@ begin
         || test_harness.line('ai cap: 4th call is refused', test_harness.as_user(a, 'authenticated', $q$select public.ai_take_slot(3)->>'ok'$q$), 'false')
         || test_harness.line('ai cap: a refused call is not counted', test_harness.as_user(a, 'authenticated', $q$select public.ai_take_slot(3)->>'used'$q$), '3')
         || test_harness.line('ai cap: another person has their own allowance', test_harness.as_user(b, 'authenticated', $q$select public.ai_take_slot(3)->>'ok'$q$), 'true')
-        || test_harness.line('ai cap: a limit of 0 allows nothing', test_harness.as_user(c, 'authenticated', $q$select public.ai_take_slot(0)->>'ok'$q$), 'false')
-        || test_harness.line('ai cap: a huge limit is clamped to 1000', test_harness.as_user(c, 'authenticated', $q$select public.ai_take_slot(1000000)->>'limit'$q$), '1000')
+        || test_harness.line('ai cap: the number the caller passes decides only before 035 (a limit of 0 allows nothing); after it, the table does',
+             test_harness.as_user(c, 'authenticated', $q$select public.ai_take_slot(0)->>'ok'$q$),
+             case when to_regclass('public.rate_limits') is not null then 'true' else 'false' end);
+      if to_regclass('public.rate_limits') is not null then
+        update public.rate_limits set per_day = 5000 where key = 'ai_per_day';
+      end if;
+      v_rep := v_rep
+        || test_harness.line('ai cap: a huge limit is clamped to 1000', test_harness.as_user(c, 'authenticated', $q$select public.ai_take_slot(1000000)->>'limit'$q$), '1000');
+      if to_regclass('public.rate_limits') is not null then
+        update public.rate_limits set per_day = 3 where key = 'ai_per_day';
+      end if;
+      v_rep := v_rep
         || test_harness.line('ai cap: signed-out cannot take a slot', test_harness.as_user(null, 'anon', $q$select public.ai_take_slot(3)->>'ok'$q$), 'ERR:42501')
         || test_harness.line('ai cap: a person reads only their own count', test_harness.as_user(a, 'authenticated',
              format($q$select string_agg(calls::text, ',') from public.ai_usage where user_id in (%L, %L)$q$, a, b)), '3')
@@ -450,6 +464,11 @@ begin
 
     -- ---------- reporting a possible duplicate is safe to repeat (only after migration 026) ----------
     if exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'notifications_pending_pair_uniq') then
+      -- From 036 a report needs an accepted share between the two people (the look-alike must be visible to the
+      -- reporter); it is removed again at the end of this block so later checks see the same data as before.
+      if exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'notifications_one_nudge') then
+        insert into public.shares (entry_id, shared_by, shared_with, status) values (e3, d, a, 'accepted');
+      end if;
       v_rep := v_rep
         || test_harness.line('report 026: a first report works', test_harness.as_user(a, 'authenticated',
              format($q$select 'ok' from (select public.report_possible_duplicate(%L, %L, %L, 'possible_duplicate', 'm')) x$q$, e1, d, e3)), 'ok')
@@ -479,6 +498,7 @@ begin
              format($q$select count(*) filter (where status = 'pending')::text || '/' || count(*)::text from public.notifications where type = 'possible_duplicate' and entry_id = %L and other_entry_id = %L$q$, e1, e3)), '1/2')
         || test_harness.line('report 026: the signed-out cannot call it', test_harness.as_user(null, 'anon',
              format($q$select 'ok' from (select public.report_possible_duplicate(%L, %L, %L, 'possible_duplicate', 'm')) x$q$, e1, d, e3)), 'ERR:42501');
+      delete from public.shares where entry_id = e3 and shared_with = a and shared_by = d;
     else
       v_rep := v_rep || E'INFO  report 026: migration 026 not applied here, its checks were skipped\n';
     end if;
@@ -530,11 +550,11 @@ begin
       ('five video links are refused',                  $q$update public.entries set videos = '[1,2,3,4,5]'::jsonb where id = %L$q$, 'ERR:23514'),
       ('twelve companion types are accepted',           $q$update public.entries set companion_types = array(select 'x' from generate_series(1, 12)) where id = %L$q$, '1'),
       ('thirteen companion types are refused',          $q$update public.entries set companion_types = array(select 'x' from generate_series(1, 13)) where id = %L$q$, 'ERR:23514'),
-      ('a notification of an unknown type is refused',  $q$insert into public.notifications (user_id, type, message) values (auth.uid(), 'bogus', 'x')$q$, 'ERR:23514'),
-      ('a notification with an unknown status is refused', $q$insert into public.notifications (user_id, type, message, status) values (auth.uid(), 'reaction', 'x', 'weird')$q$, 'ERR:23514'),
-      ('a notification message of 2001 characters is refused', $q$insert into public.notifications (user_id, type, message) values (auth.uid(), 'reaction', repeat('x', 2001))$q$, 'ERR:23514'),
-      ('an ordinary notification is accepted',          $q$insert into public.notifications (user_id, type, message) values (auth.uid(), 'nudge_week', 'x')$q$, '1'),
-      ('the entry-transferred notification type is accepted', $q$insert into public.notifications (user_id, type, message) values (auth.uid(), 'entry_transferred', 'x')$q$, '1'),
+      ('a notification of an unknown type is refused (036: by the insert rule, with the table check behind it)', $q$insert into public.notifications (user_id, type, message) values (auth.uid(), 'bogus', 'x')$q$, 'ERR:42501'),
+      ('a notification with an unknown status is refused', $q$insert into public.notifications (user_id, type, message, status) values (auth.uid(), 'nudge_month', 'x', 'weird')$q$, 'ERR:23514'),
+      ('a notification message of 2001 characters is refused', $q$insert into public.notifications (user_id, type, message) values (auth.uid(), 'nudge_month', repeat('x', 2001))$q$, 'ERR:23514'),
+      ('an ordinary notification is accepted',          $q$insert into public.notifications (user_id, type, message) values (auth.uid(), 'nudge_month', 'x')$q$, '1'),
+      ('a person cannot create a system notification (entry-transferred) for themselves (036)', $q$insert into public.notifications (user_id, type, message) values (auth.uid(), 'entry_transferred', 'x')$q$, 'ERR:42501'),
       ('an invite on an unknown channel is refused',    $q$insert into public.invites (invited_email, invited_by, channel) values ('c@example.com', auth.uid(), 'carrier-pigeon')$q$, 'ERR:23514'),
       ('an invite with an unknown status is refused',   $q$insert into public.invites (invited_email, invited_by, status) values ('d@example.com', auth.uid(), 'x')$q$, 'ERR:23514'),
       ('an ordinary text-message invite is accepted',   $q$insert into public.invites (invited_phone, invited_by, channel) values ('+15551234567', auth.uid(), 'sms')$q$, '1'),
@@ -825,6 +845,212 @@ begin
     v_rep := v_rep || case when p_shape
       then test_harness.line('shape: all 16 new indexes exist', v_n::text, '16')
       else 'INFO  shape: new indexes present = ' || v_n || E' (expected 16 after 023)\n' end;
+
+    -- ---------- per-person speed limits and the admin page that sets them (035) ----------
+    -- Fresh people so nothing earlier in this matrix has used their allowance, and low numbers so the checks are
+    -- quick; the originals come back with the rollback at the end.
+    if to_regclass('public.rate_limits') is not null then
+      declare
+        r1  constant uuid := 'a5000000-0000-4000-8000-000000000001';
+        r2  constant uuid := 'a5000000-0000-4000-8000-000000000002';
+        r3  constant uuid := 'a5000000-0000-4000-8000-000000000003';
+        r4  constant uuid := 'a5000000-0000-4000-8000-000000000004';
+        r5  constant uuid := 'a5000000-0000-4000-8000-000000000005';
+        fe1 constant uuid := 'e5000000-0000-4000-8000-000000000001';
+        fe2 constant uuid := 'e5000000-0000-4000-8000-000000000002';
+        fe3 constant uuid := 'e5000000-0000-4000-8000-000000000003';
+        fe4 constant uuid := 'e5000000-0000-4000-8000-000000000004';
+        fe5 constant uuid := 'e5000000-0000-4000-8000-000000000005';
+      begin
+        insert into auth.users (id) values (r1), (r2), (r3), (r4), (r5);
+        update public.profiles set name = 'R-' || right(id::text, 1) where id in (r1, r2, r3, r4, r5);
+        insert into public.entries (id, owner_id, status, food) values
+          (fe1, r1, 'complete', 'rl share 1'), (fe2, r1, 'complete', 'rl share 2'), (fe3, r1, 'complete', 'rl share 3'),
+          (fe4, r2, 'complete', 'rl share 4'), (fe5, r2, 'complete', 'rl share 5');
+        update public.rate_limits set per_hour = 3, per_day = 10 where key = 'entries';
+        update public.rate_limits set per_hour = 2, per_day = 5 where key in ('wishlist', 'trips', 'place_notes', 'events', 'offers_per_person');
+        v_rep := v_rep
+          -- entries: the hourly limit, a whole request, upserts, back-dated rows
+          || test_harness.line('rate limits: a person can create entries up to the hourly limit', test_harness.as_user(r1, 'authenticated',
+               format($q$with u as (insert into public.entries (id, owner_id, status, food) select gen_random_uuid(), %L, 'draft', 'rl ' || g from generate_series(1, 3) g returning 1) select count(*)::text from u$q$, r1)), '3')
+          || test_harness.line('rate limits: ...but not one more', test_harness.as_user(r1, 'authenticated',
+               format($q$with u as (insert into public.entries (id, owner_id, status, food) values (gen_random_uuid(), %L, 'draft', 'rl extra') returning 1) select count(*)::text from u$q$, r1)), 'ERR:54000')
+          || test_harness.line('rate limits: one request that inserts five is refused as a whole', test_harness.as_user(r2, 'authenticated',
+               format($q$with u as (insert into public.entries (id, owner_id, status, food) select gen_random_uuid(), %L, 'draft', 'bulk ' || g from generate_series(1, 5) g returning 1) select count(*)::text from u$q$, r2)), 'ERR:54000')
+          || test_harness.line('rate limits: ...and leaves nothing behind', test_harness.as_user(r2, 'authenticated', $q$select count(*)::text from public.entries where food like 'bulk %'$q$), '0')
+          || test_harness.line('rate limits: ...and does not use up the allowance', test_harness.as_user(r2, 'authenticated',
+               format($q$with u as (insert into public.entries (id, owner_id, status, food) select gen_random_uuid(), %L, 'draft', 'ok ' || g from generate_series(1, 3) g returning 1) select count(*)::text from u$q$, r2)), '3')
+          || test_harness.line('rate limits: saving an entry that already exists (autosave, an upsert) is not counted', test_harness.as_user(r1, 'authenticated',
+               format($q$with u as (insert into public.entries (id, owner_id, status, food) select id, owner_id, status, 'edited' from public.entries where owner_id = %L and food = 'rl 1' on conflict (id) do update set food = excluded.food returning 1) select count(*)::text from u$q$, r1)), '1')
+          || test_harness.line('rate limits: back-dated rows do not dodge the limit (created_at is not trusted)', test_harness.as_user(r3, 'authenticated',
+               format($q$with u as (insert into public.entries (id, owner_id, status, food, created_at) select gen_random_uuid(), %L, 'draft', 'old ' || g, '2020-01-01' from generate_series(1, 3) g returning 1) select count(*)::text from u$q$, r3)), '3')
+          || test_harness.line('rate limits: ...the fourth back-dated row is refused', test_harness.as_user(r3, 'authenticated',
+               format($q$with u as (insert into public.entries (id, owner_id, status, food, created_at) values (gen_random_uuid(), %L, 'draft', 'old extra', '2020-01-01') returning 1) select count(*)::text from u$q$, r3)), 'ERR:54000')
+          -- the other tables
+          || test_harness.line('rate limits: want-to-try items stop at the limit (2 allowed)', test_harness.as_user(r4, 'authenticated',
+               format($q$with u as (insert into public.wishlist (id, owner_id, kind, title) select gen_random_uuid(), %L, 'place', 'w' || g from generate_series(1, 2) g returning 1) select count(*)::text from u$q$, r4)), '2')
+          || test_harness.line('rate limits: ...the third is refused', test_harness.as_user(r4, 'authenticated',
+               format($q$with u as (insert into public.wishlist (id, owner_id, kind, title) values (gen_random_uuid(), %L, 'place', 'w3') returning 1) select count(*)::text from u$q$, r4)), 'ERR:54000')
+          || test_harness.line('rate limits: trips stop at the limit (2 allowed)', test_harness.as_user(r4, 'authenticated',
+               format($q$with u as (insert into public.trips (id, owner_id, name) select gen_random_uuid(), %L, 't' || g from generate_series(1, 2) g returning 1) select count(*)::text from u$q$, r4)), '2')
+          || test_harness.line('rate limits: ...the third is refused', test_harness.as_user(r4, 'authenticated',
+               format($q$with u as (insert into public.trips (id, owner_id, name) values (gen_random_uuid(), %L, 't3') returning 1) select count(*)::text from u$q$, r4)), 'ERR:54000')
+          || test_harness.line('rate limits: place notes stop at the limit (2 new places)', test_harness.as_user(r4, 'authenticated',
+               format($q$with u as (insert into public.place_notes (owner_id, place_name, note) select %L, 'p' || g, 'n' from generate_series(1, 2) g returning 1) select count(*)::text from u$q$, r4)), '2')
+          || test_harness.line('rate limits: ...a third new place is refused', test_harness.as_user(r4, 'authenticated',
+               format($q$with u as (insert into public.place_notes (owner_id, place_name, note) values (%L, 'p3', 'n') returning 1) select count(*)::text from u$q$, r4)), 'ERR:54000')
+          || test_harness.line('rate limits: ...but editing a note that exists is not counted', test_harness.as_user(r4, 'authenticated',
+               format($q$with u as (insert into public.place_notes (owner_id, place_name, note) values (%L, 'p1', 'changed') on conflict (owner_id, place_name) do update set note = excluded.note returning 1) select count(*)::text from u$q$, r4)), '1')
+          || test_harness.line('rate limits: usage events over the limit are dropped silently, with no error', test_harness.as_user(r5, 'authenticated',
+               format($q$with u as (insert into public.events (user_id, name) select %L, 'rl_test' from generate_series(1, 4) returning 1) select count(*)::text from u$q$, r5)), '2')
+          -- the same person again and again
+          || test_harness.line('rate limits: a person can share with the same other person up to the limit', test_harness.as_user(r1, 'authenticated',
+               format($q$with u as (insert into public.shares (entry_id, shared_by, shared_with) select e, %L, %L from unnest(array[%L, %L]::uuid[]) e returning 1) select count(*)::text from u$q$, r1, r5, fe1, fe2)), '2')
+          || test_harness.line('rate limits: ...a third share to the same person is refused', test_harness.as_user(r1, 'authenticated',
+               format($q$with u as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from u$q$, fe3, r1, r5)), 'ERR:54000')
+          || test_harness.line('rate limits: ...another sender is unaffected', test_harness.as_user(r2, 'authenticated',
+               format($q$with u as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from u$q$, fe4, r2, r5)), '1')
+          -- who can see and change the numbers
+          || test_harness.line('rate limits: a signed-in person cannot read the table of limits', test_harness.as_user(r1, 'authenticated', $q$select count(*)::text from public.rate_limits$q$), 'ERR:42501')
+          || test_harness.line('rate limits: ...nor the counters', test_harness.as_user(r1, 'authenticated', $q$select count(*)::text from public.rate_counters$q$), 'ERR:42501')
+          || test_harness.line('rate limits: ...nor the change log', test_harness.as_user(r1, 'authenticated', $q$select count(*)::text from public.rate_limit_changes$q$), 'ERR:42501')
+          || test_harness.line('rate limits: the counting function cannot be called from the app', test_harness.as_user(r1, 'authenticated',
+               format($q$select public.bb_rate_take(%L, 'entries', '')::text$q$, r1)), 'ERR:42501')
+          || test_harness.line('rate limits: an ordinary person cannot use the admin list', test_harness.as_user(r1, 'authenticated', $q$select count(*)::text from public.admin_list_rate_limits()$q$), 'ERR:42501')
+          || test_harness.line('rate limits: the signed-out cannot use the admin list', test_harness.as_user(null, 'anon', $q$select count(*)::text from public.admin_list_rate_limits()$q$), 'ERR:42501')
+          || test_harness.line('rate limits: an ordinary person cannot change a limit', test_harness.as_user(r1, 'authenticated',
+               $q$select public.admin_set_rate_limit('reactions', 20, 100, null, true)::text$q$), 'ERR:42501')
+          || test_harness.line('rate limits: an admin sees all thirteen limits', test_harness.as_user(z, 'authenticated', $q$select count(*)::text from public.admin_list_rate_limits()$q$), '13')
+          || test_harness.line('rate limits: ...with the busiest use this hour', test_harness.as_user(z, 'authenticated',
+               $q$select (busiest_hour >= 3)::text from public.admin_list_rate_limits() where key = 'entries'$q$), 'true')
+          -- changing, validating, resetting
+          || test_harness.line('rate limits: an admin can change a limit', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_rate_limit('reactions', 20, 100, null, true)::text$q$), '')
+          || test_harness.line('rate limits: ...and the new number shows', test_harness.as_user(z, 'authenticated',
+               $q$select per_hour::text from public.admin_list_rate_limits() where key = 'reactions'$q$), '20')
+          || test_harness.line('rate limits: ...and the change is logged with the old number', test_harness.as_user(z, 'authenticated',
+               $q$select (old_values->>'per_hour') || '>' || (new_values->>'per_hour') from public.admin_rate_limit_changes() where key = 'reactions'$q$), '60>20')
+          || test_harness.line('rate limits: an hourly number above the daily one is refused', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_rate_limit('entries', 50, 10, null, true)::text$q$), 'ERR:22023')
+          || test_harness.line('rate limits: zero is refused', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_rate_limit('entries', 0, 10, null, true)::text$q$), 'ERR:22003')
+          || test_harness.line('rate limits: an hourly number on a daily-only limit is refused', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_rate_limit('reports', 5, 20, null, true)::text$q$), 'ERR:22023')
+          || test_harness.line('rate limits: the AI allowance cannot be switched off', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_rate_limit('ai_per_day', null, 5, null, false)::text$q$), 'ERR:22023')
+          || test_harness.line('rate limits: an unknown limit is refused', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_rate_limit('nonsense', 1, 2, null, true)::text$q$), 'ERR:P0002')
+          || test_harness.line('rate limits: an admin can reset a limit to its original numbers', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_reset_rate_limit('reactions')::text$q$), '')
+          || test_harness.line('rate limits: ...back to sixty an hour', test_harness.as_user(z, 'authenticated',
+               $q$select per_hour::text from public.admin_list_rate_limits() where key = 'reactions'$q$), '60')
+          || test_harness.line('rate limits: ...and the reset is logged too', test_harness.as_user(z, 'authenticated',
+               $q$select count(*)::text from public.admin_rate_limit_changes() where key = 'reactions'$q$), '2')
+          -- switching off, and the older limits reading the same table
+          || test_harness.line('rate limits: an admin can switch a limit off', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_rate_limit('entries', 3, 10, null, false)::text$q$), '')
+          || test_harness.line('rate limits: ...and a person at the old limit can create again', test_harness.as_user(r3, 'authenticated',
+               format($q$with u as (insert into public.entries (id, owner_id, status, food) values (gen_random_uuid(), %L, 'draft', 'while off') returning 1) select count(*)::text from u$q$, r3)), '1')
+          || test_harness.line('rate limits: switched back on, the limit applies again', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_rate_limit('entries', 3, 10, null, true)::text$q$), '')
+          || test_harness.line('rate limits: ...and the person at the limit is refused', test_harness.as_user(r3, 'authenticated',
+               format($q$with u as (insert into public.entries (id, owner_id, status, food) values (gen_random_uuid(), %L, 'draft', 'after on') returning 1) select count(*)::text from u$q$, r3)), 'ERR:54000')
+          || test_harness.line('rate limits: the new-people limit for a new account follows the table', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_rate_limit('new_people_shares', null, 20, 1, true)::text$q$), '')
+          || test_harness.line('rate limits: ...a brand-new account may now reach only one new person', test_harness.as_user(r2, 'authenticated',
+               format($q$with u as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from u$q$, fe5, r2, r4)), 'ERR:54000')
+          || test_harness.line('rate limits: ...and after a reset, the original five', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_reset_rate_limit('new_people_shares')::text$q$), '')
+          || test_harness.line('rate limits: ...the same share goes through', test_harness.as_user(r2, 'authenticated',
+               format($q$with u as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from u$q$, fe5, r2, r4)), '1')
+          || test_harness.line('rate limits: the AI allowance follows the table', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_rate_limit('ai_per_day', null, 2, null, true)::text$q$), '')
+          || test_harness.line('rate limits: ...two AI requests are allowed', test_harness.as_user(r4, 'authenticated',
+               $q$select (public.ai_take_slot(5)->>'ok') || (public.ai_take_slot(5)->>'ok')$q$), 'truetrue')
+          || test_harness.line('rate limits: ...the third is refused, and the limit reported is the table''s', test_harness.as_user(r4, 'authenticated',
+               $q$select (public.ai_take_slot(5)->>'ok') || ',' || (public.ai_take_slot(5)->>'limit')$q$), 'false,2');
+
+        -- invitation records, and the brake that fails open
+        update public.rate_limits set per_hour = 2, per_day = 5 where key = 'invites_total';
+        v_rep := v_rep
+          || test_harness.line('rate limits: invitation records stop at the limit (2 allowed)', test_harness.as_user(r5, 'authenticated',
+               format($q$with u as (insert into public.invites (invited_by, invited_phone, channel) select %L, '+15550001111', 'sms' from generate_series(1, 2) returning 1) select count(*)::text from u$q$, r5)), '2')
+          || test_harness.line('rate limits: ...a third is refused', test_harness.as_user(r5, 'authenticated',
+               format($q$with u as (insert into public.invites (invited_by, invited_phone, channel) values (%L, '+15550001111', 'sms') returning 1) select count(*)::text from u$q$, r5)), 'ERR:54000');
+        -- If the counting itself breaks, writes must still go through: the limit is a brake, not a gate.
+        alter table public.rate_counters rename to rate_counters_off;
+        v_rep := v_rep
+          || test_harness.line('rate limits: if the counting breaks, a save still goes through', test_harness.as_user(r5, 'authenticated',
+               format($q$with u as (insert into public.entries (id, owner_id, status, food) values (gen_random_uuid(), %L, 'draft', 'while broken') returning 1) select count(*)::text from u$q$, r5)), '1');
+        alter table public.rate_counters_off rename to rate_counters;
+      end;
+    end if;
+
+    -- ---------- the forged-notification route is closed (036) ----------
+    if exists (select 1 from pg_indexes where schemaname = 'public' and indexname = 'notifications_one_nudge') then
+      declare
+        q1 constant uuid := 'a6000000-0000-4000-8000-000000000001';
+        q2 constant uuid := 'a6000000-0000-4000-8000-000000000002';
+        q3 constant uuid := 'a6000000-0000-4000-8000-000000000003';
+        m1 constant uuid := 'e6000000-0000-4000-8000-000000000001';
+        m2 constant uuid := 'e6000000-0000-4000-8000-000000000002';
+        m3 constant uuid := 'e6000000-0000-4000-8000-000000000003';
+        n1 constant uuid := 'e6000000-0000-4000-8000-000000000011';
+        n2 constant uuid := 'e6000000-0000-4000-8000-000000000012';
+        n3 constant uuid := 'e6000000-0000-4000-8000-000000000013';
+        w1 constant uuid := 'e6000000-0000-4000-8000-000000000021';
+      begin
+        insert into auth.users (id) values (q1), (q2), (q3);
+        update public.profiles set name = 'Q-' || right(id::text, 1) where id in (q1, q2, q3);
+        insert into public.entries (id, owner_id, status, food, place_name, ate_on) values
+          (m1, q1, 'complete', 'q1 meal 1', 'Place Q', current_date), (m2, q1, 'complete', 'q1 meal 2', 'Place Q', current_date),
+          (m3, q1, 'complete', 'q1 meal 3', 'Place Q', current_date),
+          (n1, q2, 'complete', 'q2 PRIVATE 1', 'Place Q', current_date), (n2, q2, 'complete', 'q2 PRIVATE 2', 'Place Q', current_date),
+          (n3, q2, 'complete', 'q2 PRIVATE 3', 'Place Q', current_date),
+          (w1, q3, 'complete', 'q3 meal', 'Place Q', current_date);
+        -- q1 and q2 are connected (an accepted share of one entry); q3 is a stranger to both
+        insert into public.shares (entry_id, shared_by, shared_with, status) values (n1, q2, q1, 'accepted');
+        update public.rate_limits set per_hour = 2, per_day = 5 where key = 'duplicate_reports';
+        v_rep := v_rep
+          || test_harness.line('036: a person cannot forge a "possible duplicate" notice for themselves', test_harness.as_user(q3, 'authenticated',
+               format($q$with i as (insert into public.notifications (user_id, type, entry_id, other_user_id, other_entry_id, message) values (%L, 'possible_duplicate_unshared', %L, %L, %L, 'forged') returning 1) select count(*)::text from i$q$, q3, w1, q2, n2)), 'ERR:42501')
+          || test_harness.line('036: ...nor a "shared with you" or "share request" notice', test_harness.as_user(q3, 'authenticated',
+               format($q$with i as (insert into public.notifications (user_id, type, message) values (%L, 'share_request', 'forged') returning 1) select count(*)::text from i$q$, q3)), 'ERR:42501')
+          || test_harness.line('036: the forged route to a stranger''s entry stays shut (no matching notice)', test_harness.as_user(q3, 'authenticated',
+               format($q$select public.resolve_duplicate_by_removing_mine(%L, %L, true)::text$q$, w1, n2)), 'ERR:P0001')
+          || test_harness.line('036: ...and the stranger''s entry stays unreadable', test_harness.as_user(q3, 'authenticated',
+               format($q$select count(*)::text from public.entries where id = %L$q$, n2)), '0')
+          || test_harness.line('036: a person can still create their own reminder', test_harness.as_user(q1, 'authenticated',
+               format($q$with i as (insert into public.notifications (user_id, type, message) values (%L, 'nudge_week', 'x') returning 1) select count(*)::text from i$q$, q1)), '1')
+          || test_harness.line('036: ...but not the same reminder twice', test_harness.as_user(q1, 'authenticated',
+               format($q$with i as (insert into public.notifications (user_id, type, message) values (%L, 'nudge_week', 'x') returning 1) select count(*)::text from i$q$, q1)), 'ERR:23505')
+          || test_harness.line('036: a person can mark their own notification done', test_harness.as_user(q1, 'authenticated',
+               format($q$with u as (update public.notifications set status = 'actioned' where user_id = %L and type = 'nudge_week' returning 1) select count(*)::text from u$q$, q1)), '1')
+          || test_harness.line('036: ...but cannot change its kind afterwards', test_harness.as_user(q1, 'authenticated',
+               format($q$with u as (update public.notifications set type = 'possible_duplicate_unshared' where user_id = %L returning 1) select count(*)::text from u$q$, q1)), 'ERR:42501')
+          || test_harness.line('036: ...nor its entry links', test_harness.as_user(q1, 'authenticated',
+               format($q$with u as (update public.notifications set other_entry_id = %L where user_id = %L returning 1) select count(*)::text from u$q$, n2, q1)), 'ERR:42501')
+          -- the duplicate report itself
+          || test_harness.line('036: a duplicate report of an unknown kind is refused', test_harness.as_user(q1, 'authenticated',
+               format($q$select public.report_possible_duplicate(%L, %L, %L, 'shared_with_you', 'm')::text$q$, m1, q2, n1)), 'ERR:22023')
+          || test_harness.line('036: ...and one with a message over 500 characters', test_harness.as_user(q1, 'authenticated',
+               format($q$select public.report_possible_duplicate(%L, %L, %L, 'possible_duplicate', repeat('x', 501))::text$q$, m1, q2, n1)), 'ERR:22001')
+          || test_harness.line('036: ...and one with no message', test_harness.as_user(q1, 'authenticated',
+               format($q$select public.report_possible_duplicate(%L, %L, %L, 'possible_duplicate', null)::text$q$, m1, q2, n1)), 'ERR:22001')
+          || test_harness.line('036: ...and one aimed at the caller''s own entry', test_harness.as_user(q1, 'authenticated',
+               format($q$select public.report_possible_duplicate(%L, %L, %L, 'possible_duplicate', 'm')::text$q$, m1, q1, m2)), 'ERR:22023')
+          || test_harness.line('036: a stranger cannot put a notice in anyone''s bell', test_harness.as_user(q3, 'authenticated',
+               format($q$select public.report_possible_duplicate(%L, %L, %L, 'possible_duplicate', 'm')::text$q$, w1, q2, n2)), 'ERR:42501')
+          || test_harness.line('036: ...and nothing reached the bell', test_harness.as_user(q2, 'authenticated', format($q$select count(*)::text from public.notifications where other_user_id = %L$q$, q3)), '0')
+          || test_harness.line('036: a connected person can report a look-alike', test_harness.as_user(q1, 'authenticated',
+               format($q$select 'ok' from (select public.report_possible_duplicate(%L, %L, %L, 'possible_duplicate', 'm')) x$q$, m1, q2, n1)), 'ok')
+          || test_harness.line('036: ...and the other person is told', test_harness.as_user(q2, 'authenticated', format($q$select count(*)::text from public.notifications where type = 'possible_duplicate' and entry_id = %L and other_entry_id = %L$q$, n1, m1)), '1')
+          || test_harness.line('036: a second report is allowed', test_harness.as_user(q1, 'authenticated',
+               format($q$select 'ok' from (select public.report_possible_duplicate(%L, %L, %L, 'possible_duplicate', 'm')) x$q$, m2, q2, n2)), 'ok')
+          || test_harness.line('036: ...a third is stopped by the duplicate-report limit (2 an hour here)', test_harness.as_user(q1, 'authenticated',
+               format($q$select public.report_possible_duplicate(%L, %L, %L, 'possible_duplicate', 'm')::text$q$, m3, q2, n3)), 'ERR:54000');
+      end;
+    end if;
 
     raise exception 'UNDO_MATRIX';   -- throw the throw-away people away
   exception when others then
