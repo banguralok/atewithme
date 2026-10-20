@@ -132,7 +132,9 @@ test('the report reasons the app offers equal the ones the database accepts', ()
 test('the limits in the app\'s message match the database', () => {
   assert.match(MIGRATION, /then 5 else 20 end/);
   assert.match(MIGRATION, /errcode = '54000'/);
-  assert.match(ENTRY_VIEW, /20 a day, 5 for a brand-new account/);
+  // The numbers are now set by the admin (migration 035), so the app's message must not quote them.
+  assert.doesNotMatch(ENTRY_VIEW, /20 a day, 5 for a brand-new account/);
+  assert.match(ENTRY_VIEW, /reached today's limit for sharing with new people\./);
   assert.match(MIGRATION, />= 20 then/, 'at most 20 reports a day');
 });
 

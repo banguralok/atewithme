@@ -656,8 +656,13 @@ document.addEventListener('atewithme:ready', async () => {
       importExportStatus.classList.remove('error');
       const result = await AteWithMeStorage.importFromJson(reader.result, 'merge');
       if (result.ok) {
-        importExportStatus.textContent = `✅ Imported ${result.count} entr${result.count === 1 ? 'y' : 'ies'}.`;
-        importExportStatus.classList.remove('error');
+        if (result.stoppedByLimit) {
+          importExportStatus.textContent = `⏸ Imported ${result.count} of ${result.total}. You've reached the speed limit for saving entries. Wait a while, then import the same file again: what is already in is skipped.`;
+          importExportStatus.classList.add('error');
+        } else {
+          importExportStatus.textContent = `✅ Imported ${result.count} entr${result.count === 1 ? 'y' : 'ies'}.`;
+          importExportStatus.classList.remove('error');
+        }
         await refreshEntriesCache();
         render();
       } else {

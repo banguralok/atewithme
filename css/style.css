@@ -1784,6 +1784,16 @@
   .insights-table th, .insights-table td { padding: 11px 16px; text-align: start; border-block-end: 1px solid var(--line); white-space: nowrap; }
   .insights-table th { position: sticky; inset-block-start: 0; font: 500 .66rem var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); background: color-mix(in oklab, var(--surface-solid) 90%, transparent); }
   .insights-table tr:last-child td { border-block-end: 0; }
+  /* The admin's Rate limits page (limits.html) */
+  .limits-table { min-inline-size: 980px; }
+  .limits-table th, .limits-table td { vertical-align: middle; }
+  .limits-table th.limits-name { position: static; text-transform: none; letter-spacing: normal; font: inherit; color: var(--text); background: none; white-space: normal; min-inline-size: 18rem; max-inline-size: 34rem; }
+  .limits-desc { display: block; margin-block-start: 4px; font-size: .78rem; font-weight: 400; color: var(--text-3); line-height: 1.4; }
+  .limits-num { inline-size: 6.5rem; padding: 6px 10px; }
+  .limits-na { color: var(--text-3); }
+  .limits-off .limits-name strong { text-decoration: line-through; opacity: .7; }
+  .limits-actions { display: flex; gap: 8px; }
+  .limits-btn { padding: 6px 14px; border-radius: 999px; font-weight: 700; cursor: pointer; }
   .insights-empty { padding: 18px; color: var(--text-3); font-style: italic; }
 
   /* ---------- Patterns ---------- */

@@ -58,7 +58,30 @@ const AteWithMeWrites = (() => {
     }
   }
 
+  // A speed limit set by the admin (migration 035) answers "rate_limit_reached". It is final (repeating
+  // cannot help), and the person is told once, by a notice any page shows, in plain words.
+  function isRateLimited(result) {
+    const error = result && result.error;
+    return !!error && /rate_limit_reached/.test(String(error.message || '') + ' ' + String(error.details || ''));
+  }
+
+  function announceRateLimited(result) {
+    if (typeof window === 'undefined' || !window || typeof window.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return;
+    try {
+      window.dispatchEvent(new CustomEvent('atewithme:rate-limited', { detail: { key: String((result.error && result.error.details) || '') } }));
+    } catch (e) { /* the notice is a courtesy; the refusal itself is already returned */ }
+  }
+
   async function write(call, policy) {
+    const result = await writeInner(call, policy);
+    if (result && result.error && isRateLimited(result)) {
+      result.rateLimited = true;
+      announceRateLimited(result);
+    }
+    return result;
+  }
+
+  async function writeInner(call, policy) {
     const p = policy || null;
     let last = null;
     let mustVerify = false;
@@ -88,5 +111,5 @@ const AteWithMeWrites = (() => {
     return last;
   }
 
-  return { write, failureKind, isDuplicate, statusOf, RETRY_DELAYS_MS };
+  return { write, failureKind, isDuplicate, isRateLimited, statusOf, RETRY_DELAYS_MS };
 })();
