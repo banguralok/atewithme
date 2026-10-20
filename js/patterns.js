@@ -632,7 +632,7 @@ document.addEventListener('atewithme:ready', async () => {
   let place = 'all';
 
   rangeChips.innerHTML = years.map((y) => `
-    <button type="button" class="chip small${y === range ? ' selected' : ''}" aria-pressed="${y === range}" data-range="${esc(y)}">${esc(y)}</button>
+    <button type="button" class="chip small${y === range ? ' selected' : ''}" aria-pressed="${y === range}" data-range="${escapeHtml(y)}">${escapeHtml(y)}</button>
   `).join('') + `<button type="button" class="chip small" aria-pressed="false" data-range="all">All time</button>`;
 
   const cities = P.tally(all, (e) => P.cityOf(e));
