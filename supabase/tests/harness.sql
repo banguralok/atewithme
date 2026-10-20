@@ -9,6 +9,8 @@
 --
 -- Install: paste this whole file into the beta stage's SQL editor (or run it
 -- through the Supabase connection with the beta project's id).
+-- After ANY edit: python3 scripts/harness_stamp.py --write, then install the file here again. CI does not rely on
+-- the installed copy (it installs this file inside its own rolled-back transaction), but recording a beta pass does.
 -- Use:
 --   select test_harness.run_matrix(false);   -- before migration 023
 --   select test_harness.run_matrix(true);    -- after  migration 023
@@ -58,6 +60,12 @@ language sql as $l$
       || coalesce(' or ' || p_alt, '') || E'\n'
 $l$;
 
+-- The content stamp of this file (python3 scripts/harness_stamp.py --write keeps it current). run_matrix() prints it
+-- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
+-- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
+create or replace function test_harness.kit_stamp() returns text
+language sql immutable as $k$ select 'sha256:cfcd130903b25904'::text $k$;
+
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
 declare
@@ -69,7 +77,7 @@ declare
   e1 constant uuid := 'e0000000-0000-4000-8000-000000000001';
   e2 constant uuid := 'e0000000-0000-4000-8000-000000000002';
   e3 constant uuid := 'e0000000-0000-4000-8000-000000000003';
-  v_rep  text := '';
+  v_rep  text := 'INFO  test kit ' || test_harness.kit_stamp() || E'\n';
   v_ent  text;
   v_shr  text;
   v_dir  text;
@@ -275,7 +283,7 @@ begin
       || test_harness.line('sweep: an ordinary person sees no runs through the admin reader', test_harness.as_user(b, 'authenticated',
            'select count(*)::text from public.admin_last_job_runs()'), '0')
       || test_harness.line('sweep: an admin sees the run through the admin reader', test_harness.as_user(z, 'authenticated',
-           'select count(*)::text from public.admin_last_job_runs()'), '1')
+           $q$select count(*)::text from public.admin_last_job_runs() where triggered_by = 'cron' and started_at > now() - interval '1 minute'$q$), '1')
       || test_harness.line('sweep: the signed-out cannot call the admin reader', test_harness.as_user(null, 'anon',
            'select count(*)::text from public.admin_last_job_runs()'), 'ERR:42501')
       || test_harness.line('sweep: a signed-in person cannot call the secret check', test_harness.as_user(b, 'authenticated',

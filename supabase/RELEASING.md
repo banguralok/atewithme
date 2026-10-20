@@ -79,7 +79,9 @@ Keep project ids, keys and anything private out of it: the file is served public
 
 `keepalive-beta.yml` runs one trivial query a day so the free beta project is not paused for inactivity (Supabase pauses free projects after a week of low activity).
 
-The CI check runs the test harness that is **installed on the beta project**, not the file in the repo. After editing `supabase/tests/harness.sql`, install the new version on beta (paste it into the beta SQL editor or run it through the Supabase connection with the beta project id), then re-run CI.
+**The test kit CI runs is the one in the repo.** `supabase/ci/beta_check.sh` installs `supabase/tests/harness.sql` from the checkout inside its own transaction (rolled back with everything else), so a stale copy on the beta project cannot make CI pass falsely. The kit carries a content stamp (`test_harness.kit_stamp()`, kept current by `python3 scripts/harness_stamp.py --write`; a test and a CI step fail if you edit the file and forget), `run_matrix` prints it on the first line of every report, and both CI (`scripts/ci/check_report.py`) and `scripts/record_beta_pass.py` refuse a report made by a different kit. CI also warns, without failing, when the copy installed on beta is not the repo's.
+
+After editing `supabase/tests/harness.sql`: run `python3 scripts/harness_stamp.py --write`, then install the file on the beta stage (paste it into the beta SQL editor or run it through the Supabase connection with the beta project id) before you run the matrix to record a beta pass by hand. To prove the installed copy is the repo's, compare `md5(prosrc)` of each function in the `test_harness` schema on beta with the same hash of each function body in the file.
 
 Rules that make the check work: migrations must be transaction-safe (no `CREATE INDEX CONCURRENTLY`), and when applying one to beta with `apply_migration` the name must be the file name without `.sql`, because that is how the check knows a migration is already there.
 

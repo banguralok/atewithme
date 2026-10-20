@@ -12,6 +12,11 @@
 # from the two shared-pooler addresses, so this cannot be pointed at production.
 # BETA_DB_URL (a full connection string) still works as a fallback.
 #
+# The test kit (supabase/tests/harness.sql) is installed from THIS checkout, inside the same transaction, so the
+# checks that run are always the repo's, never a stale copy someone forgot to refresh on beta (audit item 8.9).
+# Beta itself is not changed: the install is rolled back with everything else. If the copy installed on beta differs
+# from the repo's, the run says so (a warning, not a failure) because recording a beta pass by hand uses that copy.
+#
 # A migration "is on beta" when its file name (without .sql) is in
 # supabase_migrations.schema_migrations there; apply_migration on beta must use the
 # file name as the migration name. Migrations must be transaction-safe (no
@@ -39,13 +44,19 @@ pending_files() {   # reads applied names on stdin, prints migration files that 
 
 build_sql() {       # stdin = pending migration files, one per line
   echo '\set ON_ERROR_STOP on'
+  echo '\pset format unaligned'
+  echo '\pset tuples_only on'
+  # which test kit is installed on beta right now (read-only, before the transaction)
+  echo "\\o $OUT/installed_kit.txt"
+  echo "select coalesce((select substring(p.prosrc from 'sha256:[0-9a-f]{16}') from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'test_harness' and p.proname = 'kit_stamp'), 'none');"
+  echo '\o'
   echo 'begin;'
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     echo "\\echo applying $f"; echo "\\i $f"
   done
-  echo '\pset format unaligned'
-  echo '\pset tuples_only on'
+  echo '\echo installing the test kit from supabase/tests/harness.sql (rolled back with everything else)'
+  echo '\i supabase/tests/harness.sql'
   echo "\\o $OUT/matrix.txt"
   echo 'select test_harness.run_matrix(true);'
   echo "\\o $OUT/perf.txt"
@@ -129,4 +140,4 @@ printf '%s\n' "$pending" | build_sql > "$OUT/run.sql"
 "${PSQL[@]}" -f "$OUT/run.sql"
 
 # shellcheck disable=SC2086  # file names have no spaces; word splitting is intended
-python3 scripts/ci/check_report.py "$OUT/matrix.txt" "$OUT/perf.txt" $pending
+python3 scripts/ci/check_report.py "$OUT/matrix.txt" "$OUT/perf.txt" "$OUT/installed_kit.txt" $pending

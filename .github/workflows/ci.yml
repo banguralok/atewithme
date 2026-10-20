@@ -34,11 +34,14 @@ jobs:
         run: python3 .claude/hooks/test_guard.py
       - name: Verified migrations were not edited
         run: python3 scripts/release_status.py --fail-on-changed
+      - name: Beta test kit carries a current stamp
+        run: python3 scripts/harness_stamp.py --check
       - name: Beta check script is well-formed
         run: |
           bash -n supabase/ci/beta_check.sh
           bash supabase/ci/beta_check.sh --print-sql > /tmp/beta-sql.txt
           test "$(wc -l < /tmp/beta-sql.txt)" -ge 8
+          grep -qF 'supabase/tests/harness.sql' /tmp/beta-sql.txt
 
   app-tests:
     name: App tests
