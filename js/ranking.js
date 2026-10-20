@@ -2,7 +2,7 @@
 function miniEntryRowHtml(entry) {
   const photo = entry.photos && entry.photos[0];
   const thumbHtml = photo
-    ? `<img class="ranking-thumb" src="${photo.thumbUrl || photo.url}" alt="">`
+    ? `<img class="ranking-thumb" src="${escapeHtml(photo.thumbUrl || photo.url)}" alt="">`
     : `<div class="ranking-thumb-placeholder" aria-hidden="true">${AteWithMeIcons.svg('camera')}</div>`;
   return `
     <div class="ranking-row">
@@ -97,7 +97,7 @@ function buildTasteEvolution(entries) {
     const bits = [topCuisine, avg ? `avg ${avg} ★` : null].filter(Boolean).join(' · ');
     return `
       <div class="bar-row">
-        <div class="bar-row-label"><span>${escapeHtml(bucket.label)}</span><span>${bits}</span></div>
+        <div class="bar-row-label"><span>${escapeHtml(bucket.label)}</span><span>${escapeHtml(bits)}</span></div>
       </div>
     `;
   }).join('');
@@ -152,7 +152,7 @@ document.addEventListener('atewithme:ready', async () => {
       row.className = 'ranking-row';
       const photo = entry.photos && entry.photos[0];
       const thumbHtml = photo
-        ? `<img class="ranking-thumb" src="${photo.thumbUrl || photo.url}" alt="">`
+        ? `<img class="ranking-thumb" src="${escapeHtml(photo.thumbUrl || photo.url)}" alt="">`
         : `<div class="ranking-thumb-placeholder" aria-hidden="true">${AteWithMeIcons.svg('camera')}</div>`;
 
       row.innerHTML = `

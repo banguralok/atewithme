@@ -66,7 +66,7 @@ document.addEventListener('atewithme:ready', async () => {
     const tripEntries = entriesOfTrip(trip);
     const photos = coverEntriesOfTrip(trip).map((e) => e.photos[0]);
     const thumbsHtml = photos.length
-      ? `<div class="trip-thumb-stack">${photos.map((p) => `<img src="${p.thumbUrl || p.url}" alt="">`).join('')}</div>`
+      ? `<div class="trip-thumb-stack">${photos.map((p) => `<img src="${escapeHtml(p.thumbUrl || p.url)}" alt="">`).join('')}</div>`
       : `<div class="ranking-thumb-placeholder">✈️</div>`;
     return `
       <a href="trip-view.html?id=${encodeURIComponent(trip.id)}" class="ranking-row">

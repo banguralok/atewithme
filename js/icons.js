@@ -72,7 +72,7 @@ const AteWithMeIcons = (() => {
     const inner = PATHS[name];
     if (!inner) return '';
     const cls = extraClass ? `icn ${extraClass}` : 'icn';
-    return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${inner}</svg>`;
+    return `<svg class="${escapeHtml(cls)}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${inner}</svg>`;
   }
 
   // Fills every <span data-icon="..."> under `root`. Safe to call repeatedly —

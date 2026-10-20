@@ -65,7 +65,7 @@ function renderOnThisDay(entries) {
   container.innerHTML = matches.map(({ entry, yearsAgo }) => {
     const photo = entry.photos && entry.photos[0];
     const thumbHtml = photo
-      ? `<img class="on-this-day-photo" src="${photo.thumbUrl || photo.url}" alt="">`
+      ? `<img class="on-this-day-photo" src="${escapeHtml(photo.thumbUrl || photo.url)}" alt="">`
       : `<div class="on-this-day-photo-placeholder" aria-hidden="true">${AteWithMeIcons.svg('camera')}</div>`;
     const metaBits = [entry.placeName, ratingStarsLabel(entry.rating)].filter(Boolean).join(' · ');
     return `
@@ -402,7 +402,7 @@ document.addEventListener('atewithme:ready', async () => {
 
       // Chips: the few that say the most. Everything else is a quiet "+N".
       const chips = [];
-      if (stars) chips.push(`<span class="entry-rating" aria-label="Rated ${entry.rating} out of 5">${escapeHtml(stars)}</span>`);
+      if (stars) chips.push(`<span class="entry-rating" aria-label="Rated ${escapeHtml(entry.rating)} out of 5">${escapeHtml(stars)}</span>`);
       if (mealLabel) chips.push(`<span class="entry-tag">${escapeHtml(mealLabel)}</span>`);
       if (cuisLabel) chips.push(`<span class="entry-tag">${escapeHtml(cuisLabel)}</span>`);
       if (reasonLabelText) chips.push(`<span class="entry-tag">${escapeHtml(reasonLabelText)}</span>`);

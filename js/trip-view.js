@@ -56,7 +56,7 @@ document.addEventListener('atewithme:ready', async () => {
       <div class="stat-tile"><div class="stat-tile-value">${entries.length}</div><div class="stat-tile-label">Meals</div></div>
       <div class="stat-tile"><div class="stat-tile-value">${places.size}</div><div class="stat-tile-label">Places</div></div>
       <div class="stat-tile"><div class="stat-tile-value" style="font-size: 1.1rem;">${escapeHtml(dateRange)}</div><div class="stat-tile-label">Dates</div></div>
-      <div class="stat-tile"><div class="stat-tile-value" style="font-size: 1.3rem;">${topCuisine ? cuisineLabel(topCuisine[0]) : '—'}</div><div class="stat-tile-label">Top Cuisine</div></div>
+      <div class="stat-tile"><div class="stat-tile-value" style="font-size: 1.3rem;">${topCuisine ? escapeHtml(cuisineLabel(topCuisine[0])) : '—'}</div><div class="stat-tile-label">Top Cuisine</div></div>
     `;
   }
 

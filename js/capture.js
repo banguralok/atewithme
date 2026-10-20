@@ -770,7 +770,7 @@ document.addEventListener('atewithme:ready', async () => {
       const value = entry[field];
       const known = isKnown(map, value);
       const isOther = other && (otherOpen[field] || (!!value && !known));
-      const items = Object.entries(map).map(([v, l]) => `<button type="button" class="chip" data-v="${esc(v)}" aria-pressed="${value === v}">${label(v, l)}</button>`);
+      const items = Object.entries(map).map(([v, l]) => `<button type="button" class="chip" data-v="${esc(v)}" aria-pressed="${value === v}">${esc(label(v, l))}</button>`);
       if (other) items.push(`<button type="button" class="chip" data-v="__other" aria-pressed="${isOther}">✏️ Something else</button>`);
       box.innerHTML = items.join('');
       if (otherWrap) {
@@ -960,7 +960,7 @@ document.addEventListener('atewithme:ready', async () => {
     $('wo-family').hidden = !showFam;
     $('wo-family-chips').innerHTML = familyMembers.map((m) => {
       const rel = familyRelationshipLabel(m.relationship); const icon = rel ? rel.split(' ')[0] : '👤';
-      return `<button type="button" class="chip" data-f="${esc(m.id)}" aria-pressed="${entry.companionFamilyIds.includes(m.id)}">${icon} ${esc(familyMemberDisplayName(m))}</button>`;
+      return `<button type="button" class="chip" data-f="${esc(m.id)}" aria-pressed="${entry.companionFamilyIds.includes(m.id)}">${esc(icon)} ${esc(familyMemberDisplayName(m))}</button>`;
     }).join('');
     const solo = sel.has('solo') && sel.size === 1;
     $('wo-names-section').hidden = solo || sel.size === 0;
@@ -1150,7 +1150,7 @@ document.addEventListener('atewithme:ready', async () => {
   const rank = single('v-rank', RANK_LABELS, 'personalRank');
   function verdictRender() {
     const sel = new Set(entry.likedQualities);
-    $('v-liked').innerHTML = [...Object.entries(LIKED_QUALITY_LABELS), ['other', '✏️ Something else']].map(([v, l]) => `<button type="button" class="chip" data-q="${v}" aria-pressed="${sel.has(v)}">${l}</button>`).join('');
+    $('v-liked').innerHTML = [...Object.entries(LIKED_QUALITY_LABELS), ['other', '✏️ Something else']].map(([v, l]) => `<button type="button" class="chip" data-q="${esc(v)}" aria-pressed="${sel.has(v)}">${esc(l)}</button>`).join('');
     $('v-other-wrap').hidden = !sel.has('other'); if (sel.has('other')) $('v-other').value = entry.likedOther || '';
     $('v-stars').innerHTML = [1, 2, 3, 4, 5].map((n) => `<button type="button" class="star${entry.rating >= n ? ' filled' : ''}" data-s="${n}" aria-label="Rate ${n} star${n === 1 ? '' : 's'}" aria-pressed="${entry.rating >= n}">★</button>`).join('');
     $('v-hint').textContent = RATING_HINTS[entry.rating] || '';
@@ -1188,7 +1188,7 @@ document.addEventListener('atewithme:ready', async () => {
     const list = $('mv-list');
     list.innerHTML = entry.videos.map((v, i) => {
       const icon = v.kind === 'file' ? '🎬' : linkPlatformLabel(v.url).split(' ')[0];
-      return `<div class="video-row"><div class="video-row-icon">${icon}</div><span class="video-row-name">${esc(v.kind === 'file' ? v.name : v.url)}</span><button type="button" class="video-row-remove" data-vrm="${i}" aria-label="Remove this video">✕</button></div>`;
+      return `<div class="video-row"><div class="video-row-icon">${esc(icon)}</div><span class="video-row-name">${esc(v.kind === 'file' ? v.name : v.url)}</span><button type="button" class="video-row-remove" data-vrm="${i}" aria-label="Remove this video">✕</button></div>`;
     }).join('');
     const atMax = entry.videos.length >= MAX_VIDEOS;
     $('mv-add').disabled = atMax;

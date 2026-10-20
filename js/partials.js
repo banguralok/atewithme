@@ -125,7 +125,7 @@ function buildSiteHeader(isSignedIn) {
       <a href="notifications.html" class="icon-btn nav-bell" id="nav-bell" aria-label="Notifications">
         ${AteWithMeIcons.svg('bell')}<span class="nav-bell-badge" id="nav-bell-badge" style="display: none;"></span>
       </a>
-      <a href="profile.html" class="nav-avatar" title="${profileLabel}" aria-label="${profileLabel} — profile">${avatar}</a>
+      <a href="profile.html" class="nav-avatar" title="${escapeHtml(profileLabel)}" aria-label="${escapeHtml(profileLabel)} — profile">${escapeHtml(avatar)}</a>
       <a class="btn btn-primary btn-sm nav-new" href="entry.html">${AteWithMeIcons.svg('plus')} New entry</a>
       <button type="button" class="icon-btn nav-signout" id="nav-sign-out" title="Sign out" aria-label="Sign out">${AteWithMeIcons.svg('exit')}</button>
     </div>
@@ -136,9 +136,9 @@ function buildExplorePopover() {
   return `
     <div class="explore-grid">
       ${EXPLORE_ITEMS.map((it) => `
-        <a class="explore-item" href="${it.href}">
+        <a class="explore-item" href="${escapeHtml(it.href)}">
           <span class="tile-ico">${AteWithMeIcons.svg(it.icon)}</span>
-          <span><strong>${it.title}</strong><span>${it.sub}</span></span>
+          <span><strong>${escapeHtml(it.title)}</strong><span>${escapeHtml(it.sub)}</span></span>
         </a>`).join('')}
     </div>
   `;
