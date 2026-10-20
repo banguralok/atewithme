@@ -23,7 +23,7 @@ const AteWithMeGraphView = (() => {
   };
 
   const reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = escapeHtml;
   const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
   const ease = (t) => 1 - Math.pow(1 - t, 3);
 

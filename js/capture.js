@@ -15,15 +15,7 @@
 document.addEventListener('atewithme:ready', async () => {
   const $ = (id) => document.getElementById(id);
   const svg = (name, cls) => AteWithMeIcons.svg(name, cls);
-  const esc = (s) => {
-    const d = document.createElement('div');
-    d.textContent = (s === null || s === undefined) ? '' : String(s);
-    // innerHTML alone leaves a literal quote mark untouched, which can break
-    // out of an HTML attribute (title=/value=/data-*) wherever this text is
-    // placed there rather than as plain content — so both quote styles are
-    // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-    return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  };
+  const esc = escapeHtml;
   const plain = (label) => String(label || '').replace(/^[^\p{L}\p{N}]+/u, '').trim();   // "🍳 Breakfast" → "Breakfast"
   const words = (s) => String(s || '').trim().split(/\s+/).filter(Boolean).length;
 

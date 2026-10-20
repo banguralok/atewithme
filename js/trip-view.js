@@ -1,12 +1,3 @@
-function escapeHtmlTripView(str) {
-  const div = document.createElement('div');
-  div.textContent = str || '';
-  // innerHTML alone leaves a literal quote mark untouched, which can break
-  // out of an HTML attribute (title=/value=/data-*) wherever this text is
-  // placed there rather than as plain content — so both quote styles are
-  // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-  return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 document.addEventListener('atewithme:ready', async () => {
   const params = new URLSearchParams(window.location.search);
@@ -64,7 +55,7 @@ document.addEventListener('atewithme:ready', async () => {
     statsEl.innerHTML = `
       <div class="stat-tile"><div class="stat-tile-value">${entries.length}</div><div class="stat-tile-label">Meals</div></div>
       <div class="stat-tile"><div class="stat-tile-value">${places.size}</div><div class="stat-tile-label">Places</div></div>
-      <div class="stat-tile"><div class="stat-tile-value" style="font-size: 1.1rem;">${escapeHtmlTripView(dateRange)}</div><div class="stat-tile-label">Dates</div></div>
+      <div class="stat-tile"><div class="stat-tile-value" style="font-size: 1.1rem;">${escapeHtml(dateRange)}</div><div class="stat-tile-label">Dates</div></div>
       <div class="stat-tile"><div class="stat-tile-value" style="font-size: 1.3rem;">${topCuisine ? cuisineLabel(topCuisine[0]) : '—'}</div><div class="stat-tile-label">Top Cuisine</div></div>
     `;
   }
@@ -81,7 +72,7 @@ document.addEventListener('atewithme:ready', async () => {
     if (hasPhoto) {
       const count = entry.photos.length;
       return `<a class="entry-media" href="${viewHref}" tabindex="-1" aria-hidden="true">${cover
-        ? `<img src="${escapeHtmlTripView(cover)}" alt="" loading="lazy" decoding="async">`
+        ? `<img src="${escapeHtml(cover)}" alt="" loading="lazy" decoding="async">`
         : ''}${count > 1 ? `<span class="entry-photo-count">${count}</span>` : ''}</a>`;
     }
     return `<a class="entry-media" href="${viewHref}" tabindex="-1" aria-hidden="true">
@@ -110,16 +101,16 @@ document.addEventListener('atewithme:ready', async () => {
           <div class="entry-card-link">
             ${entryMediaHtml(entry, viewHref)}
             <a class="entry-card-main" href="${viewHref}">
-              <h3>${escapeHtmlTripView(title)}</h3>
+              <h3>${escapeHtml(title)}</h3>
               <div class="entry-card-tags">
-                ${entry.placeName ? `<span class="entry-tag">📍 ${escapeHtmlTripView(entry.placeName)}</span>` : ''}
-                ${entry.ateOn ? `<span class="entry-tag">🕰️ ${escapeHtmlTripView(formatDateLabel(entry.ateOn))}</span>` : ''}
+                ${entry.placeName ? `<span class="entry-tag">📍 ${escapeHtml(entry.placeName)}</span>` : ''}
+                ${entry.ateOn ? `<span class="entry-tag">🕰️ ${escapeHtml(formatDateLabel(entry.ateOn))}</span>` : ''}
                 ${entry.rating ? `<span class="entry-tag">${ratingStarsLabel(entry.rating)}</span>` : ''}
               </div>
             </a>
           </div>
           <div class="entry-card-actions">
-            <button type="button" class="entry-icon-btn" title="Remove from trip" aria-label="Remove &quot;${escapeHtmlTripView(title)}&quot; from this trip" data-remove="${escapeHtmlTripView(entry.id)}">✕</button>
+            <button type="button" class="entry-icon-btn" title="Remove from trip" aria-label="Remove &quot;${escapeHtml(title)}&quot; from this trip" data-remove="${escapeHtml(entry.id)}">✕</button>
           </div>
         </div>
       `;
@@ -183,7 +174,7 @@ document.addEventListener('atewithme:ready', async () => {
 
     const keepPlace = addListEl.scrollTop;   // adding a meal must not throw you back to the top of the list
     addListEl.innerHTML = shown.length ? shown.map((e) => `
-      <button type="button" class="chip" data-add="${escapeHtmlTripView(e.id)}" title="${escapeHtmlTripView([e.placeName, e.ateOn].filter(Boolean).join(' · '))}">${escapeHtmlTripView(e.food || 'Untitled entry')}</button>
+      <button type="button" class="chip" data-add="${escapeHtml(e.id)}" title="${escapeHtml([e.placeName, e.ateOn].filter(Boolean).join(' · '))}">${escapeHtml(e.food || 'Untitled entry')}</button>
     `).join('') : '<p class="field-sublabel" style="margin: 6px;">No meals match that search.</p>';
     addListEl.scrollTop = keepPlace;
 

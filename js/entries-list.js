@@ -10,15 +10,6 @@ function relativeTime(isoString) {
   return new Date(isoString).toLocaleDateString();
 }
 
-function escapeHtml(str) {
-  const div = document.createElement('div');
-  div.textContent = str;
-  // innerHTML alone leaves a literal quote mark untouched, which can break
-  // out of an HTML attribute (title=/value=/data-*) wherever this text is
-  // placed there rather than as plain content — so both quote styles are
-  // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-  return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 // Drafts reopen in the one-screen capture editor, with everything already filled in.
 function resumePageFor() {

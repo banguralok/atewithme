@@ -5,15 +5,6 @@ document.addEventListener('atewithme:ready', async () => {
 
   let shownKeys = new Set();
 
-  function escapeHtmlDedupe(str) {
-    const div = document.createElement('div');
-    div.textContent = str || '';
-    // innerHTML alone leaves a literal quote mark untouched, which can break
-    // out of an HTML attribute (title=/value=/data-*) wherever this text is
-    // placed there rather than as plain content — so both quote styles are
-    // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
 
   async function placeNameCounts() {
     const counts = {};
@@ -50,13 +41,13 @@ document.addEventListener('atewithme:ready', async () => {
       card.className = 'dedupe-group-card';
 
       const namesList = group.names
-        .map((n) => `${escapeHtmlDedupe(n)} (${counts[n] || 0})`)
+        .map((n) => `${escapeHtml(n)} (${counts[n] || 0})`)
         .join(', ');
 
       card.innerHTML = `
         <div><strong>Might be the same place:</strong> ${namesList}</div>
         <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-          <input type="text" class="text-input" value="${escapeHtmlDedupe(group.suggestedName)}" data-merge-name style="flex: 1; min-width: 180px;">
+          <input type="text" class="text-input" value="${escapeHtml(group.suggestedName)}" data-merge-name style="flex: 1; min-width: 180px;">
           <button type="button" class="btn btn-primary" data-merge-btn>Merge</button>
           <button type="button" class="btn btn-back" data-skip-btn>Skip</button>
         </div>
@@ -180,13 +171,13 @@ document.addEventListener('atewithme:ready', async () => {
       card.className = 'dedupe-group-card';
 
       const namesList = group.names
-        .map((n) => `${escapeHtmlDedupe(n)} (${counts[n] || 0})`)
+        .map((n) => `${escapeHtml(n)} (${counts[n] || 0})`)
         .join(', ');
 
       card.innerHTML = `
         <div><strong>Might be the same person:</strong> ${namesList}</div>
         <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-          <input type="text" class="text-input" value="${escapeHtmlDedupe(group.suggestedName)}" data-merge-name style="flex: 1; min-width: 180px;">
+          <input type="text" class="text-input" value="${escapeHtml(group.suggestedName)}" data-merge-name style="flex: 1; min-width: 180px;">
           <button type="button" class="btn btn-primary" data-merge-btn>Merge</button>
           <button type="button" class="btn btn-back" data-skip-btn>Skip</button>
         </div>

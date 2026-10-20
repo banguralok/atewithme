@@ -20,15 +20,6 @@ const AteWithMeYear = (() => {
   const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December'];
 
-  function escapeHtmlYear(str) {
-    const div = document.createElement('div');
-    div.textContent = (str === null || str === undefined) ? '' : String(str);
-    // innerHTML alone leaves a literal quote mark untouched, which can break
-    // out of an HTML attribute (title=/value=/data-*) wherever this text is
-    // placed there rather than as plain content — so both quote styles are
-    // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
 
   function mineAndComplete(entries, myId) {
     return entries.filter((e) => (
@@ -166,8 +157,8 @@ const AteWithMeYear = (() => {
         <div class="on-this-day-photo-placeholder">${AteWithMeIcons.svg('calendar')}</div>
         <div class="on-this-day-info">
           <span class="on-this-day-label">Your year in food</span>
-          <strong>${escapeHtmlYear(year)} — ${stats.meals} meal${stats.meals === 1 ? '' : 's'} worth remembering</strong>
-          <span class="on-this-day-meta">${escapeHtmlYear(stats.places)} place${stats.places === 1 ? '' : 's'}, ${escapeHtmlYear(stats.days)} day${stats.days === 1 ? '' : 's'} with something logged</span>
+          <strong>${escapeHtml(year)} — ${stats.meals} meal${stats.meals === 1 ? '' : 's'} worth remembering</strong>
+          <span class="on-this-day-meta">${escapeHtml(stats.places)} place${stats.places === 1 ? '' : 's'}, ${escapeHtml(stats.days)} day${stats.days === 1 ? '' : 's'} with something logged</span>
         </div>
         <div class="on-this-day-actions">
           <a class="link-pill" href="year.html?year=${encodeURIComponent(year)}">See your year</a>
@@ -186,8 +177,8 @@ const AteWithMeYear = (() => {
 
   function tile(value, label) {
     return `<div class="stat-tile">
-      <div class="stat-tile-value">${escapeHtmlYear(value)}</div>
-      <div class="stat-tile-label">${escapeHtmlYear(label)}</div>
+      <div class="stat-tile-value">${escapeHtml(value)}</div>
+      <div class="stat-tile-label">${escapeHtml(label)}</div>
     </div>`;
   }
 
@@ -195,9 +186,9 @@ const AteWithMeYear = (() => {
     const inner = `
       <div class="on-this-day-photo-placeholder">${AteWithMeIcons.svg(icon)}</div>
       <div class="on-this-day-info">
-        <span class="on-this-day-label">${escapeHtmlYear(label)}</span>
-        <strong>${escapeHtmlYear(headline)}</strong>
-        ${sub ? `<span class="on-this-day-meta">${escapeHtmlYear(sub)}</span>` : ''}
+        <span class="on-this-day-label">${escapeHtml(label)}</span>
+        <strong>${escapeHtml(headline)}</strong>
+        ${sub ? `<span class="on-this-day-meta">${escapeHtml(sub)}</span>` : ''}
       </div>
     `;
     return href
@@ -210,7 +201,7 @@ const AteWithMeYear = (() => {
     if (picker) {
       picker.innerHTML = availableYears.map((y) => `
         <button type="button" class="chip small${y === stats.year ? ' selected' : ''}"
-          aria-pressed="${y === stats.year}" data-year="${escapeHtmlYear(y)}">${escapeHtmlYear(y)}</button>
+          aria-pressed="${y === stats.year}" data-year="${escapeHtml(y)}">${escapeHtml(y)}</button>
       `).join('');
       picker.querySelectorAll('[data-year]').forEach((chip) => {
         chip.addEventListener('click', () => {

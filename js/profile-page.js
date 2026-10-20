@@ -130,8 +130,8 @@ document.addEventListener('atewithme:ready', () => {
     trustedList.innerHTML = trusted.map((t) => {
       const p = people.get(t.userId) || {};
       return `<div class="settings-toggle-row" style="align-items:center; justify-content:space-between;">
-        <span>${p.avatar ? escapeHtmlProfile(p.avatar) + ' ' : '👤 '}<strong>${escapeHtmlProfile(p.name || 'Someone')}</strong></span>
-        <button type="button" class="btn btn-back" data-untrust="${escapeHtmlProfile(t.userId)}">Ask me each time</button>
+        <span>${p.avatar ? escapeHtml(p.avatar) + ' ' : '👤 '}<strong>${escapeHtml(p.name || 'Someone')}</strong></span>
+        <button type="button" class="btn btn-back" data-untrust="${escapeHtml(t.userId)}">Ask me each time</button>
       </div>`;
     }).join('');
   }
@@ -163,8 +163,8 @@ document.addEventListener('atewithme:ready', () => {
       const p = people.get(b.userId) || {};
       const label = b.kind === 'mute' ? 'Muted' : 'Blocked';
       return `<div class="settings-toggle-row" style="align-items:center; justify-content:space-between;">
-        <span>${p.avatar ? escapeHtmlProfile(p.avatar) + ' ' : '👤 '}<strong>${escapeHtmlProfile(p.name || 'Someone')}</strong> <span class="field-sublabel">· ${label}</span></span>
-        <button type="button" class="btn btn-back" data-unblock="${escapeHtmlProfile(b.userId)}">${b.kind === 'mute' ? 'Unmute' : 'Unblock'}</button>
+        <span>${p.avatar ? escapeHtml(p.avatar) + ' ' : '👤 '}<strong>${escapeHtml(p.name || 'Someone')}</strong> <span class="field-sublabel">· ${label}</span></span>
+        <button type="button" class="btn btn-back" data-unblock="${escapeHtml(b.userId)}">${b.kind === 'mute' ? 'Unmute' : 'Unblock'}</button>
       </div>`;
     }).join('');
   }
@@ -285,10 +285,10 @@ document.addEventListener('atewithme:ready', () => {
       card.innerHTML = `
         <div class="family-card-icon">${icon}</div>
         <div class="family-card-info">
-          <div class="family-card-name">${escapeHtmlProfile(familyMemberDisplayName(member))}</div>
-          <div class="family-card-meta">${escapeHtmlProfile([relLabel.replace(/^[^ ]+ /, ''), ...dates].filter(Boolean).join(' · '))}</div>
+          <div class="family-card-name">${escapeHtml(familyMemberDisplayName(member))}</div>
+          <div class="family-card-meta">${escapeHtml([relLabel.replace(/^[^ ]+ /, ''), ...dates].filter(Boolean).join(' · '))}</div>
         </div>
-        <button type="button" class="entry-icon-btn" data-remove="${member.id}" aria-label="Remove ${escapeHtmlProfile(familyMemberDisplayName(member))}">🗑️</button>
+        <button type="button" class="entry-icon-btn" data-remove="${member.id}" aria-label="Remove ${escapeHtml(familyMemberDisplayName(member))}">🗑️</button>
       `;
       familyListEl.appendChild(card);
     });
@@ -301,15 +301,6 @@ document.addEventListener('atewithme:ready', () => {
     });
   }
 
-  function escapeHtmlProfile(str) {
-    const div = document.createElement('div');
-    div.textContent = str || '';
-    // innerHTML alone leaves a literal quote mark untouched, which can break
-    // out of an HTML attribute (title=/value=/data-*) wherever this text is
-    // placed there rather than as plain content — so both quote styles are
-    // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
 
   function resetFamilyForm() {
     selectedRelationship = null;

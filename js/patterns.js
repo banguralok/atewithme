@@ -26,11 +26,7 @@ const AteWithMePatterns = (() => {
   const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const MAX_CUISINE_SERIES = 5;
 
-  function esc(str) {
-    const div = document.createElement('div');
-    div.textContent = (str === null || str === undefined) ? '' : String(str);
-    return div.innerHTML;
-  }
+  function esc(str) { return escapeHtml(str); }
 
   // ---------- reading an entry ----------
 

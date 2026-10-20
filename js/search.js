@@ -21,15 +21,6 @@ const AteWithMeSearch = (() => {
   let activeIndex = -1;
   let currentResults = [];
 
-  function escapeHtmlSearch(str) {
-    const div = document.createElement('div');
-    div.textContent = (str === null || str === undefined) ? '' : String(str);
-    // innerHTML alone leaves a literal quote mark untouched, which can break
-    // out of an HTML attribute (title=/value=/data-*) wherever this text is
-    // placed there rather than as plain content — so both quote styles are
-    // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-  }
 
   function ensureEntries() {
     if (entries) return Promise.resolve(entries);
@@ -176,7 +167,7 @@ const AteWithMeSearch = (() => {
     activeIndex = currentResults.length ? 0 : -1;
 
     if (!currentResults.length) {
-      list.innerHTML = `<p class="palette-empty">Nothing matching “${escapeHtmlSearch(query)}”. Try a dish, a person or a place.</p>`;
+      list.innerHTML = `<p class="palette-empty">Nothing matching “${escapeHtml(query)}”. Try a dish, a person or a place.</p>`;
       optionEls = [];
       return;
     }
@@ -184,15 +175,15 @@ const AteWithMeSearch = (() => {
     let lastGroup = null;
     currentResults.forEach((r, i) => {
       if (r.group !== lastGroup) {
-        html += `<div class="palette-group" role="presentation">${escapeHtmlSearch(r.group)}</div>`;
+        html += `<div class="palette-group" role="presentation">${escapeHtml(r.group)}</div>`;
         lastGroup = r.group;
       }
       html += `
         <a class="palette-item" role="option" id="pal-opt-${i}" data-index="${i}" href="${r.href || '#'}" aria-selected="${i === 0}">
           <span class="tile-ico">${AteWithMeIcons.svg(r.icon)}</span>
           <span class="palette-text">
-            <strong>${escapeHtmlSearch(r.label)}</strong>
-            ${r.sub ? `<span>${escapeHtmlSearch(r.sub)}</span>` : ''}
+            <strong>${escapeHtml(r.label)}</strong>
+            ${r.sub ? `<span>${escapeHtml(r.sub)}</span>` : ''}
           </span>
           <span class="palette-hint">${AteWithMeIcons.svg('chev-right')}</span>
         </a>`;

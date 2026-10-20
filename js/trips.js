@@ -1,12 +1,3 @@
-function escapeHtmlTrips(str) {
-  const div = document.createElement('div');
-  div.textContent = str || '';
-  // innerHTML alone leaves a literal quote mark untouched, which can break
-  // out of an HTML attribute (title=/value=/data-*) wherever this text is
-  // placed there rather than as plain content — so both quote styles are
-  // encoded too, same as js/graph-view.js's hand-rolled escaper already does.
-  return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 document.addEventListener('atewithme:ready', async () => {
   const listEl = document.getElementById('trips-list');
@@ -81,7 +72,7 @@ document.addEventListener('atewithme:ready', async () => {
       <a href="trip-view.html?id=${encodeURIComponent(trip.id)}" class="ranking-row">
         ${thumbsHtml}
         <div class="ranking-info">
-          <span style="font-weight: 700; display: block;">${escapeHtmlTrips(trip.name)}</span>
+          <span style="font-weight: 700; display: block;">${escapeHtml(trip.name)}</span>
           <span class="stars">${tripEntries.length} ${tripEntries.length === 1 ? 'entry' : 'entries'}</span>
         </div>
       </a>
