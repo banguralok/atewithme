@@ -876,12 +876,19 @@ const AteWithMeStorage = (() => {
   // Accept-first sharing (migration 032). A share from someone you have not said yes to arrives as an
   // offer that gives you no access until you accept it. Accepting once can also mean "always": that
   // person's later shares then arrive without asking, and any other offers waiting from them come in too.
+  //
+  // A request that can no longer be answered (it expired, or the sender withdrew it) comes back as "no pending
+  // offer" (migration 037 added the expiry). acceptRefusalReason() tells that apart from a failure worth retrying.
+  let lastAcceptRefusal = null;
+  const acceptRefusalReason = () => lastAcceptRefusal;
   async function acceptShare(entryId, always) {
+    lastAcceptRefusal = null;
     if (!entryId) return false;
     const { error } = await AteWithMeWrites.write(
       () => supabaseClient.rpc('accept_share', { p_entry: entryId, p_always: !!always }),
       { idempotent: true }
     );
+    if (error && (error.code === 'P0002' || /no pending offer/.test(String(error.message || '')))) lastAcceptRefusal = 'gone';
     return !error;
   }
 
@@ -1588,6 +1595,7 @@ const AteWithMeStorage = (() => {
     listBlocks,
     hideSharedEntry,
     acceptShare,
+    acceptRefusalReason,
     declineShare,
     listTrusted,
     stopTrusting,

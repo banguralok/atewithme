@@ -46,7 +46,12 @@ document.addEventListener('DOMContentLoaded', () => {
   async function resolveRedirect(fallback) {
     if (!inviteId) return fallback;
     const { data } = await supabaseClient.rpc('claim_pending_invites', { p_invite_id: inviteId });
-    const claimed = data && data[0];
+    const rows = data || [];
+    // An invitation expires after a while (migration 037): the answer says so, and the next page tells the person.
+    if (rows.some((r) => r.share_status === 'expired')) {
+      try { sessionStorage.setItem('atewithme:notice', 'invite-expired'); } catch (e) { /* the notice is a courtesy */ }
+    }
+    const claimed = rows.find((r) => r.share_status !== 'expired');
     if (!claimed || !claimed.claimed_entry_id) return fallback;
     if (claimed.share_status === 'accepted') return `entry-view.html?id=${encodeURIComponent(claimed.claimed_entry_id)}`;
     if (claimed.share_status === 'pending') return 'notifications.html';

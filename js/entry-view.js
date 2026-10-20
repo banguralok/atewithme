@@ -29,7 +29,9 @@ function buildInviteFormHtml(invites) {
   const pendingHtml = (invites || []).map((inv) => {
     const target = inv.invited_phone || inv.invited_email || '';
     const via = inv.channel === 'sms' ? 'texted' : 'emailed';
-    const state = inv.status === 'claimed' ? '✅ opened the invitation' : `⏳ ${via} — waiting for them to open it`;
+    const state = inv.status === 'claimed' ? '✅ opened the invitation'
+      : inv.status === 'expired' ? '⌛ expired — send a new request'
+      : `⏳ ${via} — waiting for them to open it`;
     return `<p class="field-sublabel invite-pending-row" data-claimed-by="${escapeHtml(inv.claimed_by || '')}">${escapeHtml(target)} — <span class="invite-state">${state}</span></p>`;
   }).join('');
   const canPick = typeof AteWithMeInvite !== 'undefined' && AteWithMeInvite.isContactPickerSupported();

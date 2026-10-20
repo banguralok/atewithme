@@ -274,20 +274,35 @@ document.addEventListener('DOMContentLoaded', async () => {
 // One plain notice at a time, whichever page they are on.
 (function () {
   let lastShown = 0;
-  window.addEventListener('atewithme:rate-limited', () => {
-    const now = Date.now();
-    if (now - lastShown < 8000) return;
-    lastShown = now;
+  function showToast(text) {
     const toast = document.createElement('div');
     toast.className = 'streak-toast';
     toast.setAttribute('role', 'status');
-    toast.textContent = "You're going a little fast. Wait a few minutes and try again.";
+    toast.textContent = text;
     document.body.appendChild(toast);
     requestAnimationFrame(() => toast.classList.add('visible'));
     setTimeout(() => {
       toast.classList.remove('visible');
       setTimeout(() => toast.remove(), 400);
     }, 6000);
+  }
+  window.addEventListener('atewithme:rate-limited', () => {
+    const now = Date.now();
+    if (now - lastShown < 8000) return;
+    lastShown = now;
+    showToast("You're going a little fast. Wait a few minutes and try again.");
+  });
+
+  // A short note left by the page before this one (a fixed list of messages, never text from a link or the
+  // database): the invitation just followed had expired (migration 037).
+  const NOTICES = { 'invite-expired': 'That invitation has expired. Ask them to send you a new one.' };
+  document.addEventListener('atewithme:ready', () => {
+    let key = null;
+    try {
+      key = sessionStorage.getItem('atewithme:notice');
+      sessionStorage.removeItem('atewithme:notice');
+    } catch (e) { return; }
+    if (key && Object.prototype.hasOwnProperty.call(NOTICES, key)) showToast(NOTICES[key]);
   });
 })();
 

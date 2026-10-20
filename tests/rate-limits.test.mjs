@@ -1,18 +1,19 @@
-// Per-person speed limits (audit items 8.1 and 9.3) and the closing of the forged-notification route found while
-// building them (migration 036). The rules themselves run in the database and are exercised for real by the
+// Per-person speed limits (audit items 8.1 and 9.3), the closing of the forged-notification route found while
+// building them (migration 036), and the expiry of invitations and unanswered shares (migration 037). The rules themselves run in the database and are exercised for real by the
 // matrix in supabase/tests/harness.sql (beta stage). These tests pin everything around them that must not drift:
 // that every table a person can write to is guarded, that the numbers in the migration, the demo and the page
 // agree, that the guards fail open and the secrets stay closed, and that the app and the admin page behave.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { loadStorage, ME } from './helpers/fake-client.mjs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const code = (sql) => sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
 const M35 = code(read('supabase/migrations/035_rate_limits.sql'));
 const M36 = code(read('supabase/migrations/036_close_forged_notifications.sql'));
+const M37 = code(read('supabase/migrations/037_invitations_and_offers_expire.sql'));
 const HARNESS = read('supabase/tests/harness.sql').replace(/''/g, "'");      // the kit writes an apostrophe as two
 const FAKE = read('dev/fake-supabase.js');
 const LIMITS_JS = read('js/limits.js');
@@ -212,14 +213,14 @@ test('a journal import stops at the speed limit, says how far it got, and counts
 });
 
 // ---------- the admin page ----------
-function loadPage({ admin = true, rpc } = {}) {
+function loadPage({ admin = true, rpc, confirm = () => true } = {}) {
   const els = {};
   const el = (id) => (els[id] ||= { id, style: {}, innerHTML: '', textContent: '', classList: { add() {}, remove() {}, toggle() {} }, listeners: {}, addEventListener(t, f) { (this.listeners[t] ||= []).push(f); } });
   const ready = [];
   const ctx = vm.createContext({
     console, Date, Number, String, Promise, Math, JSON, RegExp,
     document: { getElementById: el, addEventListener: (t, f) => { if (t === 'atewithme:ready') ready.push(f); } },
-    window: { confirm: () => true },
+    window: { confirm },
     AteWithMeProfile: { get: () => ({ isAdmin: admin }) },
     supabaseClient: { rpc },
   });
@@ -336,7 +337,234 @@ test('the page exists with the same protections as the other admin page', () => 
 test('the admin tables are in the matrix, and the matrix checks the attacks, not just the happy path', () => {
   for (const must of ['a person cannot forge a "possible duplicate" notice', 'a stranger cannot put a notice in anyone\'s bell',
     'one request that inserts five is refused as a whole', 'back-dated rows do not dodge the limit', 'if the counting breaks, a save still goes through',
-    'the forged route to a stranger\'s entry stays shut', 'cannot change its kind afterwards', 'saving an entry that already exists (autosave, an upsert) is not counted']) {
+    'the forged route to a stranger\'s entry stays shut', 'cannot change its kind afterwards', 'saving an entry that already exists (autosave, an upsert) is not counted',
+    // 037: expiry, and the date a row was made
+    'a share waiting 61 days no longer shows who offered it', 'a link 31 days old says it expired', '...one waiting 61 days cannot',
+    '...nor with "always accept" on it', '...accepted shares are never removed, however old', 'the link 31 days old is refused again at once',
+    'a back-dated share is stamped with today', 'a future-dated invitation is stamped with now', 'a back-dated report is stamped with today',
+    'back-dated shares do not dodge the new-people limit', 'the stamping trigger fires first on shares, invitations and reports',
+    'an ordinary person cannot run the clean-up', 'the speed-limit setter refuses an expiry setting', 'the table refuses an expiry of 3 days']) {
     assert.ok(HARNESS.includes(must), `harness.sql lacks the check: ${must}`);
   }
+});
+
+// ---------- 037: invitations and unanswered shares expire ----------
+function expirySeed() {
+  const block = /insert into public\.rate_limits[\s\S]*?on conflict \(key\) do nothing;/.exec(M37)[0];
+  const re = /\('(\w+_expiry)',\s*'((?:[^']|'')*)',\s*'((?:[^']|'')*)',\s*'days', 'refuse', true, (\d+), (\d+), (\d+)\)/g;
+  return [...block.matchAll(re)].map((m) => ({ key: m[1], label: m[2].replace(/''/g, "'"), description: m[3].replace(/''/g, "'"),
+    days: Number(m[4]), defaultDays: Number(m[5]), order: Number(m[6]) }));
+}
+
+test('037: the migration seeds the two expiry settings (30 and 60 days) and the demo uses the same days and words', () => {
+  const rows = expirySeed();
+  assert.deepEqual(rows.map((r) => [r.key, r.days, r.defaultDays]), [['invite_expiry', 30, 30], ['offer_expiry', 60, 60]]);
+  assert.ok(rows.every((r) => r.label && r.description.length > 60), 'each has a label and a plain-words description');
+  const demo = [...FAKE.matchAll(/\['(\w+_expiry)', '((?:[^'\\]|\\.)*)', '((?:[^'\\]|\\.)*)', (\d+), (\d+), (\d+)\]/g)]
+    .map((m) => ({ key: m[1], label: m[2].replace(/\\'/g, "'"), description: m[3].replace(/\\'/g, "'"), days: Number(m[4]) }));
+  assert.deepEqual(demo.map((d) => [d.key, d.label, d.description, d.days]), rows.map((r) => [r.key, r.label, r.description, r.days]));
+  assert.match(M37, /check \(days is null or days between 7 and 3650\)/, 'the table itself refuses days outside 7..3650');
+  assert.match(M37, /check \(\(windows = 'days'\) = \(days is not null\)/, 'a days row has days, and no other row does');
+  assert.match(M37, /check \(status in \('pending', 'claimed', 'expired'\)\)/);
+});
+
+test('037: every place that judges a waiting item uses the one test, with the right setting', () => {
+  const body = (fn) => new RegExp(`create or replace function public\\.${fn}\\([\\s\\S]*?\\n\\$\\$;`).exec(M37)[0];
+  const count = (text, re) => [...text.matchAll(re)].length;
+  const accept = body('accept_share');
+  assert.equal(count(accept, /bb_waiting_alive\('offer_expiry', created_at\)/g), 2, 'accepting one, and the "always accept" sweep');
+  assert.match(body('bb_can_see_person'), /s\.status = 'pending'[\s\S]*?bb_waiting_alive\('offer_expiry', s\.created_at\)/);
+  const claim = body('claim_pending_invites');
+  assert.equal(count(claim, /bb_waiting_alive\('invite_expiry', i\.created_at\)/g), 2, 'the "expired" answer, and the claim loop');
+  assert.match(claim, /not public\.bb_waiting_alive\('invite_expiry', i\.created_at\)/);
+  assert.match(claim, /share_status := 'expired';/);
+  const sweep = body('expire_old_invitations_and_offers');
+  assert.match(sweep, /rl\.key = 'invite_expiry' and rl\.enabled/);
+  assert.match(sweep, /rl\.key = 'offer_expiry' and rl\.enabled/);
+  assert.match(sweep, /s\.status = 'pending' and s\.created_at < now\(\) - make_interval\(days => v_off_days\)/, 'only waiting shares are chosen');
+  assert.match(sweep, /where s\.id = old\.id and s\.status = 'pending'/, 'and only waiting shares are deleted, even if one was answered a moment ago');
+  assert.match(sweep, /limit 5000/);
+  const seeded = new Set(expirySeed().map((r) => r.key));
+  for (const m of M37.matchAll(/bb_waiting_alive\('(\w+)'/g)) assert.ok(seeded.has(m[1]), `bb_waiting_alive asked about an unknown setting ${m[1]}`);
+  assert.match(body('bb_waiting_alive'), /l\.enabled and l\.days is not null\s+and p_created < now\(\) - make_interval\(days => l\.days\)/, 'a switched-off or missing setting means never expires');
+});
+
+test('037: the helper functions are closed to the app, the definers pin their search path, the admin functions refuse non-admins', () => {
+  for (const sig of ['bb_waiting_alive(text, timestamptz)', 'force_server_created_at()']) {
+    assert.ok(M37.includes(`revoke execute on function public.${sig} from public, anon, authenticated;`), sig);
+  }
+  assert.ok(M37.includes('revoke execute on function public.expire_old_invitations_and_offers() from public, anon, authenticated;'));
+  assert.doesNotMatch(M37, /grant execute on function public\.(bb_waiting_alive|force_server_created_at|expire_old_invitations_and_offers)/);
+  for (const m of M37.matchAll(/create (?:or replace )?function public\.(\w+)\(([\s\S]*?)\bas \$\$/g)) {
+    assert.match(m[0], /security definer/, `${m[1]} is a definer function`);
+    assert.match(m[0], /set search_path/, `${m[1]} pins its search path`);
+  }
+  for (const fn of ['admin_list_rate_limits', 'admin_set_expiry', 'admin_set_rate_limit', 'admin_reset_rate_limit']) {
+    const b = new RegExp(`function public\\.${fn}\\([\\s\\S]*?\\n\\$\\$;`).exec(M37)[0];
+    assert.match(b, /if not public\.bb_is_admin\(\) then\s+raise exception 'admin only' using errcode = '42501'/, `${fn} refuses anyone who is not an admin`);
+  }
+  assert.match(M37, /grant execute on function public\.admin_set_expiry\(text, integer, boolean\) to authenticated;/);
+  assert.match(M37, /revoke all on function public\.admin_set_expiry\(text, integer, boolean\) from public, anon;/);
+  assert.match(M37, /select cron\.schedule\('expire-invitations-and-offers', '37 3 \* \* \*'/);
+  assert.match(new RegExp('function public\\.admin_set_rate_limit\\([\\s\\S]*?\\n\\$\\$;').exec(M37)[0], /if l\.windows = 'days' then\s+raise exception[^;]*admin_set_expiry[^;]*errcode = '22023'/, 'a number of days can never be saved as a speed limit');
+  assert.match(M37, /p_days not between 7 and 3650/);
+});
+
+test('037: the moment a row was made is stamped by the database, first, on every table where it matters', () => {
+  const stamp = /create or replace function public\.force_server_created_at\(\)[\s\S]*?\n\$\$;/.exec(M37)[0];
+  assert.match(stamp, /if auth\.uid\(\) is not null then\s+new\.created_at := now\(\);/, 'a signed-in person cannot choose it; the database owner still can');
+  for (const t of ['shares', 'invites', 'reports']) {
+    assert.match(M37, new RegExp(`create trigger a_server_created_at before insert on public\\.${t}\\s+for each row execute function public\\.force_server_created_at\\(\\);`));
+  }
+  // Postgres fires BEFORE triggers in name order: nothing else on these tables may sort ahead of the stamp.
+  const names = [];
+  const dir = new URL('../supabase/migrations/', import.meta.url);
+  for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql'))) {
+    const sql = code(readFileSync(new URL(f, dir), 'utf8'));
+    for (const m of sql.matchAll(/create (?:or replace )?trigger (\w+)\s+before insert[^;]*?on public\.(shares|invites|reports)\b/gi)) names.push(`${m[2]}.${m[1]}`);
+  }
+  assert.ok(names.length >= 6, 'the older triggers were found');
+  for (const n of names.filter((x) => !x.endsWith('.a_server_created_at'))) {
+    assert.ok(n.split('.')[1] > 'a_server_created_at', `${n} would fire before the stamp`);
+  }
+});
+
+test('037: a request that can no longer be answered is told apart from a failure, and stops offering buttons', async () => {
+  let result;
+  const client = {
+    auth: { getSession: async () => ({ data: { session: { user: { id: ME } } } }) },
+    rpc: async () => result,
+  };
+  const { api } = loadStorage(client);
+  result = { data: null, error: { code: 'P0002', message: 'no pending offer' }, status: 404 };
+  assert.equal(await api.acceptShare('e1', false), false);
+  assert.equal(api.acceptRefusalReason(), 'gone', 'expired or withdrawn');
+  result = { data: null, error: { message: 'something broke' }, status: 400 };
+  assert.equal(await api.acceptShare('e1', false), false);
+  assert.equal(api.acceptRefusalReason(), null, 'an ordinary failure is not "gone"');
+  result = { data: null, error: { code: 'P0002', message: 'no pending offer' }, status: 404 };
+  await api.acceptShare('e1', true);
+  result = { data: null, error: null, status: 200 };
+  assert.equal(await api.acceptShare('e1', true), true);
+  assert.equal(api.acceptRefusalReason(), null, 'a good answer clears the reason');
+  const card = read('js/notifications.js');
+  assert.equal([...card.matchAll(/fail\(AteWithMeStorage\.acceptRefusalReason\(\)\)/g)].length, 2, 'both accept buttons pass the reason');
+  assert.match(card, /why === 'gone'[\s\S]*?no longer available[\s\S]*?querySelectorAll\('button'\)\.forEach\(\(b\) => \{ b\.disabled = true; \}\)/);
+});
+
+test('037: following an expired link leaves a note for the next page, from a fixed list, drawn as plain text', () => {
+  const login = read('js/login.js');
+  assert.match(login, /rows\.some\(\(r\) => r\.share_status === 'expired'\)/);
+  assert.match(login, /sessionStorage\.setItem\('atewithme:notice', 'invite-expired'\)/);
+  assert.match(login, /rows\.find\(\(r\) => r\.share_status !== 'expired'\)/, 'the answer that matters is the first real claim, as before');
+  const iife = /\(function \(\) \{\n  let lastShown = 0;[\s\S]*?\n\}\)\(\);/.exec(read('js/partials.js'))[0];
+  assert.doesNotMatch(iife, /innerHTML/, 'the notice is text, never markup');
+  function run(stored) {
+    const toasts = [];
+    const listeners = {};
+    const store = { ...stored };
+    const ctx = vm.createContext({
+      window: { addEventListener() {} },
+      document: {
+        addEventListener: (t, f) => { listeners[t] = f; },
+        createElement: () => { const t = { classList: { add() {}, remove() {} }, setAttribute() {}, remove() {} }; toasts.push(t); return t; },
+        body: { appendChild() {} },
+      },
+      requestAnimationFrame: (f) => f(), setTimeout: () => 0,
+      sessionStorage: { getItem: (k) => (k in store ? store[k] : null), removeItem: (k) => { delete store[k]; } },
+    });
+    vm.runInContext(iife, ctx);
+    listeners['atewithme:ready']();
+    return { toasts, store };
+  }
+  const shown = run({ 'atewithme:notice': 'invite-expired' });
+  assert.equal(shown.toasts.length, 1);
+  assert.match(shown.toasts[0].textContent, /That invitation has expired\. Ask them to send you a new one\./);
+  assert.deepEqual(shown.store, {}, 'it is shown once');
+  for (const key of ['__proto__', 'constructor', 'toString', 'nonsense', '<img src=x onerror=alert(1)>']) {
+    const none = run({ 'atewithme:notice': key });
+    assert.equal(none.toasts.length, 0, `${key}: only the fixed messages can ever be shown`);
+    assert.deepEqual(none.store, {}, `${key}: and the note is cleared`);
+  }
+  assert.equal(run({}).toasts.length, 0);
+  assert.match(read('js/entry-view.js'), /inv\.status === 'expired' \? '⌛ expired — send a new request'/);
+});
+
+const EXPIRY_ROWS = [
+  { key: 'invite_expiry', label: 'Invitations expire after', description: 'd', windows: 'days', mode: 'refuse', can_disable: true, enabled: true, days: 30, default_days: 30, waiting_count: 3, oldest_days: 12, per_hour: null, per_day: null, new_account_per_day: null, updated_by_name: null, updated_at: '2026-10-20T10:00:00Z' },
+  { key: 'offer_expiry', label: 'Waiting shares expire after', description: 'd', windows: 'days', mode: 'refuse', can_disable: true, enabled: false, days: 60, default_days: 60, waiting_count: 0, oldest_days: null, per_hour: null, per_day: null, new_account_per_day: null, updated_by_name: 'Alok', updated_at: '2026-10-20T11:00:00Z' },
+];
+
+test('037 page: days are parsed strictly, the two kinds of setting never share a table, and the log says what moved', () => {
+  const { P } = loadPage({ rpc: async () => ({ data: [], error: null }) });
+  for (const good of ['7', ' 30 ', '3650']) assert.notEqual(P.parseDays(good), null, good);
+  for (const bad of ['', '6', '3651', 'abc', '30.5', '1e3', '-7', '٣٠', '12345', '00030', '7 0', null, undefined]) assert.equal(P.parseDays(bad), null, String(bad));
+  assert.equal(P.waitingNote(EXPIRY_ROWS[0]), '3 waiting, the oldest 12 days');
+  assert.equal(P.waitingNote(EXPIRY_ROWS[1]), 'none waiting');
+  assert.equal(P.waitingNote({ waiting_count: 1, oldest_days: 1 }), '1 waiting, the oldest 1 day');
+  assert.equal(P.waitingNote({ waiting_count: 2, oldest_days: 0 }), '2 waiting, the oldest from today');
+  const speed = P.renderTable([...ROWS, ...EXPIRY_ROWS]);
+  assert.doesNotMatch(speed, /invite_expiry|offer_expiry/, 'a number of days is never drawn as a speed limit');
+  const expiry = P.renderExpiryTable([...ROWS, ...EXPIRY_ROWS]);
+  assert.doesNotMatch(expiry, /data-key="entries"|data-key="ai_per_day"/, 'a speed limit is never drawn as an expiry');
+  assert.match(expiry, /data-key="invite_expiry" data-field="days" value="30"/);
+  assert.match(expiry, /min="7" max="3650"/);
+  assert.match(expiry, /data-key="invite_expiry" data-field="enabled" checked/);
+  assert.doesNotMatch(expiry, /data-key="offer_expiry" data-field="enabled" checked/, 'a switched-off expiry shows unticked');
+  assert.match(expiry, /3 waiting, the oldest 12 days/);
+  const hostile = '"><img src=x onerror=alert(1)>';
+  const html = P.renderExpiryTable([{ ...EXPIRY_ROWS[0], key: hostile, label: hostile, description: hostile, updated_by_name: hostile, waiting_count: 1, oldest_days: hostile }]);
+  assert.doesNotMatch(html, /<img/i);
+  assert.equal(P.describeChange({ old_values: { enabled: true, days: 60 }, new_values: { enabled: true, days: 120 } }), 'days 60 → 120');
+  assert.equal(P.describeChange({ old_values: { enabled: true, days: 60 }, new_values: { enabled: false, days: 60 } }), 'expires → never expires');
+  assert.equal(P.describeChange({ old_values: { enabled: true, per_hour: 5 }, new_values: { enabled: false, per_hour: 5 } }), 'on → switched off', 'speed changes read as before');
+});
+
+test('037 page: an expiry is saved through its own setter with the days typed, checked first, and reset says the original', async () => {
+  const calls = [];
+  let refuse = null;
+  const confirms = [];
+  let answer = true;
+  const rpc = async (name, args) => {
+    calls.push([name, args]);
+    if (name === 'admin_list_rate_limits') return { data: [...ROWS, ...EXPIRY_ROWS], error: null };
+    if (name === 'admin_rate_limit_changes') return { data: [], error: null };
+    return refuse ? { data: null, error: { message: refuse } } : { data: null, error: null };
+  };
+  const { el, ready } = loadPage({ rpc, confirm: (text) => { confirms.push(text); return answer; } });
+  await ready[0]();
+  assert.match(el('limits-expiry-table').innerHTML, /data-act="save" data-key="offer_expiry"/);
+  const click = (fields, act, key) => {
+    const inputs = Object.fromEntries(Object.entries(fields).map(([k, v]) => [`[data-field="${k}"]`, v]));
+    const rowEl = { querySelector: (sel) => inputs[sel] || null };
+    const btn = { dataset: { act, key }, disabled: false, closest: (s) => (s === 'tr' ? rowEl : null) };
+    return el('limits-expiry-table').listeners.click[0]({ target: { closest: (s) => (s === '[data-act]' ? btn : null) } });
+  };
+  const sent = () => calls.filter((c) => c[0] === 'admin_set_expiry' || c[0] === 'admin_set_rate_limit');
+
+  await click({ days: { value: '90' }, enabled: { checked: true } }, 'save', 'offer_expiry');
+  assert.deepEqual(JSON.parse(JSON.stringify(sent())), [['admin_set_expiry', { p_key: 'offer_expiry', p_days: 90, p_enabled: true }]]);
+  assert.match(el('limits-status').textContent, /Saved “Waiting shares expire after”\. It applies to everything already waiting/);
+  await click({ days: { value: '45' }, enabled: { checked: false } }, 'save', 'invite_expiry');
+  assert.deepEqual(JSON.parse(JSON.stringify(sent().at(-1))), ['admin_set_expiry', { p_key: 'invite_expiry', p_days: 45, p_enabled: false }], 'unticked = never expires, sent as off');
+  const before = calls.length;
+  for (const bad of ['6', '3651', 'abc', '30.5', '']) {
+    await click({ days: { value: bad }, enabled: { checked: true } }, 'save', 'invite_expiry');
+    assert.equal(calls.length, before, `${JSON.stringify(bad)} is caught on the page, nothing is sent`);
+    assert.match(el('limits-status').textContent, /enter a whole number of days from 7 to 3650/);
+  }
+  assert.ok(!sent().some((c) => c[0] === 'admin_set_rate_limit'), 'an expiry is never sent as a speed limit');
+  refuse = 'admin only';
+  await click({ days: { value: '90' }, enabled: { checked: true } }, 'save', 'offer_expiry');
+  assert.match(el('limits-status').textContent, /Not saved: admin only/);
+  refuse = null;
+  answer = false;
+  const n = calls.length;
+  await click({}, 'reset', 'invite_expiry');
+  assert.equal(calls.length, n, 'a "no" to the question sends nothing');
+  assert.match(confirms.at(-1), /Put “Invitations expire after” back to 30 days\?/);
+  answer = true;
+  await click({}, 'reset', 'invite_expiry');
+  assert.ok(calls.some((c) => c[0] === 'admin_reset_rate_limit' && c[1].p_key === 'invite_expiry'));
+  assert.match(el('limits-status').textContent, /back to 30 days/);
 });

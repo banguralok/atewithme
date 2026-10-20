@@ -128,7 +128,16 @@ document.addEventListener('atewithme:ready', async () => {
       });
       return out;
     };
-    const fail = () => { status.classList.add('error'); status.textContent = '⚠️ Something went wrong — try again.'; };
+    // A request that expired or was withdrawn cannot be answered any more: say so and stop offering the buttons.
+    const fail = (why) => {
+      status.classList.add('error');
+      if (why === 'gone') {
+        status.textContent = '⚠️ This request is no longer available. It expired or was withdrawn.';
+        card.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+      } else {
+        status.textContent = '⚠️ Something went wrong — try again.';
+      }
+    };
     const settled = (html) => {
       n.status = 'dismissed';
       card.classList.remove('is-unread');
@@ -149,7 +158,7 @@ document.addEventListener('atewithme:ready', async () => {
     };
     const seeIt = n.entryId ? ` <a class="link-pill" href="entry-view.html?id=${encodeURIComponent(n.entryId)}">See it</a>` : '';
     card.querySelector('[data-accept]').addEventListener('click', async () => {
-      if (await AteWithMeStorage.acceptShare(n.entryId, false)) settled(`<div>✅ Accepted.${seeIt}</div>`); else fail();
+      if (await AteWithMeStorage.acceptShare(n.entryId, false)) settled(`<div>✅ Accepted.${seeIt}</div>`); else fail(AteWithMeStorage.acceptRefusalReason());
     });
     card.querySelector('[data-accept-always]').addEventListener('click', async () => {
       if (await AteWithMeStorage.acceptShare(n.entryId, true)) {
@@ -161,7 +170,7 @@ document.addEventListener('atewithme:ready', async () => {
           el.innerHTML = `<div>✅ Accepted too, since you chose to always accept ${escapeHtml(who)}.${link}</div>`;
         });
         settled(`<div>✅ Accepted. Future shares from ${escapeHtml(who)} will arrive without asking — you can change that any time on your profile page.${seeIt}</div>`);
-      } else fail();
+      } else fail(AteWithMeStorage.acceptRefusalReason());
     });
     card.querySelector('[data-decline]').addEventListener('click', async () => {
       if (!window.confirm(`Decline this? ${who} won't be told.`)) return;

@@ -1786,6 +1786,7 @@
   .insights-table tr:last-child td { border-block-end: 0; }
   /* The admin's Rate limits page (limits.html) */
   .limits-table { min-inline-size: 980px; }
+  .limits-table.limits-expiry-table { min-inline-size: 760px; }
   .limits-table th, .limits-table td { vertical-align: middle; }
   .limits-table th.limits-name { position: static; text-transform: none; letter-spacing: normal; font: inherit; color: var(--text); background: none; white-space: normal; min-inline-size: 18rem; max-inline-size: 34rem; }
   .limits-desc { display: block; margin-block-start: 4px; font-size: .78rem; font-weight: 400; color: var(--text-3); line-height: 1.4; }
