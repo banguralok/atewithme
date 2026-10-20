@@ -1,9 +1,10 @@
 <!--
   limits.html
-  Admin-only: how fast one person may go. Every kind of write that could be flooded (entries, reactions, shares to
-  one person, new people reached, reports, want-to-try items, trips, place notes, usage events, AI requests) has a
-  per-hour and/or per-day number here that the admin can change, switch off or reset. The numbers are enforced in
-  the database (migration 035), so this page only edits them. Logic in limits.js.
+  Admin-only: how fast one person may go, and how long things wait. Every kind of write that could be flooded
+  (entries, reactions, shares to one person, new people reached, reports, want-to-try items, trips, place notes,
+  usage events, AI requests) has a per-hour and/or per-day number here that the admin can change, switch off or
+  reset; two more settings say how many days an invitation and an unanswered share stay usable. The numbers are
+  enforced in the database (migrations 035 and 037), so this page only edits them. Logic in limits.js.
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -34,7 +35,7 @@
   <div class="entries-header">
     <p class="eyebrow">how fast one person may go</p>
     <h1>Rate limits</h1>
-    <p class="section-sub" style="margin: 12px 0 0;">The most one person can do in an hour or a day, per kind of action. Nobody sees these numbers but you; a person who goes over is asked to wait.</p>
+    <p class="section-sub" style="margin: 12px 0 0;">The most one person can do in an hour or a day, per kind of action, and how long an unopened invitation or an unanswered share stays usable. Nobody sees these numbers but you; a person who goes over is asked to wait.</p>
   </div>
 
   <div id="limits-loading" class="empty-state">
@@ -52,6 +53,10 @@
   <div id="limits-body" style="display: none;">
     <p class="section-sub">Change a number and press Save on its row. It takes effect at once for everyone. “Busiest” is the most any one person has done this hour and today, so you can see how close the real use is to a limit. <strong>Reset</strong> puts the original numbers back. Switching a limit off removes it until you switch it on again.</p>
     <div class="insights-table-wrap" tabindex="0"><table class="insights-table limits-table" id="limits-table"></table></div>
+
+    <h2 class="insights-heading">How long things wait</h2>
+    <p class="section-sub">An invitation that nobody opens, and a shared entry that nobody answers, stop working after this many days (7 to 3,650). A shared entry is then removed from the person's bell without telling the sender, and can be shared again; an expired invitation tells the person who follows it that it has expired. Entries someone has accepted never expire. A change applies at once to everything already waiting, and a clean-up runs every night. Untick <strong>Expires</strong> and nothing expires.</p>
+    <div class="insights-table-wrap" tabindex="0"><table class="insights-table limits-table limits-expiry-table" id="limits-expiry-table"></table></div>
     <p class="upload-status" id="limits-status" role="status" aria-live="polite"></p>
 
     <h2 class="insights-heading">Recent changes</h2>

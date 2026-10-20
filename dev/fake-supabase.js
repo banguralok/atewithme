@@ -354,13 +354,24 @@
     ['events', 'Usage events', 'The anonymous usage counts the app sends about itself. Over the limit they are dropped silently, so the app never shows an error.', 'hour_day', 'drop', true, 300, 2000, null, 11, 40],
     ['ai_per_day', 'AI requests', 'AI requests one person can make in a day (the day resets at 00:00 UTC). This cannot be switched off: the AI key is shared and paid for.', 'day', 'refuse', false, null, 5, null, null, 4],
   ];
+  // Migration 037: how long a waiting invitation or share can still be used. Same keys, days and wording as the migration.
+  const EXPIRY_DEFAULTS = [
+    ['invite_expiry', 'Invitations expire after', 'How long an invitation to join (the link, or the email or phone number someone was invited by) can still be opened. After that it stops working and the person has to be invited again. Switched off, invitations never expire. A change applies to invitations already waiting.', 30, 3, 12],
+    ['offer_expiry', 'Waiting shares expire after', 'How long a shared entry that nobody has answered stays in the person\'s bell. After that it is removed quietly (the sender is not told) and can be shared again. Entries someone accepted never expire. Switched off, they never expire. A change applies to shares already waiting.', 60, 2, 41],
+  ];
   function limitRows() {
     if (!TABLES.rate_limits) {
+      const none = { days: null, default_days: null, waiting_count: null, oldest_days: null };
       TABLES.rate_limits = LIMIT_DEFAULTS.map(([key, label, description, windows, mode, can_disable, per_hour, per_day, na, busiest_hour, busiest_day], i) => ({
         key, label, description, windows, mode, can_disable, enabled: true, per_hour, per_day, new_account_per_day: na,
         default_per_hour: per_hour, default_per_day: per_day, default_new_account_per_day: na,
-        busiest_hour, busiest_day, sort_order: i, updated_at: new Date().toISOString(), updated_by_name: null,
-      }));
+        busiest_hour, busiest_day, sort_order: i, updated_at: new Date().toISOString(), updated_by_name: null, ...none,
+      })).concat(EXPIRY_DEFAULTS.map(([key, label, description, days, waiting, oldest], i) => ({
+        key, label, description, windows: 'days', mode: 'refuse', can_disable: true, enabled: true,
+        per_hour: null, per_day: null, new_account_per_day: null, default_per_hour: null, default_per_day: null, default_new_account_per_day: null,
+        busiest_hour: null, busiest_day: null, days, default_days: days, waiting_count: waiting, oldest_days: oldest,
+        sort_order: LIMIT_DEFAULTS.length + i, updated_at: new Date().toISOString(), updated_by_name: null,
+      })));
       TABLES.rate_limit_changes = [];
     }
     return TABLES.rate_limits;
@@ -368,7 +379,9 @@
   function logLimitChange(row, before, after) {
     TABLES.rate_limit_changes.unshift({ changed_at: new Date().toISOString(), key: row.key, label: row.label, changed_by_name: 'Alok', old_values: before, new_values: after });
   }
-  const limitValues = (r) => ({ enabled: r.enabled, per_hour: r.per_hour, per_day: r.per_day, new_account_per_day: r.new_account_per_day });
+  const limitValues = (r) => (r.windows === 'days'
+    ? { enabled: r.enabled, days: r.days }
+    : { enabled: r.enabled, per_hour: r.per_hour, per_day: r.per_day, new_account_per_day: r.new_account_per_day });
 
   const RPC = {
     bb_my_access: () => [{ is_admin: true }],
@@ -377,6 +390,7 @@
     admin_set_rate_limit: (a) => {
       const row = limitRows().find((r) => r.key === a.p_key);
       if (!row) throw new Error('no such limit');
+      if (row.windows === 'days') throw new Error('this is an expiry setting: change it with admin_set_expiry');
       const enabled = a.p_enabled !== false;
       if (!enabled && !row.can_disable) throw new Error('this limit cannot be switched off');
       const inRange = (n) => n === null || n === undefined || (Number.isInteger(n) && n >= 1 && n <= 100000);
@@ -397,11 +411,21 @@
       persist();
       return null;
     },
+    admin_set_expiry: (a) => {
+      const row = limitRows().find((r) => r.key === a.p_key);
+      if (!row || row.windows !== 'days') throw new Error('no such expiry setting');
+      if (!Number.isInteger(a.p_days) || a.p_days < 7 || a.p_days > 3650) throw new Error('days must be a whole number from 7 to 3650');
+      const before = limitValues(row);
+      Object.assign(row, { enabled: a.p_enabled !== false, days: a.p_days, updated_by_name: 'Alok', updated_at: new Date().toISOString() });
+      if (JSON.stringify(before) !== JSON.stringify(limitValues(row))) logLimitChange(row, before, limitValues(row));
+      persist();
+      return null;
+    },
     admin_reset_rate_limit: (a) => {
       const row = limitRows().find((r) => r.key === a.p_key);
       if (!row) throw new Error('no such limit');
       const before = limitValues(row);
-      Object.assign(row, { enabled: true, per_hour: row.default_per_hour, per_day: row.default_per_day, new_account_per_day: row.default_new_account_per_day, updated_by_name: 'Alok', updated_at: new Date().toISOString() });
+      Object.assign(row, { enabled: true, per_hour: row.default_per_hour, per_day: row.default_per_day, new_account_per_day: row.default_new_account_per_day, days: row.default_days, updated_by_name: 'Alok', updated_at: new Date().toISOString() });
       if (JSON.stringify(before) !== JSON.stringify(limitValues(row))) logLimitChange(row, before, limitValues(row));
       persist();
       return null;

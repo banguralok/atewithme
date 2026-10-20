@@ -1,12 +1,19 @@
 // The admin's Rate limits page: how fast one person may go (migration 035).
 //
-// The numbers are enforced in the database; this page only reads and edits them through four functions that
-// refuse anyone who is not an admin (admin_list_rate_limits, admin_set_rate_limit, admin_reset_rate_limit,
-// admin_rate_limit_changes). A non-admin who types the address gets an error from the database, not just a hidden
-// page; the check below is there to explain that politely.
+// The numbers are enforced in the database; this page only reads and edits them through five functions that
+// refuse anyone who is not an admin (admin_list_rate_limits, admin_set_rate_limit, admin_set_expiry,
+// admin_reset_rate_limit, admin_rate_limit_changes). A non-admin who types the address gets an error from the
+// database, not just a hidden page; the check below is there to explain that politely.
+//
+// Two kinds of setting live in the same table: speed limits (how many in an hour or a day, migration 035) and the
+// two expiry settings (how many days an invitation or an unanswered share can wait, migration 037). They have
+// their own table on the page and their own setter, so a number of days can never be saved as a speed limit.
 const AteWithMeLimitsPage = (() => {
-  const FIELD_LABELS = { per_hour: 'per hour', per_day: 'per day', new_account_per_day: 'per day for a new account' };
+  const FIELD_LABELS = { per_hour: 'per hour', per_day: 'per day', new_account_per_day: 'per day for a new account', days: 'days' };
   const MAX_NUMBER = 100000;
+  const MIN_DAYS = 7;
+  const MAX_DAYS = 3650;
+  const isExpiry = (row) => row.windows === 'days';
 
   // "12", " 12 " -> 12. Anything that is not a whole number from 1 to 100000 -> null.
   function parseNumber(text) {
@@ -14,6 +21,14 @@ const AteWithMeLimitsPage = (() => {
     if (!/^\d{1,6}$/.test(t)) return null;
     const n = Number(t);
     return n >= 1 && n <= MAX_NUMBER ? n : null;
+  }
+
+  // "30", " 30 " -> 30. Anything that is not a whole number of days from 7 to 3650 -> null.
+  function parseDays(text) {
+    const t = String(text === null || text === undefined ? '' : text).trim();
+    if (!/^\d{1,4}$/.test(t)) return null;
+    const n = Number(t);
+    return n >= MIN_DAYS && n <= MAX_DAYS ? n : null;
   }
 
   // Which numbers a limit uses: hour+day, day only, or day+new-account.
@@ -38,8 +53,18 @@ const AteWithMeLimitsPage = (() => {
     return !!(near(row.busiest_hour, row.per_hour) || near(row.busiest_day, row.per_day));
   }
 
-  function describeValue(field, value) {
-    if (field === 'enabled') return value ? 'on' : 'switched off';
+  // "3 waiting, the oldest 12 days" for an expiry setting, or "none waiting".
+  function waitingNote(row) {
+    if (!row.waiting_count) return 'none waiting';
+    const age = row.oldest_days;
+    const oldest = age === null || age === undefined ? ''
+      : age < 1 ? ', the oldest from today'
+      : `, the oldest ${age} ${age === 1 ? 'day' : 'days'}`;
+    return `${row.waiting_count} waiting${oldest}`;
+  }
+
+  function describeValue(field, value, expiry) {
+    if (field === 'enabled') return value ? (expiry ? 'expires' : 'on') : (expiry ? 'never expires' : 'switched off');
     return value === null || value === undefined ? 'none' : String(value);
   }
 
@@ -47,11 +72,12 @@ const AteWithMeLimitsPage = (() => {
   function describeChange(change) {
     const oldV = change.old_values || {};
     const newV = change.new_values || {};
-    const moved = ['enabled', 'per_hour', 'per_day', 'new_account_per_day']
+    const expiry = 'days' in oldV || 'days' in newV;     // an expiry change records the days, a speed change the counts
+    const moved = ['enabled', 'per_hour', 'per_day', 'new_account_per_day', 'days']
       .filter((f) => oldV[f] !== newV[f])
       .map((f) => (f === 'enabled'
-        ? `${describeValue(f, oldV[f])} → ${describeValue(f, newV[f])}`
-        : `${FIELD_LABELS[f]} ${describeValue(f, oldV[f])} → ${describeValue(f, newV[f])}`));
+        ? `${describeValue(f, oldV[f], expiry)} → ${describeValue(f, newV[f], expiry)}`
+        : `${FIELD_LABELS[f]} ${describeValue(f, oldV[f], expiry)} → ${describeValue(f, newV[f], expiry)}`));
     return moved.join(', ') || 'no change';
   }
 
@@ -92,7 +118,34 @@ const AteWithMeLimitsPage = (() => {
   function renderTable(rows) {
     const head = `<thead><tr><th scope="col">Limit</th><th scope="col">Per hour</th><th scope="col">Per day</th>
       <th scope="col">New account, per day</th><th scope="col">On</th><th scope="col">Busiest person now</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>`;
-    return `${head}<tbody>${rows.map(renderRow).join('')}</tbody>`;
+    return `${head}<tbody>${rows.filter((r) => !isExpiry(r)).map(renderRow).join('')}</tbody>`;
+  }
+
+  // The expiry settings: a number of days, and whether it expires at all (off = never, as before).
+  function renderExpiryRow(row) {
+    const changed = row.updated_by_name ? `changed by ${row.updated_by_name} ${stamp(row.updated_at)}` : '';
+    const days = row.days === null || row.days === undefined ? '' : row.days;
+    return `<tr data-key="${escapeHtml(row.key)}"${row.enabled ? '' : ' class="limits-off"'}>
+      <th scope="row" class="limits-name"><strong>${escapeHtml(row.label)}</strong>
+        <span class="limits-desc">${escapeHtml(row.description)}</span>
+        ${changed ? `<span class="limits-desc">${escapeHtml(changed)}</span>` : ''}</th>
+      <td><input type="number" class="text-input limits-num" min="${MIN_DAYS}" max="${MAX_DAYS}" step="1" inputmode="numeric"
+        data-key="${escapeHtml(row.key)}" data-field="days" value="${escapeHtml(days)}"
+        aria-label="${escapeHtml(`${row.label}, days`)}"></td>
+      <td><input type="checkbox" data-key="${escapeHtml(row.key)}" data-field="enabled"${row.enabled ? ' checked' : ''}
+        aria-label="${escapeHtml(`${row.label}: switch the expiry on (off means never)`)}"></td>
+      <td>${escapeHtml(waitingNote(row))}</td>
+      <td><div class="limits-actions">
+        <button type="button" class="btn-ghost limits-btn" data-act="save" data-key="${escapeHtml(row.key)}">Save</button>
+        <button type="button" class="btn-ghost limits-btn" data-act="reset" data-key="${escapeHtml(row.key)}">Reset</button>
+      </div></td>
+    </tr>`;
+  }
+
+  function renderExpiryTable(rows) {
+    const head = `<thead><tr><th scope="col">Setting</th><th scope="col">Days</th><th scope="col">Expires</th>
+      <th scope="col">Waiting now</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>`;
+    return `${head}<tbody>${rows.filter(isExpiry).map(renderExpiryRow).join('')}</tbody>`;
   }
 
   function renderChanges(changes) {
@@ -122,11 +175,21 @@ const AteWithMeLimitsPage = (() => {
     return { values, enabled: enabledBox ? enabledBox.checked : true };
   }
 
+  // The days and the on/off box of an expiry row, checked the way the database will.
+  function readExpiry(rowEl, row) {
+    const input = (field) => rowEl.querySelector(`[data-field="${field}"]`);
+    const days = parseDays(input('days').value);
+    if (days === null) return { error: `${row.label}: enter a whole number of days from ${MIN_DAYS} to ${MAX_DAYS}.` };
+    const enabledBox = input('enabled');
+    return { days, enabled: enabledBox ? enabledBox.checked : true };
+  }
+
   async function start() {
     const loadingEl = document.getElementById('limits-loading');
     const deniedEl = document.getElementById('limits-denied');
     const bodyEl = document.getElementById('limits-body');
     const tableEl = document.getElementById('limits-table');
+    const expiryEl = document.getElementById('limits-expiry-table');
     const changesEl = document.getElementById('limits-changes');
     const statusEl = document.getElementById('limits-status');
     const errorEl = document.getElementById('limits-error');
@@ -152,6 +215,7 @@ const AteWithMeLimitsPage = (() => {
       if (list.error) throw list.error;
       rows = list.data || [];
       tableEl.innerHTML = renderTable(rows);
+      expiryEl.innerHTML = renderExpiryTable(rows);
       changesEl.innerHTML = renderChanges(log.error ? [] : (log.data || []));
     }
 
@@ -167,7 +231,7 @@ const AteWithMeLimitsPage = (() => {
     loadingEl.style.display = 'none';
     bodyEl.style.display = 'block';
 
-    tableEl.addEventListener('click', async (e) => {
+    const handleClick = async (e) => {
       const btn = e.target.closest('[data-act]');
       if (!btn) return;
       const key = btn.dataset.key;
@@ -178,10 +242,17 @@ const AteWithMeLimitsPage = (() => {
       btn.disabled = true;
       try {
         if (btn.dataset.act === 'reset') {
-          if (!window.confirm(`Put “${row.label}” back to its original numbers?`)) return;
+          const original = isExpiry(row) ? `${row.default_days} days` : 'its original numbers';
+          if (!window.confirm(`Put “${row.label}” back to ${original}?`)) return;
           const { error } = await supabaseClient.rpc('admin_reset_rate_limit', { p_key: key });
           if (error) throw error;
-          say(`✅ “${row.label}” is back to its original numbers.`);
+          say(`✅ “${row.label}” is back to ${original}.`);
+        } else if (isExpiry(row)) {
+          const read = readExpiry(rowEl, row);
+          if (read.error) { say(`⚠️ ${read.error}`, true); return; }
+          const { error } = await supabaseClient.rpc('admin_set_expiry', { p_key: key, p_days: read.days, p_enabled: read.enabled });
+          if (error) throw error;
+          say(`✅ Saved “${row.label}”. It applies to everything already waiting, from now on.`);
         } else {
           const read = readRow(rowEl, row);
           if (read.error) { say(`⚠️ ${read.error}`, true); return; }
@@ -201,12 +272,14 @@ const AteWithMeLimitsPage = (() => {
       } finally {
         btn.disabled = false;
       }
-    });
+    };
+    tableEl.addEventListener('click', handleClick);
+    expiryEl.addEventListener('click', handleClick);
   }
 
   if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
     document.addEventListener('atewithme:ready', start);
   }
 
-  return { parseNumber, fieldsFor, usageNote, nearLimit, describeChange, renderTable, renderChanges, readRow, start };
+  return { parseNumber, parseDays, fieldsFor, usageNote, nearLimit, waitingNote, describeChange, renderTable, renderExpiryTable, renderChanges, readRow, readExpiry, start };
 })();
