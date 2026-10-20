@@ -16,8 +16,10 @@ is the CI pipeline described in supabase/RELEASING.md.
 import argparse
 import datetime
 import os
+import re
 
 import release_lib as lib
+import harness_stamp
 
 MIN_PASS = 40   # the matrix has 57 checks; anything much smaller is not the matrix
 
@@ -43,6 +45,15 @@ if counts['failed'] > 0:
 if counts['passed'] < MIN_PASS:
     lib.die(f"Refusing: only {counts['passed']} PASS lines; the access matrix has about 57. Is this the right report?")
 
+kit = re.search(r'^INFO  test kit (sha256:[0-9a-f]{16})$', report, re.M)
+repo_stamp = harness_stamp.current_stamp()
+if not kit:
+    lib.die('Refusing: the report has no "INFO  test kit sha256:..." line, so it was made by an older copy of the test kit. '
+            'Install supabase/tests/harness.sql on the beta stage and run the matrix again.')
+if kit.group(1) != repo_stamp:
+    lib.die(f'Refusing: the report was made by test kit {kit.group(1)}, but supabase/tests/harness.sql is {repo_stamp}. '
+            'The copy installed on the beta stage is out of date: install the repo file there and run the matrix again.')
+
 with open(mig) as fh:
     sql = fh.read()
 
@@ -54,6 +65,7 @@ proof.update({
     'beta_project': lib.BETA_ID,
     'beta_verified_at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
     'beta_matrix': counts,
+    'test_kit': repo_stamp,
     'beta_report': report,
     'retroactive': bool(args.retroactive),
 })
