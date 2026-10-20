@@ -4,6 +4,39 @@ Newest first. One entry for every deploy to https://atewithme.netlify.app (the A
 
 ---
 
+## 2026-10-20 (tenth release) — A clear message when a photo can't be shown, invitations and unanswered shares expire, and a limit on how fast anyone can go
+
+### What changed for you
+- **A photo that can't be shown now says so, and you can try again.** If a photo's file is missing or its link stops working, the entry page shows "This photo can't be shown right now" with a **Try again** button where the picture would be (the big photo and each one under More photos), instead of an empty box. If the file really is gone it says "This photo is no longer available". When you edit an entry, such a photo shows as a tile you can remove. In lists, rankings, trips and your year it looks like an entry with no photo. A video or recipe file that can't be opened is named instead of offered as a download that goes nowhere. Photos that work look exactly as before.
+- **Invitations now expire after 30 days, and a shared entry nobody has answered is removed after 60 days.** If you open an invitation link that has expired, you are told so and can ask for a new one. A request in your bell that has expired or been withdrawn says "This request is no longer available" instead of "Something went wrong". The person who sent a request is not told when it expires, and can share again; your invitation list shows "expired — send a new request". Entries someone has accepted never expire.
+- **There is now a limit on how fast one person can go.** It is far above anything done by hand (for example 1,000 new entries an hour, 60 reactions an hour, 20 new people a day) and exists to stop scripts and spam. If you ever reach it you will see "You're going a little fast. Wait a few minutes and try again." Importing a journal that reaches the limit stops cleanly, says how far it got, and importing the same file again skips what is already in.
+- **For the admin:** a new **Rate limits** page (from Insights) shows every limit and the two expiry times, lets you change, switch off or reset each one, and keeps a log of who changed what.
+- Everything else looks and works as before.
+
+### Under the hood
+- **The date a share, invitation or report was made is now set by the database,** not by the app, so back-dating one can no longer dodge the daily limits.
+- **A signed-in person can no longer write notifications of any kind or any text.** They can write only their own reminders, and afterwards change only whether one is read. This closed a hole found while testing the limits: someone who already knew the id of another person's private entry could have written a forged notice for themselves and been handed that entry, and any signed-in person could put a notice into another person's bell. Entry ids are random, so it needed an id to have leaked; a check of production found no sign it was ever used.
+- A nightly clean-up (03:37 UTC) removes expired waiting shares and marks expired invitations.
+
+### Database
+- **Migrations 035, 036 and 037**, each tried on the beta stage first (492 checks pass, 0 fail, 1 already-known) and applied to production on 2026-10-20, in that order, before this app change. Production's rules and functions matched the beta stage afterwards, and the counts of people, entries, shares, invitations and notifications were unchanged. The closed notification hole and the date stamping have been live since then; the limits have been enforced since then at the starting numbers.
+
+### Known gaps, not changed in this release
+- The limits count in fixed hours and days, so a person can do up to twice the number across the boundary. They count per account, so many fake accounts each staying under them needs sign-up bot protection, which is not in place yet.
+- Photo uploads are limited by size, not by number of files.
+- The nightly clean-up runs once a day, so the card of an expired request can stay in the bell for up to a day (it can no longer be accepted).
+- Nothing removes dead photo references by itself (an owner removes them in the editor), and a trip's "meals with no photo" note still counts an entry with a dead photo as having one.
+- The other items from the launch-readiness review (sign-up email, privacy policy and terms, backups, bot protection and more) are still open.
+
+### How it was checked
+- 492 access checks pass on the beta stage; breaking each protection on purpose in 23 ways was caught every time.
+- 383 automated tests pass. The entry page was driven against demo data in four photo situations (every file gone, one of three gone, a link that fails at first and then works, a picture that will not load); seven pages with working photos were compared with the previous version: the same markup and the same layout.
+
+### If something looks wrong
+- Restore the previous app version from Netlify (Deploys, pick the earlier one, Publish deploy); the previous version works with the new database. The migrations' undo steps are in their headers (undo 037 first, then 036, then 035).
+
+---
+
 ## 2026-10-20 (ninth release) — Only your connections can see you, sign-out that keeps your work, and stricter pages
 
 ### What changed for you
