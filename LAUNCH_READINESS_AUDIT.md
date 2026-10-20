@@ -1,6 +1,6 @@
 # 8w/me — Launch Readiness Audit
 
-Oct 16, 2026 · @Alok · snapshot refreshed 2026-10-19 (document revision 184)
+Oct 16, 2026 · @Alok · snapshot refreshed 2026-10-19 (document revision 183)
 
 > **This file is a snapshot of a living Claude Docs artifact, not the source of truth.**
 > The working copy — the one that gets edited as fixes land — is at
