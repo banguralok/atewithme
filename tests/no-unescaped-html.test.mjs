@@ -56,6 +56,33 @@ test('the scanner itself: finds an unescaped value, accepts escaped and numeric 
   assert.equal(bad(`${label} function f(e){ return \`<b>\${escapeHtml(lab(e.cuisine))}</b>\`; }`), 0);
 });
 
+test('every escape function a script calls is defined where that script runs', () => {
+  // A call to esc() in a script that has no esc() throws and half-draws the page (this happened once in a patch
+  // to patterns.js). Each page script that uses an escaper it does not define itself must be loaded on pages that
+  // also load a script that defines it.
+  const r = scanProject(sources, reviewed);
+  const pages = readdirSync(ROOT).filter((f) => f.endsWith('.html')).map((page) => ({
+    page,
+    scripts: new Set([...readFileSync(new URL(page, ROOT), 'utf8').matchAll(/<script\b[^>]*\bsrc="js\/([^"?]+)/g)].map((m) => m[1])),
+  }));
+  const problems = [];
+  for (const use of r.escaperUses) {
+    for (const { page, scripts } of pages) {
+      if (!scripts.has(use.file)) continue;
+      if (!use.providers.some((p) => scripts.has(p))) problems.push(`${use.file}:${use.line} calls ${use.name}() but ${page} loads no script that defines it`);
+    }
+  }
+  assert.deepEqual([...new Set(problems)], []);
+  assert.ok(r.escaperUses.length >= 0);
+});
+
+test('the scanner flags an escaper that is not defined', () => {
+  const r = scanSource('function f(e){ return `<b>${esc(e.t)}</b>`; }');
+  assert.equal(r.escaperUses.length, 1);
+  assert.deepEqual(r.escaperUses[0].providers, []);
+  assert.equal(scanSource('const esc = escapeHtml; function f(e){ return `<b>${esc(e.t)}</b>`; }').escaperUses.filter((u) => u.name === 'esc').length, 0);
+});
+
 test('every page loads the shared escape helper before any other app script', () => {
   const pages = readdirSync(ROOT).filter((f) => f.endsWith('.html'));
   let checked = 0;

@@ -323,6 +323,23 @@ export function scanProject(sources, reviewed = new Map()) {
     if (out.length === before && (seen.hits || 0) === hitsBefore) out.push({ mod, n });
   }
 
+  // ---- uses of the escaper functions: each must be defined where the script runs ----
+  const ESCAPER_NAMES = new Set(['esc', 'escapeHtml', 'escapeUrl']);
+  const topLevelProviders = (name) => modules.filter((m) => { const top = m.scopes.get(m.ast); return top && top.decls.has(name); }).map((m) => m.file);
+  const escaperUses = [];
+  for (const mod of modules) {
+    for (const n of mod.allNodes) {
+      if (n.type !== 'Identifier' || !ESCAPER_NAMES.has(n.name)) continue;
+      const p = mod.parents.get(n);
+      const isUse = p && ((p.type === 'CallExpression' && (p.callee === n || p.arguments.includes(n))) || (p.type === 'ArrayExpression') || (p.type === 'VariableDeclarator' && p.init === n));
+      if (!isUse) continue;
+      const local = mod.resolve(n.name, n);
+      // declared inside the file: a local function or variable, or at its top level
+      if (local) continue;
+      escaperUses.push({ file: mod.file, line: n.loc.start.line, name: n.name, providers: topLevelProviders(n.name) });
+    }
+  }
+
   // ---- find the places that build HTML ----
   const findings = [];
   let templates = 0;
@@ -362,7 +379,7 @@ export function scanProject(sources, reviewed = new Map()) {
       }
     }
   }
-  return { findings, templates, values, usedReviews, staleReviews };
+  return { findings, templates, values, usedReviews, staleReviews, escaperUses };
 }
 
 function buildModule(file, src) {
