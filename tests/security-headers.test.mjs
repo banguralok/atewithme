@@ -139,7 +139,7 @@ test('the only outside addresses the code and pages use are the ones the policy 
     for (const m of text.matchAll(/https?:\/\/[A-Za-z0-9.-]+[^"'`\s)<>]*/g)) {
       const o = origin(m[0]);
       // links people tap (maps, messaging, the project's own docs) are navigation, not requests the page makes
-      if (/(wa\.me|google\.com\/maps|maps\.apple\.com|instagram\.com|facebook\.com|twitter\.com|x\.com|openstreetmap\.org\/(copyright|\?|#)|supabase\.com|developers\.google|example\.com|example\.org)/.test(m[0])) continue;
+      if (/(wa\.me|google\.com\/maps|maps\.apple\.com|instagram\.com|facebook\.com|twitter\.com|x\.com|openstreetmap\.org\/(copyright|\?|#)|openfontlicense\.org|github\.com\/(supabase\/supabase-js|ionic-team\/capacitor-plugins|alexcorvi\/heic2any|strukturag\/libheif)|supabase\.com|developers\.google|example\.com|example\.org)/.test(m[0])) continue;
       assert.ok(allowed.has(o), `${file} reaches ${o}, which the policy does not allow`);
     }
   }
