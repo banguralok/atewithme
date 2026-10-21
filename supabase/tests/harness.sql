@@ -64,7 +64,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:e50fa18565e2caab'::text $k$;
+language sql immutable as $k$ select 'sha256:253d3c4e5ec3c070'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -1310,6 +1310,143 @@ begin
                                                        and (t.tgtype & 7) = 7 order by t.tgname limit 1), ',' order by c.relname)
                  from pg_class c where c.oid in ('public.shares'::regclass, 'public.invites'::regclass, 'public.reports'::regclass)),
                'invites=a_server_created_at,reports=a_server_created_at,shares=a_server_created_at');
+      end;
+    end if;
+
+    -- ---------- accounts are for people 18 or older, and the person says so (038) ----------
+    -- The auth service's role cannot be taken on from here, so the guard on sign-up is exercised by switching the
+    -- setting atewithme.enforce_legal_signup on (it can only add the check). The real role is proved separately
+    -- by a sign-up through the auth service on the beta stage (see the migration's proof note).
+    if to_regprocedure('public.accept_legal_terms(text, boolean, boolean)') is not null then
+      declare
+        l1 constant uuid := 'a8000000-0000-4000-8000-000000000001';
+        l2 constant uuid := 'a8000000-0000-4000-8000-000000000002';
+        l3 constant uuid := 'a8000000-0000-4000-8000-000000000003';
+        l4 constant uuid := 'a8000000-0000-4000-8000-000000000004';
+        l5 constant uuid := 'a8000000-0000-4000-8000-000000000005';
+        l6 constant uuid := 'a8000000-0000-4000-8000-000000000006';
+        l7 constant uuid := 'a8000000-0000-4000-8000-000000000007';
+        l8 constant uuid := 'a8000000-0000-4000-8000-000000000008';
+        v_ver  text;
+        v_got  text;
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id) values (l1), (l2);
+        v_ver := public.current_legal_version();
+
+        v_rep := v_rep
+          || test_harness.line('038: the version people agree to is the date on the pages', v_ver, '2026-10-21')
+          || test_harness.line('038: the age is 18', public.current_legal_min_age()::text, '18')
+          || test_harness.line('038: the table has row-level security on', (select relrowsecurity::text from pg_class where oid = 'public.legal_acceptances'::regclass), 'true')
+          || test_harness.line('038: the signed-out cannot read the records', test_harness.as_user(null, 'anon',
+               $q$select count(*)::text from public.legal_acceptances$q$), 'ERR:42501')
+          || test_harness.line('038: a person with no record sees none', test_harness.as_user(l1, 'authenticated',
+               $q$select count(*)::text from public.legal_acceptances$q$), '0')
+          || test_harness.line('038: nobody can write a record directly', test_harness.as_user(l1, 'authenticated',
+               format($q$with u as (insert into public.legal_acceptances (user_id, version, min_age, source) values (%L, %L, 18, 'agree_page') returning 1) select count(*)::text from u$q$, l1, v_ver)), 'ERR:42501')
+          -- the agreement function
+          || test_harness.line('038: the signed-out cannot agree', test_harness.as_user(null, 'anon',
+               format($q$select public.accept_legal_terms(%L, true, true)::text$q$, v_ver)), 'ERR:42501')
+          || test_harness.line('038: an old version is refused', test_harness.as_user(l1, 'authenticated',
+               $q$select public.accept_legal_terms('2020-01-01', true, true)::text$q$), 'ERR:22023')
+          || test_harness.line('038: no version is refused', test_harness.as_user(l1, 'authenticated',
+               $q$select public.accept_legal_terms(null, true, true)::text$q$), 'ERR:22023')
+          || test_harness.line('038: an unticked age box is refused', test_harness.as_user(l1, 'authenticated',
+               format($q$select public.accept_legal_terms(%L, false, true)::text$q$, v_ver)), 'ERR:22023')
+          || test_harness.line('038: an unticked terms box is refused', test_harness.as_user(l1, 'authenticated',
+               format($q$select public.accept_legal_terms(%L, true, false)::text$q$, v_ver)), 'ERR:22023')
+          || test_harness.line('038: an empty answer is refused', test_harness.as_user(l1, 'authenticated',
+               format($q$select public.accept_legal_terms(%L, null, null)::text$q$, v_ver)), 'ERR:22023')
+          ;
+        -- (a check that reads the table must be its own statement: one statement sees the table as it was when it began)
+        v_rep := v_rep
+          || test_harness.line('038: nothing was recorded by the refusals', (select count(*)::text from public.legal_acceptances where user_id = l1), '0');
+        v_rep := v_rep
+          || test_harness.line('038: a person agrees', test_harness.as_user(l1, 'authenticated',
+               format($q$select public.accept_legal_terms(%L, true, true)::text$q$, v_ver)), '');
+        v_rep := v_rep
+          || test_harness.line('038: ...and sees their record', test_harness.as_user(l1, 'authenticated',
+               $q$select count(*)::text from public.legal_acceptances$q$), '1')
+          || test_harness.line('038: ...recorded as the agreement page, age 18, with the database clock', (
+               select source || '/' || min_age || '/' || (accepted_at = now())::text || '/' || version from public.legal_acceptances where user_id = l1),
+               'agree_page/18/true/' || v_ver);
+        v_rep := v_rep
+          || test_harness.line('038: agreeing again changes nothing', test_harness.as_user(l1, 'authenticated',
+               format($q$select public.accept_legal_terms(%L, true, true)::text$q$, v_ver)), '');
+        v_rep := v_rep
+          || test_harness.line('038: ...still one record', (select count(*)::text from public.legal_acceptances where user_id = l1), '1')
+          || test_harness.line('038: someone else sees nothing of it', test_harness.as_user(l2, 'authenticated',
+               $q$select count(*)::text from public.legal_acceptances$q$), '0')
+          || test_harness.line('038: ...and cannot change it', test_harness.as_user(l1, 'authenticated',
+               $q$with u as (update public.legal_acceptances set min_age = 13 returning 1) select count(*)::text from u$q$), 'ERR:42501')
+          || test_harness.line('038: ...or delete it', test_harness.as_user(l1, 'authenticated',
+               $q$with u as (delete from public.legal_acceptances returning 1) select count(*)::text from u$q$), 'ERR:42501')
+          || test_harness.line('038: agreeing for oneself leaves the other person without a record', (select count(*)::text from public.legal_acceptances where user_id = l2), '0')
+          || test_harness.line('038: the guard and the recorder cannot be called from outside', (
+               select bool_or(has_function_privilege(r, f, 'execute'))::text
+                 from (values ('anon'), ('authenticated')) x(r),
+                      (values ('public.legal_signup_guard()'), ('public.legal_signup_record()')) y(f)), 'false')
+          || test_harness.line('038: only a signed-in person can call the agreement', (
+               has_function_privilege('anon', 'public.accept_legal_terms(text, boolean, boolean)', 'execute')::text || '/' ||
+               has_function_privilege('authenticated', 'public.accept_legal_terms(text, boolean, boolean)', 'execute')::text), 'false/true')
+          || test_harness.line('038: the check comes first and the record last', (
+               select string_agg(t.tgname || '=' || (t.tgtype & 7)::text, ',' order by t.tgname) from pg_trigger t
+                where t.tgrelid = 'auth.users'::regclass and t.tgname in ('a_legal_signup_guard', 'on_auth_user_legal', 'on_auth_user_created')),
+               'a_legal_signup_guard=7,on_auth_user_created=5,on_auth_user_legal=5')
+          || test_harness.line('038: nothing else on sign-up fires before the check', (
+               select count(*)::text from pg_trigger t where t.tgrelid = 'auth.users'::regclass and not t.tgisinternal
+                  and (t.tgtype & 7) = 7 and t.tgname < 'a_legal_signup_guard'), '0');
+
+        -- the guard on sign-up (switched on for these statements)
+        perform set_config('atewithme.enforce_legal_signup', 'on', true);
+        begin insert into auth.users (id) values (l3); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('038: a sign-up with no answer is refused', v_got, 'ERR:P0001');
+        begin insert into auth.users (id, raw_user_meta_data) values (l3, '{"age_confirmed": false, "legal_version": "2026-10-21"}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('038: ...one that says under 18 is refused', v_got, 'ERR:P0001');
+        begin insert into auth.users (id, raw_user_meta_data) values (l3, '{"age_confirmed": true}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('038: ...one without the version is refused', v_got, 'ERR:P0001');
+        begin insert into auth.users (id, raw_user_meta_data) values (l3, '{"age_confirmed": true, "legal_version": "2020-01-01"}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('038: ...one naming an old version is refused', v_got, 'ERR:P0001');
+        begin insert into auth.users (id, raw_user_meta_data) values (l3, '{"age_confirmed": "yes", "legal_version": "2026-10-21"}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('038: ...an answer that is not true is refused', v_got, 'ERR:P0001');
+        begin insert into auth.users (id, raw_user_meta_data) values (l3, '{"age_confirmed": 1, "legal_version": "2026-10-21"}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('038: ...the number 1 is not an answer', v_got, 'ERR:P0001');
+        begin insert into auth.users (id, raw_user_meta_data) values (l3, jsonb_build_object('age_confirmed', true, 'legal_version', v_ver)); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate || ' ' || sqlerrm; end;
+        v_rep := v_rep || test_harness.line('038: a sign-up that confirms 18 and the current version goes through', v_got, 'ok');
+        begin insert into auth.users (id, raw_user_meta_data) values (l4, jsonb_build_object('age_confirmed', 'true', 'legal_version', v_ver)); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('038: ...also when the answer arrives as the word true', v_got, 'ok');
+        v_rep := v_rep
+          || test_harness.line('038: the refused attempts left nothing behind (only the two valid people exist)', (select count(*)::text from auth.users where id in (l3, l4)), '2')
+          || test_harness.line('038: the sign-up wrote the record: the sign-up path, age 18, the current version', (
+               select source || '/' || min_age || '/' || version from public.legal_acceptances where user_id = l3), 'signup/18/' || v_ver)
+          || test_harness.line('038: ...and the person has their profile as before', (select count(*)::text from public.profiles where id = l3), '1');
+        -- the setting is off again: the database owner is not checked
+        perform set_config('atewithme.enforce_legal_signup', 'off', true);
+        begin insert into auth.users (id) values (l5); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('038: the database owner can still make a person (seeds, tools)', v_got, 'ok');
+        v_rep := v_rep || test_harness.line('038: ...who has no record until they agree', (select count(*)::text from public.legal_acceptances where user_id = l5), '0');
+        begin insert into auth.users (id, raw_user_meta_data) values (l6, jsonb_build_object('age_confirmed', true, 'legal_version', '2020-01-01')); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('038: an old version never creates a record', (select count(*)::text from public.legal_acceptances where user_id = l6), '0');
+        begin insert into auth.users (id, raw_user_meta_data) values (l7, jsonb_build_object('age_confirmed', false, 'legal_version', v_ver)); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('038: "under 18" never creates a record', (select count(*)::text from public.legal_acceptances where user_id = l7), '0');
+        -- a record cannot be forged by a later change to what the person told the sign-up service
+        update auth.users set raw_user_meta_data = jsonb_build_object('age_confirmed', true, 'legal_version', v_ver) where id = l8 or id = l5;
+        v_rep := v_rep || test_harness.line('038: editing a person''s profile data afterwards does not create a record', (select count(*)::text from public.legal_acceptances where user_id = l5), '0');
+        -- deleting the account deletes the record
+        delete from auth.users where id = l3;
+        v_rep := v_rep || test_harness.line('038: deleting the account deletes the record', (select count(*)::text from public.legal_acceptances where user_id = l3), '0');
+        -- one person, one record per version
+        begin
+          insert into public.legal_acceptances (user_id, version, min_age, source) values (l4, v_ver, 18, 'agree_page');
+          v_got := 'ok';
+        exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('038: a second record for the same version is refused', v_got, 'ERR:23505');
+        begin
+          insert into public.legal_acceptances (user_id, version, min_age, source) values (l4, '2027-01-01', 12, 'agree_page');
+          v_got := 'ok';
+        exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('038: an age under 13 can never be recorded', v_got, 'ERR:23514');
       end;
     end if;
 
