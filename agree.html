@@ -1,0 +1,75 @@
+<!--
+  agree.html
+  Shown, once per version of the Terms, to a signed-in person who has not yet confirmed they are 18 or older and
+  agreed to the Terms and the Privacy Policy (an account made before those were asked for, or after they changed).
+  js/auth.js sends them here from any page and js/agree.js sends them back. A new account answers the same two
+  questions on the sign-up form instead. Migration 038 holds the record.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
+<title>Before You Continue — 8w/me</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#090604" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f0e4" media="(prefers-color-scheme: light)">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css?v=10">
+</head>
+<body>
+
+<main class="wizard login">
+  <a class="login-brand" href="index.html" aria-label="8w/me home">
+    <img class="logo-light" src="icons/logo-sm.png" alt="8w/me" width="110" height="64">
+    <img class="logo-dark" src="icons/logo-dark-sm.png" alt="" aria-hidden="true" width="110" height="64">
+  </a>
+  <div class="wizard-card edge">
+    <p class="wizard-kicker">one quick thing</p>
+    <h1>Before you continue</h1>
+    <p class="wizard-help">
+      8w/me is for people who are 18 or older. To keep using your account, please confirm your age and agree to our
+      Terms and Privacy Policy. Nothing in your journal changes, and you are asked once for each version.
+    </p>
+
+    <div class="legal-confirm" id="agree-boxes">
+      <label class="legal-check"><input type="checkbox" id="legal-age"><span>I am 18 or older.</span></label>
+      <label class="legal-check"><input type="checkbox" id="legal-terms"><span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and the <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
+    </div>
+
+    <p class="upload-status" id="agree-status" role="status"></p>
+
+    <div class="wizard-actions" style="border-top: none; padding-top: 8px;">
+      <button type="button" class="wizard-link-start" id="agree-signout" style="background:none;border:none;cursor:pointer;padding:0;font-family:inherit;">Sign out</button>
+      <div class="wizard-actions-right">
+        <button type="button" class="btn btn-primary btn-large" id="agree-btn">Agree and continue</button>
+      </div>
+    </div>
+
+    <p class="field-sublabel">
+      Under 18, or not able to agree? Then 8w/me is not for you yet, and we are sorry. Nothing is shared or deleted:
+      sign out, and if you would like your account deleted, <a href="contact.html" target="_blank" rel="noopener">write to us</a>.
+    </p>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0" integrity="sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp" crossorigin="anonymous"></script>
+<script src="js/escape.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/write-retry.js?v=1"></script>
+<script src="js/vendor/capacitor-splash-screen.js"></script>
+<script src="js/splash.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/partials.js?v=7"></script>
+<script src="js/profile.js?v=5"></script>
+<script src="js/agree.js"></script>
+</body>
+</html>

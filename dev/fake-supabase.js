@@ -20,6 +20,8 @@
   }
 
   const ME = seed.me;
+  // The version of the Terms and Privacy Policy (js/auth.js AteWithMeLegal.VERSION; tests/legal-gate.test.mjs keeps them equal).
+  const LEGAL_VERSION = '2026-10-21';
 
   const TABLES = {
     profiles: [{
@@ -45,6 +47,8 @@
     reactions: [],
     events: [],
     entry_signatures: [],
+    // Migration 038. The demo person has already agreed; ?demo=agree starts as someone who has not (see below).
+    legal_acceptances: [{ user_id: ME, version: LEGAL_VERSION, min_age: 18, source: 'agree_page', accepted_at: '2026-10-21T00:00:00Z' }],
   };
 
   // Writes survive a page load (per browser tab), so a flow that saves and then
@@ -495,6 +499,16 @@
     },
     bb_recommend_places: (args) => placeReputation(args && args.target_city),
     claim_pending_invites: () => [],
+    // Migration 038: what the agreement page calls.
+    accept_legal_terms: (a) => {
+      if (a.p_version !== LEGAL_VERSION) throw new Error('legal_version_stale');
+      if (a.p_age_confirmed !== true || a.p_terms_agreed !== true) throw new Error('legal_confirmation_required');
+      if (!TABLES.legal_acceptances.some((r) => r.user_id === ME && r.version === LEGAL_VERSION)) {
+        TABLES.legal_acceptances.push({ user_id: ME, version: LEGAL_VERSION, min_age: 18, source: 'agree_page', accepted_at: new Date().toISOString() });
+      }
+      persist();
+      return null;
+    },
     admin_overview: () => [{
       people: seed.households.length,
       people_with_entries: seed.households.length,
@@ -572,6 +586,10 @@
   // ?demo=out starts signed out (for the login page and the logged-out nav); ?demo=in is the default.
   const demoParam = new URLSearchParams(window.location.search).get('demo');
   try { if (demoParam === 'out') sessionStorage.setItem('__atewithme_demo_out', '1'); if (demoParam === 'in') sessionStorage.removeItem('__atewithme_demo_out'); } catch (err) { /* */ }
+  // ?demo=agree: as someone who has not agreed to the Terms yet (every page sends them to agree.html);
+  // ?demo=agreed: as someone who has.
+  if (demoParam === 'agree') { TABLES.legal_acceptances = []; persist(); try { sessionStorage.removeItem('atewithme:legal-ok:' + ME); } catch (err) { /* */ } }
+  if (demoParam === 'agreed') { TABLES.legal_acceptances = [{ user_id: ME, version: LEGAL_VERSION, min_age: 18, source: 'agree_page', accepted_at: new Date().toISOString() }]; persist(); }
   let signedOut = false;
   try { signedOut = sessionStorage.getItem('__atewithme_demo_out') === '1'; } catch (err) { /* */ }
   // Like the real thing, the session remembers when it was signed in (Supabase's
@@ -597,6 +615,21 @@
           // Signing out sticks across page loads (like a real session cleared from storage),
           // and signing back in works with anything typed: it is a demo, nothing is checked.
           signOut: () => { session = null; try { sessionStorage.setItem('__atewithme_demo_out', '1'); } catch (err) { /* */ } return Promise.resolve({ error: null }); },
+          // Migration 038: the database refuses an account that does not carry the confirmation. The demo does the
+          // same, so an out-of-date sign-up page can be seen here; what was sent is kept in window.__demoSignUp.
+          signUp: (args) => {
+            window.__demoSignUp = args;
+            const meta = (args && args.options && args.options.data) || {};
+            if (meta.age_confirmed !== true || meta.legal_version !== LEGAL_VERSION) {
+              return Promise.resolve({ data: { user: null, session: null }, error: { message: 'legal_confirmation_required', status: 500 } });
+            }
+            signInAt = new Date().toISOString();
+            try { sessionStorage.removeItem('__atewithme_demo_out'); sessionStorage.setItem('__atewithme_demo_signin', signInAt); } catch (err) { /* */ }
+            session = makeSession();
+            TABLES.legal_acceptances = [{ user_id: ME, version: LEGAL_VERSION, min_age: 18, source: 'signup', accepted_at: new Date().toISOString() }];
+            persist();
+            return Promise.resolve({ data: { user: Object.assign({ identities: [{}] }, session.user), session }, error: null });
+          },
           signInWithPassword: () => {
             signInAt = new Date().toISOString();
             try { sessionStorage.removeItem('__atewithme_demo_out'); sessionStorage.setItem('__atewithme_demo_signin', signInAt); } catch (err) { /* */ }

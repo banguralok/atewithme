@@ -70,6 +70,16 @@ Write it for the people who use the app, in plain language, with these sections 
 
 Keep project ids, keys and anything private out of it: the file is served publicly with the site. The technical story still goes in `ROADMAP.md`.
 
+## The Terms version, and people made by hand (migration 038)
+
+Accounts are for people 18 or older, and each person agrees to a **version** of the Terms and Privacy Policy: the "Last updated" date shown on `terms.html` and `privacy.html`. The version lives in four places that must always agree, and `tests/legal-gate.test.mjs` fails until they do: the date on both pages, `VERSION` in `js/auth.js`, `LEGAL_VERSION` in `dev/fake-supabase.js`, and `current_legal_version()` in the database (the highest-numbered migration that sets it).
+
+- **A change that people must agree to again** (a new use of their data, a new fee, anything that changes what they agreed to): change all four, write the database part as a new migration (`create or replace function public.current_legal_version()`), and release it like any other (beta, tests, production, then the app). On their next visit everyone is sent to `agree.html` once.
+- **A change that does not need a new agreement** (a typo, a clearer sentence, a new contact address): change the wording only and leave the date and the version alone, or change the date text and the version together as above. Never change the date alone.
+- **Release order.** Migration 038 makes the database refuse a sign-up that does not carry the age confirmation and the current version. The live sign-up page of the PREVIOUS app version does not send it, so apply 038 to production at the deploy (database, then push straight after), not days earlier. The same holds for every later change of the version.
+- **A person made by hand in the Supabase dashboard** (Authentication, Add user) goes through the same guard and is refused unless its *User Metadata* says `{"age_confirmed": true, "legal_version": "<the current version>"}`. People made with the SQL editor, a migration or a seed are not checked.
+- **Not enforced in the database yet:** an account made before 038 that never agrees is only stopped by the app (`js/auth.js` sends it to `agree.html`). Closing that in the database means a cut-off date after which writes by an account with no record are refused; see the audit.
+
 ## CI: what exists now, and what is deliberately later
 
 **Built (beta only, `.github/workflows/ci.yml`):** on every push and pull request,

@@ -16,6 +16,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const forgotPasswordWrap = document.getElementById('forgot-password-wrap');
   const forgotPasswordBtn = document.getElementById('forgot-password-btn');
   const passwordStrengthHint = document.getElementById('password-strength-hint');
+  const legalWrap = document.getElementById('legal-confirm-wrap');
+  const ageBox = document.getElementById('legal-age');
+  const termsBox = document.getElementById('legal-terms');
 
   AteWithMePwToggle.attach(passwordInput);
   AteWithMePwToggle.attach(passwordConfirmInput);
@@ -75,6 +78,10 @@ document.addEventListener('DOMContentLoaded', () => {
     passwordStrengthHint.textContent = '';
     passwordConfirmInput.value = '';
     passwordConfirmWrap.style.display = mode === 'signup' ? 'block' : 'none';
+    // The two boxes are shown only when creating an account, and are always unticked to begin with.
+    legalWrap.style.display = mode === 'signup' ? 'block' : 'none';
+    ageBox.checked = false;
+    termsBox.checked = false;
     forgotPasswordWrap.style.display = mode === 'password' ? 'block' : 'none';
     if (mode === 'password') {
       passwordWrap.style.display = 'block';
@@ -187,15 +194,23 @@ document.addEventListener('DOMContentLoaded', () => {
       showStatus("Those two passwords don't match.", true);
       return;
     }
+    // Both boxes are required (js/auth.js): 18 or older, and the Terms and Privacy Policy. The database refuses
+    // an account without them too (migration 038), so this is the friendly version of a rule that cannot be skipped.
+    const answers = AteWithMeLegal.checkAnswers(ageBox.checked === true, termsBox.checked === true);
+    if (!answers.ok) {
+      showStatus(answers.reason, true);
+      (answers.focus === 'terms' ? termsBox : ageBox).focus();
+      return;
+    }
 
     loginBtn.disabled = true;
     loginBtn.textContent = 'Creating account...';
     showStatus('', false);
 
-    const { data, error } = await supabaseClient.auth.signUp({ email, password });
+    const { data, error } = await supabaseClient.auth.signUp({ email, password, options: { data: AteWithMeLegal.signUpData() } });
 
     if (error) {
-      showStatus(`Couldn't create that account: ${error.message}`, true);
+      showStatus(AteWithMeLegal.signUpRefusal(error) || `Couldn't create that account: ${error.message}`, true);
       loginBtn.disabled = false;
       loginBtn.textContent = 'Create Account';
       return;
