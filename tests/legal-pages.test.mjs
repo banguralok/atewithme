@@ -185,6 +185,8 @@ test('every page with a footer links to Privacy, Terms and Contact, and the sign
   for (const [label, file] of [['Privacy', 'privacy.html'], ['Terms', 'terms.html'], ['Contact', 'contact.html']]) {
     assert.ok(footer.includes(`<a href="${file}">${label}</a>`), `the footer links to ${file}`);
   }
+  assert.ok(footer.includes('<a href="contact.html#credits">Credits</a>'), 'the footer links to the credits');
+  assert.match(PAGES.contact, /<h2 id="credits">/, 'the credits section the footer points to exists');
   const withFooter = readdirSync(new URL('../', import.meta.url)).filter((f) => f.endsWith('.html')).filter((f) => /id="site-footer"/.test(read(f)));
   assert.ok(withFooter.length >= 18, 'the footer is on the main pages');
   for (const f of ['privacy.html', 'terms.html', 'contact.html', 'index.html', 'entries.html', 'profile.html']) assert.ok(withFooter.includes(f), `${f} has the footer`);
@@ -205,4 +207,42 @@ test('the pages are public on the site and covered by the security policy', () =
   for (const page of ['privacy', 'terms', 'contact']) assert.ok(toml.includes(`for = "/${page}.html"`), `${page} has its security policy`);
   const redirects = read('_redirects');
   for (const page of ['privacy', 'terms', 'contact']) assert.doesNotMatch(redirects, new RegExp(`/${page}`), `${page} is not blocked`);
+});
+
+// ---------- credits and open-source notices (audit item 10.16) ----------
+test('the credits name the map data, every typeface, and every outside or bundled piece of code', () => {
+  const credits = PAGES.contact.slice(PAGES.contact.indexOf('<h2 id="credits">'), PAGES.contact.indexOf('</main>'));
+  const words = text(credits);
+  // the map credit the data's licence asks for, with its licence and a link to the notice
+  assert.match(words, /Map data is © OpenStreetMap contributors/);
+  assert.match(words, /Open Database Licence \(ODbL\)/);
+  assert.match(credits, /href="https:\/\/www\.openstreetmap\.org\/copyright"/);
+  // every typeface the site loads
+  const families = new Set([...read('css/fonts.css').matchAll(/font-family:\s*'([^']+)'/g)].map((m) => m[1]));
+  assert.ok(families.size >= 3, 'the site loads its three typefaces');
+  for (const f of families) assert.ok(words.includes(f), `the credits name the typeface ${f}`);
+  assert.match(words, /SIL Open Font License 1\.1/);
+  assert.ok(existsSync(new URL('../fonts/LICENSES.md', import.meta.url)), 'the font note the credits point to exists');
+  // every package loaded from the code network, and every vendored file
+  const pages = readdirSync(new URL('../', import.meta.url)).filter((f) => f.endsWith('.html'));
+  const packages = new Set();
+  for (const f of pages) for (const m of read(f).matchAll(/cdn\.jsdelivr\.net\/npm\/((?:@[\w-]+\/)?[\w.-]+)@/g)) packages.add(m[1]);
+  assert.deepEqual([...packages].sort(), ['@supabase/supabase-js', 'heic2any'], 'a new outside package must be credited here, then added to this test');
+  assert.match(words, /Supabase JavaScript client/);
+  assert.match(words, /heic2any \(MIT licence\)/);
+  assert.match(words, /libheif decoder, which is available under the GNU Lesser General Public Licence/);
+  const vendored = readdirSync(new URL('../js/vendor/', import.meta.url));
+  assert.deepEqual(vendored, ['capacitor-splash-screen.js'], 'a new bundled file must be credited here, then added to this test');
+  assert.match(words, /Capacitor splash-screen helper/);
+  assert.match(words, /MIT licence/);
+});
+
+test('the privacy policy says what the code network delivers, and it is not just "one library"', () => {
+  assert.doesNotMatch(WORDS.privacy, /delivers one open-source code library/);
+  assert.match(WORDS.privacy, /the Supabase client on every page, and a photo converter on the new-entry page/);
+});
+
+test('the privacy policy and the terms keep their own map credit', () => {
+  assert.match(WORDS.privacy, /Map data is © OpenStreetMap contributors/);
+  assert.match(WORDS.terms, /OpenStreetMap contributors/);
 });
