@@ -1842,6 +1842,11 @@
   .legal-card h2 { margin-block: 0 8px; font-size: 1.1rem; }
   .legal-card p:last-child, .legal-card ul:last-child { margin-block-end: 0; }
   .login-legal a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+  /* The two boxes on the sign-up form and on the agreement page (age, Terms and Privacy Policy). Always unticked to begin with. */
+  .legal-confirm { display: grid; gap: 4px; margin: 14px 0 6px; text-align: start; }
+  .legal-check { display: flex; align-items: flex-start; gap: 12px; min-block-size: 44px; padding-block: 8px; font-size: .95rem; line-height: 1.45; color: var(--text); cursor: pointer; }
+  .legal-check input { flex: none; inline-size: 22px; block-size: 22px; margin-block-start: 1px; cursor: pointer; }
+  .legal-check a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
   @media print { .legal-page { inline-size: 100%; } .legal-toc { display: none; } }
   .insights-empty { padding: 18px; color: var(--text-3); font-style: italic; }
 

@@ -187,7 +187,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       // place a paused account needs to be caught — except the page that
       // handles the paused state itself, or this would redirect-loop.
       const onPausedPage = /account-paused\.html$/.test(window.location.pathname);
-      if (profile && profile.accountPaused && !onPausedPage) {
+      // The agreement page (js/auth.js sends anyone who has not agreed to the Terms there) is exempt too: a paused
+      // account sent from there to the paused page would be sent straight back, and so on for ever.
+      const onAgreePage = /(^|\/)agree(\.html)?$/.test(window.location.pathname);
+      if (profile && profile.accountPaused && !onPausedPage && !onAgreePage) {
         window.location.href = 'account-paused.html';
         return;
       }

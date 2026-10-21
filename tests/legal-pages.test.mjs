@@ -57,10 +57,12 @@ test('the company, the person and the email are the same on every page, and are 
   assert.match(WORDS.privacy, /our Grievance Officer, Alok Bangur, at bangur\.alok@gmail\.com/);
 });
 
-test('the minimum age is 18 on the terms, the policy and the sign-in page, and nowhere says 13 as a permission', () => {
+test('the minimum age is 18 on the terms, the policy, the sign-up form and the sign-in page, and nowhere says 13 as a permission', () => {
   assert.match(WORDS.terms, /must be 18 or older/);
   assert.match(WORDS.privacy, /must be 18 or older/);
-  assert.match(read('login.html'), /confirm that you are 18 or older/);
+  const login = text(read('login.html'));
+  assert.match(login, /I am 18 or older\./, 'the sign-up form asks for the age');
+  assert.match(login, /8w\/me is for people who are 18 or older/, 'the sign-in page says who the app is for');
   for (const [name, words] of Object.entries(WORDS)) assert.doesNotMatch(words, /at least 13|13 or older|13 years/, name);
 });
 
@@ -123,6 +125,8 @@ test('the privacy policy covers each thing the app collects that a person might 
     ['rights by email within 30 days', /answer within 30 days/],
     ['breach promise', /without undue delay/],
     ['not for under 18', /under 18/],
+    ['the age and Terms confirmation is recorded', /we record that you confirmed you are 18 or older and agreed to the Terms and the Privacy Policy, which version, and the date and time/],
+    ['...and is deleted with the account', /your age and Terms confirmation and the rest of your account data are deleted/],
   ];
   for (const [what, re] of must) assert.match(WORDS.privacy, re, `privacy.html must say: ${what}`);
 });
@@ -145,6 +149,8 @@ test('the terms cover sharing between people, moderation, copyright, limits and 
     ['New Jersey law', /laws of the State of New Jersey/],
     ['New Jersey courts', /courts located in New Jersey/],
     ['export your own copy', /Export my journal/],
+    ['two boxes at sign-up, and a record', /tick a box to confirm that you are, and a second box to agree to these Terms and the Privacy Policy; we keep a record of that/],
+    ['existing accounts are asked, and everyone again when the Terms change', /An account made before we asked is asked to confirm both the next time it is used, and everyone is asked again/],
   ];
   for (const [what, re] of must) assert.match(WORDS.terms, re, `terms.html must say: ${what}`);
 });
@@ -186,8 +192,9 @@ test('every page with a footer links to Privacy, Terms and Contact, and the sign
   assert.match(partials, /const footer = document\.getElementById\('site-footer'\)/);
   assert.match(partials, /if \(footer\) footer\.innerHTML = SITE_FOOTER;/);
   const login = read('login.html');
-  assert.match(text(login).replace(/ ([,.])/g, '$1'), /By continuing you agree to the Terms and the Privacy Policy, and confirm that you are 18 or older\. Questions\? Contact us\./);
-  assert.match(login, /<a href="terms\.html">Terms<\/a> and the <a href="privacy\.html">Privacy Policy<\/a>/);
+  assert.match(text(login).replace(/ ([,.])/g, '$1'), /Read the Terms and the Privacy Policy\. Questions\? Contact us\./);
+  assert.match(login, /<a href="terms\.html">Terms<\/a> and the <a href="privacy\.html">Privacy Policy<\/a>\. Questions/);
+  assert.match(login, /<a href="terms\.html" target="_blank" rel="noopener">Terms<\/a> and the <a href="privacy\.html" target="_blank" rel="noopener">Privacy Policy<\/a>\./, 'the second box links to both');
   assert.match(login, /<a href="contact\.html">Contact us<\/a>/);
   const reset = read('reset-password.html');
   for (const file of ['terms.html', 'privacy.html', 'contact.html']) assert.ok(reset.includes(`href="${file}"`), `reset-password.html links to ${file}`);
