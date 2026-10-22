@@ -6,7 +6,7 @@
 --
 -- 1. Throwaway email addresses (9.6). Turnstile (when it is switched on) makes bulk sign-ups harder; refusing the
 --    well-known disposable-mail services finishes the job. public.blocked_email_domains holds the domains (seeded
---    with about 130 long-standing disposable services; an admin can add or remove one with the functions below).
+--    with about 180 long-standing disposable services; an admin can add or remove one with the functions below).
 --    A sign-up, or a change of email, through the sign-up service (the role the auth service uses) is refused when
 --    the address's domain, or a parent of it, is on the list. Rows made by the database owner (seeds, tools, the
 --    test kit) are not checked, unless the setting atewithme.enforce_email_domains is 'on' for that statement (it can
