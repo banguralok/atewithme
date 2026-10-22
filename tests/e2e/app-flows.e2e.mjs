@@ -1,0 +1,219 @@
+// End-to-end flows in a real browser (audit item 2.5): the app as a person uses it, against the demo build (an in-memory copy of
+// dev/seed.js, so nothing here can reach a real project). Each test opens pages, clicks and types, and checks what appears.
+//
+//   node --test tests/e2e/*.e2e.mjs        (needs Google Chrome and python3; CHROME=/path/to/chrome if it is elsewhere)
+//
+// Unit tests prove the pieces; these prove the pieces are wired together: that a page loads its script, that a button does what
+// its label says, that a saved entry shows up where it should, and that nothing throws on the way.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { Browser, startDemoServer, browserAvailable } from './lib.mjs';
+
+const skip = browserAvailable() ? false : 'Google Chrome not found (set CHROME=...)';
+let server, b;
+
+before(async () => {
+  if (skip) return;
+  server = await startDemoServer();
+  b = await Browser.launch();
+});
+after(async () => {
+  if (b) await b.close();
+  if (server) server.stop();
+});
+
+const go = (path) => b.goto(`${server.base}/${path}${path.includes('?') ? '&' : '?'}demo=in`);
+const resetDemo = async () => { await b.goto(`${server.base}/entries.html?demo=in`); await b.eval(`sessionStorage.removeItem('__atewithme_demo')`); };
+const noErrors = () => assert.deepEqual([b.errors, b.failed], [[], []], 'no script errors or failed requests');
+
+test('the journal lists the first page of entries, with a pager', { skip }, async () => {
+  await resetDemo();
+  await go('entries.html');
+  await b.waitFor(`document.querySelectorAll('#entries-list .entry-card').length === 20`, '20 cards on the first page');
+  assert.match(await b.text('#entries-pager'), /Showing 1–20 of \d+/);
+  assert.match(await b.text('#feed-greeting'), /Alok/);
+  noErrors();
+});
+
+test('search narrows the list, and a nonsense search says so', { skip }, async () => {
+  await go('entries.html');
+  await b.waitFor(`document.querySelectorAll('#entries-list .entry-card').length === 20`, 'the list');
+  const all = await b.eval(`Number(document.querySelector('#entries-pager').innerText.match(/of (\\d+)/)[1])`);
+  await b.type('#search-input', 'butter chicken');
+  await b.waitFor(`(() => { const m = document.querySelector('#entries-pager').innerText.match(/of (\\d+)/); return m && Number(m[1]) < ${all}; })()`, 'fewer results');
+  const first = await b.eval(`document.querySelector('#entries-list .entry-card').innerText.toLowerCase()`);
+  assert.match(first, /butter chicken/);
+  await b.type('#search-input', 'zzzz-no-such-dish-zzzz');
+  await b.waitFor(`document.querySelectorAll('#entries-list .entry-card').length === 0 && !document.querySelector('#no-results-state').hidden`, 'the no-results message');
+  noErrors();
+});
+
+test('opening an entry shows its story, who it is shared by, and the reaction buttons', { skip }, async () => {
+  await go('entry-view.html?id=seed-810');
+  await b.waitFor(`document.querySelector('#story-content') && document.querySelector('#story-content').innerText.includes('Butter Chicken')`, 'the story');
+  const text = await b.text('#story-content');
+  assert.match(text, /Shared by Priya/);
+  assert.match(text, /Dosa Corner/);
+  assert.equal(await b.count('.react-btn'), 3);
+  noErrors();
+});
+
+test('logging a new entry with just a dish name saves it, and it can then be found', { skip }, async () => {
+  await resetDemo();
+  await go('entry.html');
+  await b.waitFor(`document.querySelector('#cap-text')`, 'the form');
+  await b.type('#cap-text', 'E2E test pad thai');
+  await b.click('#cap-save-btn');
+  await b.waitFor(`!/entry\\.html/.test(location.pathname)`, 'to leave the form after saving');
+  await go('entries.html');
+  await b.waitFor(`document.querySelectorAll('#entries-list .entry-card').length > 0`, 'the list');
+  await b.type('#search-input', 'e2e test pad thai');
+  await b.waitFor(`document.querySelector('#entries-list .entry-card') && document.querySelector('#entries-list .entry-card').innerText.toLowerCase().includes('e2e test pad thai')`, 'the new entry in the search');
+  noErrors();
+});
+
+test('an entry can be reopened for editing and the change is kept', { skip }, async () => {
+  await go('entries.html');
+  await b.type('#search-input', 'e2e test pad thai');
+  await b.waitFor(`document.querySelector('#entries-list .entry-card')`, 'the entry');
+  const id = await b.eval(`document.querySelector('#entries-list .entry-card').dataset.entryId`);
+  await go(`entry.html?id=${id}`);
+  await b.waitFor(`document.querySelector('#cap-text') && document.querySelector('#cap-text').value.includes('E2E test pad thai')`, 'the saved dish name in the form');
+  await b.type('#cap-text', 'E2E test pad thai (edited)');
+  await b.click('#cap-save-btn');
+  await b.waitFor(`!/entry\\.html/.test(location.pathname)`, 'to leave the form after saving');
+  await go(`entry-view.html?id=${id}`);
+  await b.waitFor(`document.querySelector('#story-content') && document.querySelector('#story-content').innerText.includes('(edited)')`, 'the edited name on the story page');
+  noErrors();
+});
+
+test('the wishlist: add something, see it, and see the form check an empty title', { skip }, async () => {
+  await resetDemo();
+  await go('wishlist.html');
+  await b.waitFor(`document.querySelector('#add-wish-toggle')`, 'the page');
+  const before = await b.count('#wish-open-list > *');
+  await b.click('#add-wish-toggle');
+  await b.click('#wish-save-btn');
+  assert.match((await b.text('#wish-status')) || '', /\S/, 'saving with nothing typed says why it did not');
+  await b.type('#wish-title', 'E2E dish to try');
+  await b.click('#wish-save-btn');
+  await b.waitFor(`document.querySelector('#wish-open-list').innerText.includes('E2E dish to try')`, 'the new wish in the list');
+  assert.ok((await b.count('#wish-open-list > *')) > before);
+  noErrors();
+});
+
+test('trips: the list shows the trips, and a trip page shows its meals and stats', { skip }, async () => {
+  await go('trips.html');
+  await b.waitFor(`document.querySelectorAll('#trips-list a, #trips-list .ranking-row').length >= 5`, 'five trips');
+  await go('trip-view.html?id=t-rome-2024');
+  await b.waitFor(`document.querySelector('#trip-name') && document.querySelector('#trip-name').innerText.includes('Rome')`, 'the trip name');
+  await b.waitFor(`document.querySelectorAll('#trip-entries-list .entry-card, #trip-entries-list > *').length >= 10`, 'the trip meals');
+  noErrors();
+});
+
+test('the story page, rankings and patterns load with data and without errors', { skip }, async () => {
+  await go('stats.html');
+  await b.waitFor(`document.querySelector('#stats-content') && document.querySelector('#stats-content').innerText.length > 200`, 'the numbers');
+  noErrors();
+  await go('ranking.html');
+  await b.waitFor(`document.querySelector('#collections-content') && document.querySelector('#collections-content').innerText.length > 100`, 'the highlights');
+  noErrors();
+  await go('patterns.html');
+  await b.waitFor(`document.querySelector('main').innerText.length > 200`, 'the patterns');
+  noErrors();
+});
+
+test('notifications: the unread count is shown and "mark all as read" clears it', { skip }, async () => {
+  await resetDemo();
+  await go('notifications.html');
+  await b.waitFor(`document.querySelector('#notif-unread-count') && /\\d/.test(document.querySelector('#notif-unread-count').innerText)`, 'the unread count');
+  await b.click('#notif-mark-all');
+  await b.waitFor(`document.querySelector('#notif-unread-count').innerText.replace(/\\D/g, '') === '' || document.querySelector('#notif-unread-count').innerText.replace(/\\D/g, '') === '0'`, 'no unread');
+  noErrors();
+});
+
+test('profile: the name can be changed and saved, and family members are listed', { skip }, async () => {
+  await resetDemo();
+  await go('profile.html');
+  await b.waitFor(`document.querySelector('#profile-name') && document.querySelector('#profile-name').value === 'Alok'`, 'the profile');
+  assert.equal(await b.count('#family-list > *'), 2, 'the two family members in the demo');
+  await b.type('#profile-name', 'Alok E2E');
+  await b.click('#save-profile-btn');
+  await b.waitFor(`document.querySelector('#saved-toast') && !document.querySelector('#saved-toast').hidden && document.querySelector('#saved-toast').innerText.trim().length > 0`, 'the saved message');
+  await go('profile.html');
+  await b.waitFor(`document.querySelector('#profile-name').value === 'Alok E2E'`, 'the new name after a reload');
+  noErrors();
+});
+
+test('a family member can be added and then removed', { skip }, async () => {
+  await resetDemo();
+  await go('profile.html');
+  await b.waitFor(`document.querySelector('#add-family-btn')`, 'the page');
+  await b.click('#add-family-btn');
+  await b.clickText('#relationship-chips .chip', 'Sister');
+  await b.type('#family-name', 'E2E Sister');
+  await b.click('#save-family-btn');
+  await b.waitFor(`document.querySelector('#family-list').innerText.includes('E2E Sister')`, 'the new family member');
+  assert.equal(await b.count('#family-list > *'), 3);
+  await b.eval(`[...document.querySelectorAll('#family-list [data-remove]')].find((x) => x.getAttribute('aria-label').includes('E2E Sister')).click()`);
+  await b.waitFor(`!document.querySelector('#family-list').innerText.includes('E2E Sister')`, 'the family member to be gone');
+  assert.equal(await b.count('#family-list > *'), 2);
+  noErrors();
+});
+
+test('every signed-in page loads without a script error or a failed request', { skip }, async () => {
+  await resetDemo();
+  const pages = ['entries.html', 'entry.html', 'entry-view.html?id=seed-810', 'stats.html', 'patterns.html', 'ranking.html', 'trips.html',
+    'trip-view.html?id=t-rome-2024', 'wishlist.html', 'recommend.html', 'ask.html', 'year.html', 'profile.html', 'notifications.html', 'dedupe.html'];
+  const bad = [];
+  for (const p of pages) {
+    await go(p);
+    await new Promise((r) => setTimeout(r, 1500));
+    const empty = await b.eval(`(document.querySelector('main') ? document.querySelector('main').innerText.trim().length : 0) < 20`);
+    if (b.errors.length || b.failed.length || empty) bad.push({ page: p, errors: b.errors.slice(0, 3), failed: b.failed.slice(0, 3), empty });
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('the public pages load and the sign-in form asks for an email and a password', { skip }, async () => {
+  await b.goto(`${server.base}/login.html?demo=out`);
+  await b.waitFor(`document.querySelector('#login-email')`, 'the sign-in form');
+  assert.ok(await b.exists('#login-password'));
+  for (const p of ['index.html?demo=out', 'privacy.html', 'terms.html', 'contact.html', 'help.html', 'delete-account.html', 'accessibility.html']) {
+    await b.goto(`${server.base}/${p}`);
+    await b.waitFor(`document.querySelector('main') && document.querySelector('main').innerText.trim().length > 100`, `${p} to have content`);
+    assert.deepEqual(b.errors, [], p);
+  }
+});
+
+test('the Help page links to the Contact page and every footer has the legal links', { skip }, async () => {
+  await b.goto(`${server.base}/help.html`);
+  await b.waitFor(`document.querySelector('footer')`, 'the footer');
+  const links = await b.eval(`[...document.querySelectorAll('footer a')].map((a) => a.getAttribute('href'))`);
+  for (const want of ['privacy.html', 'terms.html', 'contact.html', 'help.html', 'delete-account.html']) {
+    assert.ok(links.some((l) => l.includes(want)), `footer links to ${want}`);
+  }
+});
+
+test('sign-in and sign-up forms say what is wrong before asking the server', { skip }, async () => {
+  await b.goto(`${server.base}/login.html?demo=out`);
+  await b.waitFor(`document.querySelector('#toggle-mode-btn')`, 'the form');
+  await b.click('#toggle-mode-btn');                                   // to "create an account"
+  await b.type('#login-email', 'someone@example.com');
+  await b.type('#login-password', 'short');
+  await b.type('#login-password-confirm', 'short');
+  await b.click('#login-btn');
+  assert.match(await b.text('#login-status'), /10|characters|short|password/i, 'a short password is explained');
+  await b.type('#login-password', 'a-long-enough-pass-1');
+  await b.type('#login-password-confirm', 'a-different-pass-2');
+  await b.click('#login-btn');
+  assert.match(await b.text('#login-status'), /match/i, 'two different passwords are caught');
+  await b.type('#login-password-confirm', 'a-long-enough-pass-1');
+  await b.click('#login-btn');
+  assert.match(await b.text('#login-status'), /18|agree|terms/i, 'the two boxes are required');
+  await b.eval(`document.querySelector('#legal-age').click(); document.querySelector('#legal-terms').click();`);
+  await b.type('#login-email', 'throwaway@mailinator.com');
+  await b.click('#login-btn');
+  await b.waitFor(`/can't be used to sign up|regular email/i.test(document.querySelector('#login-status').innerText)`, 'a throwaway address to be refused');
+  assert.deepEqual(b.errors, []);
+});

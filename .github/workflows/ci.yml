@@ -55,6 +55,20 @@ jobs:
       - name: Run the app tests
         run: node --test tests/*.test.mjs
 
+  browser-flows:
+    name: Browser flows (demo build, real Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Open the app in Chrome and walk the main flows
+        # tests/e2e/lib.mjs starts the demo server (an in-memory copy of dev/seed.js: no network, no project) and the
+        # runner's preinstalled Chrome. Nothing here can reach production or beta.
+        run: node --test tests/e2e/*.e2e.mjs
+
   beta-database:
     name: Beta database (access tests + speed)
     runs-on: ubuntu-latest
