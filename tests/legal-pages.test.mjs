@@ -122,6 +122,7 @@ test('the privacy policy covers each thing the app collects that a person might 
     ['invitations are deleted with the account', /the invitations you sent and any invitation you accepted \(with the phone number or email address in them\)/],
     ['photos of deleted entries go', /When you delete an entry, its photos are removed from storage within a week/],
     ['leftover photos and notifications about the person go', /photos left over from entries you had deleted earlier, and the notifications other people received about you/],
+    ['the record of admin actions is disclosed', /A record of what administrators did \(what was changed and when, with the ids of the administrator and of the person or setting concerned, never entries or personal details\) is kept for security/],
     ['no advertising', /do not show ads/],
     ['browser storage', /offline copy of some pages and files/],
     ['rights by email within 30 days', /answer within 30 days/],

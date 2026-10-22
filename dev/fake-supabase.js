@@ -501,6 +501,16 @@
     },
     bb_recommend_places: (args) => placeReputation(args && args.target_city),
     claim_pending_invites: () => [],
+    // Migrations 041 and 042: the two cards at the bottom of the Insights page.
+    admin_abuse_signals: () => [
+      { kind: 'share_burst', subject: 'Sample Sender (1a2b3c4d)', detail: '34 shares in the last hour', n: 34, latest: new Date().toISOString() },
+      { kind: 'new_account_burst', subject: 'wave-domain.test', detail: '6 new accounts in the last day from this email domain', n: 6, latest: new Date().toISOString() },
+    ],
+    admin_list_audit_log: () => [
+      { at: new Date().toISOString(), actor: ME, actor_name: 'Alok', action: 'limit.changed', subject: 'reactions', detail: { was: { enabled: true, per_hour: 60, per_day: 300 }, now: { enabled: true, per_hour: 61, per_day: 301 } } },
+      { at: new Date(Date.now() - 3600000).toISOString(), actor: ME, actor_name: 'Alok', action: 'role.insert', subject: '5e6f7a8b', detail: { role: 'power' } },
+      { at: new Date(Date.now() - 86400000).toISOString(), actor: null, actor_name: null, action: 'admin.added', subject: ME, detail: {} },
+    ],
     // Migration 041: the sign-up page asks whether an address may be used (the demo knows a few disposable services).
     email_domain_allowed: (a) => !DEMO_DISPOSABLE.test(String((a && a.p_email) || '')),
     // Migration 038: what the agreement page calls.

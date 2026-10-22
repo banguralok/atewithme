@@ -20,7 +20,7 @@
 // An admin may also ask for a preview ({"dryRun": true}) that lists who is
 // due and changes nothing; the scheduler can never ask for one.
 // Every run (automatic, manual or preview) writes a row to public.job_runs,
-// which the Insights page shows. Guards: one real run at a time (a second
+// which the Insights page shows; a run an admin starts by hand also writes who they are to public.admin_audit_log. Guards: one real run at a time (a second
 // one while the first is still going is refused), and at most
 // MAX_ACCOUNTS_PER_RUN accounts per run -- a brake, not a limit that matters
 // today; whatever is left is picked up by the next run.
@@ -270,6 +270,7 @@ export async function handleRequest(req, { env, createClient, now = Date.now }) 
 
   // ---- who is calling: the scheduler (secret) or a signed-in admin ----
   let triggeredBy;
+  let actorId = null;                           // the admin, when it is one (for the audit log)
   const cronSecret = req.headers.get('x-cron-secret');
   if (cronSecret) {
     const { data: secretOk } = await admin.rpc('verify_cron_secret', { p_secret: cronSecret });
@@ -300,6 +301,7 @@ export async function handleRequest(req, { env, createClient, now = Date.now }) 
       return reply({ ok: false, error: 'Admin access required.' }, 403);
     }
     triggeredBy = 'manual';
+    actorId = userData.user.id;
   }
 
   // A preview is an admin's tool: the scheduler can never ask for one.
@@ -335,6 +337,18 @@ export async function handleRequest(req, { env, createClient, now = Date.now }) 
     .select('id')
     .single();
   const runId = runRow ? runRow.id : null;
+
+  // An admin starting a run by hand is written to the audit log (migration 042) with who they are; the database
+  // cannot know that, the scheduler is not a person. Best effort: the run log row above exists either way.
+  if (actorId) {
+    try {
+      await admin.from('admin_audit_log').insert({
+        actor: actorId, action: dryRun ? 'deletion_run.preview' : 'deletion_run.manual', subject: JOB, detail: { run_id: runId },
+      });
+    } catch (_e) {
+      // see above
+    }
+  }
 
   async function finishRun(fields) {
     if (!runId) return;
