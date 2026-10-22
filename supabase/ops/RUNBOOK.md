@@ -61,7 +61,7 @@ Better Stack or similar, free tiers exist), and a billing alert on the Gemini ke
 2. Take a manual database dump first if on a paid plan (audit 4.1; there are no backups on the free plan).
 3. Apply the migrations to production in numeric order (Claude does this on your word: each has a proof file that the guard checks).
 4. Deploy BOTH Edge Function files for `run-scheduled-deletions` (index.ts and core.mjs) and BOTH for `gemini-proxy` (index.ts and core.mjs), JWT verification on.
-5. Add the entry to RELEASE_NOTES.md (a draft is in supabase/ops/RELEASE_NOTES_NEXT.md), then push (`git push origin multiuser-edition`).
+5. Add the entry to RELEASE_NOTES.md (template in supabase/RELEASING.md; the eleventh release entry is a worked example), then push (`git push origin multiuser-edition`).
 6. Smoke test as a real person: sign up (both boxes), log a meal with a photo, share it with a second account, accept it, delete the meal,
    open Insights as admin. Then `node scripts/screen-sweep.mjs` against the live address is optional (it needs a demo server: use beta).
 7. Compare structures: run supabase/ci/structure_fingerprint.sql on beta and production and `python3 scripts/compare_structure.py beta.json prod.json`:
