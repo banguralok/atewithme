@@ -51,7 +51,7 @@ async function openTripPage({ inTrip = [], others = 600 } = {}) {
 }
 
 const chips = (picker) => [...picker.innerHTML.matchAll(/data-add="([^"]*)"/g)].map((m) => m[1]);
-const cards = (list) => [...list.innerHTML.matchAll(/<h3>([^<]*)<\/h3>/g)].map((m) => m[1]);
+const cards = (list) => [...list.innerHTML.matchAll(/<h3[^>]*>([^<]*)<\/h3>/g)].map((m) => m[1]);
 
 test('the page runs and draws the trip\'s own meals', async () => {
   const t = await openTripPage({ inTrip: [{}, {}, {}] });

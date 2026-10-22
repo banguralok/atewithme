@@ -47,7 +47,7 @@ document.addEventListener('atewithme:ready', async () => {
       card.innerHTML = `
         <div><strong>Might be the same place:</strong> ${namesList}</div>
         <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-          <input type="text" class="text-input" value="${escapeHtml(group.suggestedName)}" data-merge-name style="flex: 1; min-width: 180px;">
+          <input type="text" aria-label="Name to keep" class="text-input" value="${escapeHtml(group.suggestedName)}" data-merge-name style="flex: 1; min-width: 180px;">
           <button type="button" class="btn btn-primary" data-merge-btn>Merge</button>
           <button type="button" class="btn btn-back" data-skip-btn>Skip</button>
         </div>
@@ -177,7 +177,7 @@ document.addEventListener('atewithme:ready', async () => {
       card.innerHTML = `
         <div><strong>Might be the same person:</strong> ${namesList}</div>
         <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-          <input type="text" class="text-input" value="${escapeHtml(group.suggestedName)}" data-merge-name style="flex: 1; min-width: 180px;">
+          <input type="text" aria-label="Name to keep" class="text-input" value="${escapeHtml(group.suggestedName)}" data-merge-name style="flex: 1; min-width: 180px;">
           <button type="button" class="btn btn-primary" data-merge-btn>Merge</button>
           <button type="button" class="btn btn-back" data-skip-btn>Skip</button>
         </div>

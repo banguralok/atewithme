@@ -100,7 +100,7 @@ document.addEventListener('atewithme:ready', async () => {
           <div class="entry-card-link">
             ${entryMediaHtml(entry, viewHref)}
             <a class="entry-card-main" href="${viewHref}">
-              <h3>${escapeHtml(title)}</h3>
+              <h3 aria-level="2">${escapeHtml(title)}</h3>
               <div class="entry-card-tags">
                 ${entry.placeName ? `<span class="entry-tag">📍 ${escapeHtml(entry.placeName)}</span>` : ''}
                 ${entry.ateOn ? `<span class="entry-tag">🕰️ ${escapeHtml(formatDateLabel(entry.ateOn))}</span>` : ''}

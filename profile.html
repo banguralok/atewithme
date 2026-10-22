@@ -43,7 +43,7 @@
   <div class="wizard-card">
     <div class="field-group">
       <label class="field-label">What should we call you?</label>
-      <input type="text" id="profile-name" class="text-input" maxlength="100" placeholder="Your name" autocomplete="off">
+      <input aria-label="Your name" type="text" id="profile-name" class="text-input" maxlength="100" placeholder="Your name" autocomplete="off">
     </div>
 
     <div class="field-group">
@@ -68,11 +68,11 @@
         Set a password so you can sign in directly next time — no need to wait for an email link.
       </span>
       <div style="display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap;">
-        <input type="password" id="new-password" class="text-input" style="flex: 1; min-width: 180px;" placeholder="New password (10+ characters)" autocomplete="new-password">
+        <input aria-label="New password" type="password" id="new-password" class="text-input" style="flex: 1; min-width: 180px;" placeholder="New password (10+ characters)" autocomplete="new-password">
       </div>
       <p class="field-sublabel" id="new-password-strength-hint"></p>
       <div style="display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap;">
-        <input type="password" id="new-password-confirm" class="text-input" style="flex: 1; min-width: 180px;" placeholder="Confirm new password" autocomplete="new-password">
+        <input aria-label="Confirm new password" type="password" id="new-password-confirm" class="text-input" style="flex: 1; min-width: 180px;" placeholder="Confirm new password" autocomplete="new-password">
         <button type="button" class="btn btn-back" id="set-password-btn">Set Password</button>
       </div>
       <p class="upload-status" id="password-status"></p>
@@ -162,20 +162,20 @@
           <button type="button" class="chip" aria-pressed="false" data-value="other">✏️ Other</button>
         </div>
         <div class="field-group" id="relationship-other-wrap" style="margin-top: 12px; display: none;">
-          <input type="text" id="relationship-other" class="text-input" maxlength="100" placeholder="e.g. Uncle, Cousin..." autocomplete="off">
+          <input aria-label="Relationship" type="text" id="relationship-other" class="text-input" maxlength="100" placeholder="e.g. Uncle, Cousin..." autocomplete="off">
         </div>
         <div class="field-group" style="margin-top: 14px;">
           <span class="field-sublabel" style="margin-top:0;">Name (optional)</span>
-          <input type="text" id="family-name" class="text-input" maxlength="100" placeholder="e.g. Priya" autocomplete="off">
+          <input aria-label="Family member's name" type="text" id="family-name" class="text-input" maxlength="100" placeholder="e.g. Priya" autocomplete="off">
         </div>
         <div class="date-pair-row">
           <div>
             <span class="field-sublabel" style="margin-top:0;">🎂 Birthday</span>
-            <input type="date" id="family-birthday" class="text-input" min="1900-01-01" max="2100-12-31">
+            <input aria-label="Family member's birthday" type="date" id="family-birthday" class="text-input" min="1900-01-01" max="2100-12-31">
           </div>
           <div>
             <span class="field-sublabel" style="margin-top:0;">💍 Anniversary</span>
-            <input type="date" id="family-anniversary" class="text-input" min="1900-01-01" max="2100-12-31">
+            <input aria-label="Family member's anniversary" type="date" id="family-anniversary" class="text-input" min="1900-01-01" max="2100-12-31">
           </div>
         </div>
         <div class="wizard-actions-right" style="margin-top: 14px; justify-content: flex-end; display: flex;">
@@ -190,7 +190,7 @@
       <span class="field-sublabel">
         This helps 8w/me quietly tell "eating at home" apart from "eating out" — used only for Quick Log's smart guesses.
       </span>
-      <input type="text" id="profile-home-address" class="text-input" maxlength="300" placeholder="e.g. 12 Maple Street, Edison, NJ" autocomplete="off">
+      <input aria-label="Home address" type="text" id="profile-home-address" class="text-input" maxlength="300" placeholder="e.g. 12 Maple Street, Edison, NJ" autocomplete="off">
       <div class="geo-row">
         <button type="button" class="btn-geo" id="use-home-geo-btn">📍 Set From My Current Location</button>
         <span class="geo-status" id="home-geo-status"></span>
@@ -226,7 +226,7 @@
           <p class="field-sublabel" style="margin-top: 0;">
             Type <strong>DELETE</strong> below to confirm. Your account will be deactivated immediately and permanently erased in 30 days unless you sign back in and choose Cancel Deletion &amp; Resume before then.
           </p>
-          <input type="text" id="delete-confirm-input" class="text-input" placeholder="Type DELETE" autocomplete="off" style="max-width: 220px;">
+          <input aria-label="Type DELETE to confirm" type="text" id="delete-confirm-input" class="text-input" placeholder="Type DELETE" autocomplete="off" style="max-width: 220px;">
           <div class="wizard-actions-right" style="margin-top: 14px; justify-content: flex-start; display: flex; gap: 10px;">
             <button type="button" class="btn-ghost" id="cancel-delete-btn" style="padding: 12px 24px; border-radius: 999px; font-weight: 700; cursor: pointer;">Cancel</button>
             <button type="button" class="btn btn-large" id="confirm-delete-btn" style="background: #c0392b; color: #fff;" disabled>🗑️ Request Deletion</button>
