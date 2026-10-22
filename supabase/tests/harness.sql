@@ -50,6 +50,26 @@ begin
 end
 $f$;
 
+-- The same, as a person whose session carries the given assurance level in its token: 'aal1' (password only) or 'aal2' (password and
+-- the code from an authenticator app). Migration 047.
+create or replace function test_harness.as_user_aal(p_uid uuid, p_role text, p_aal text, p_sql text) returns text
+language plpgsql as $f$
+declare v text;
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_uid, 'role', p_role, 'aal', p_aal)::text, true);
+  perform set_config('request.jwt.claim.sub', coalesce(p_uid::text, ''), true);
+  execute format('set local role %I', p_role);
+  begin
+    execute p_sql into v;
+  exception when others then
+    v := 'ERR:' || sqlstate;
+  end;
+  execute 'reset role';
+  return v;
+end
+$f$;
+
 -- PASS when it matches; FAIL when it does not; KNOWN (not counted as a failure)
 -- when it does not match but p_known says it is an already-documented bug.
 create or replace function test_harness.line(p_name text, p_got text, p_want text, p_alt text default null, p_known boolean default false) returns text
@@ -64,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:46c5928121c695af'::text $k$;
+language sql immutable as $k$ select 'sha256:f3d8830d4b4a8677'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -1830,10 +1850,11 @@ begin
           || test_harness.line('review: the special-permission functions a signed-in person can call are exactly the reviewed list', (
                select string_agg(p.proname, ',' order by p.proname collate "C") from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')),
-               'accept_legal_terms,accept_share,admin_abuse_signals,admin_block_email_domain,admin_funnel,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_rate_limit_changes,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_sharing,admin_unblock_email_domain,admin_weekly,ai_take_slot,bb_can_see_person,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,email_domain_allowed,report_possible_duplicate,resolve_duplicate_by_removing_mine')
+               'accept_legal_terms,accept_share,admin_abuse_signals,admin_block_email_domain,admin_funnel,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_rate_limit_changes,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_second_factor_state,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_set_second_factor_required,admin_sharing,admin_unblock_email_domain,admin_weekly,ai_take_slot,bb_can_see_person,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,email_domain_allowed,report_possible_duplicate,resolve_duplicate_by_removing_mine')
           || test_harness.line('review: every admin function checks that the caller is an admin', (
                select coalesce(string_agg(p.proname, ','), '') from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname like 'admin\_%'
+                  and p.proname <> 'admin_second_factor_state'   -- answers by the admin LIST at any session level, so the page can ask for the code (047)
                   and has_function_privilege('authenticated', p.oid, 'execute') and p.prosrc !~ 'bb_is_admin'), '')
           || test_harness.line('review: the one view that runs with its owner''s rights reaches only signed-in people, and shows only where and when', (
                has_table_privilege('anon', 'public.entry_signatures', 'select')::text || '/' || has_table_privilege('authenticated', 'public.entry_signatures', 'select')::text || '/' ||
@@ -2421,6 +2442,92 @@ begin
         v_rep := v_rep
           || test_harness.line('046: erasing a person who has family members works', v_got, 'ok')
           || test_harness.line('046: ...and no family rows of theirs remain', (select count(*)::text from public.family_members where owner_id = f1), '0');
+      end;
+    end if;
+
+    -- ---------- the admin's second factor: with the switch on, a password alone is not an admin (047, audit 12.2) ----------
+    -- A session that has passed the authenticator-app step carries aal2 in its token. With the switch off nothing changes for anyone;
+    -- with it on, every admin screen and function needs aal2. The switch can only be flipped from a session that has passed the step, and
+    -- only on when the person has an authenticator set up (so nobody locks themselves out). Changes are written to the audit log.
+    if to_regclass('public.app_settings') is not null then
+      declare
+        s1 constant uuid := 'b4000000-0000-4000-8000-000000000001';   -- an admin with an authenticator app
+        s2 constant uuid := 'b4000000-0000-4000-8000-000000000002';   -- an admin without one
+        s3 constant uuid := 'b4000000-0000-4000-8000-000000000003';   -- an ordinary person
+        v_got text;
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id) values (s1), (s2), (s3);
+        insert into public.admins (user_id) values (s1), (s2);
+        insert into auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at, secret)
+          values (gen_random_uuid(), s1, 'test authenticator', 'totp', 'verified', now(), now(), 'JBSWY3DPEHPK3PXP');
+        update public.app_settings set value = 'off' where key = 'admin_requires_second_factor';
+
+        -- the switch is off: nothing is different
+        v_rep := v_rep
+          || test_harness.line('047: the switch starts off', (select value from public.app_settings where key = 'admin_requires_second_factor'), 'off')
+          || test_harness.line('047: switch off: an admin with only a password is an admin', test_harness.as_user_aal(s1, 'authenticated', 'aal1', 'select public.bb_is_admin()::text'), 'true')
+          || test_harness.line('047: ...and so is one with no authenticator at all', test_harness.as_user_aal(s2, 'authenticated', 'aal1', 'select public.bb_is_admin()::text'), 'true')
+          || test_harness.line('047: ...an ordinary person is not', test_harness.as_user_aal(s3, 'authenticated', 'aal1', 'select public.bb_is_admin()::text'), 'false')
+          || test_harness.line('047: ...and the admin reports work with only a password', test_harness.as_user_aal(s1, 'authenticated', 'aal1', 'select count(*)::text from public.admin_overview()'), '1')
+          || test_harness.line('047: the page can ask (admin with an authenticator): switch off, authenticator set up, password only', test_harness.as_user_aal(s1, 'authenticated', 'aal1',
+               $q$select required::text || '/' || enrolled::text || '/' || level from public.admin_second_factor_state()$q$), 'false/true/aal1')
+          || test_harness.line('047: ...an admin with none', test_harness.as_user_aal(s2, 'authenticated', 'aal1',
+               $q$select required::text || '/' || enrolled::text || '/' || level from public.admin_second_factor_state()$q$), 'false/false/aal1')
+          || test_harness.line('047: ...and nobody else gets an answer', test_harness.as_user_aal(s3, 'authenticated', 'aal1', 'select count(*)::text from public.admin_second_factor_state()'), '0');
+
+        -- who may flip the switch
+        v_rep := v_rep
+          || test_harness.line('047: an ordinary person cannot flip it', test_harness.as_user_aal(s3, 'authenticated', 'aal2', 'select public.admin_set_second_factor_required(true)::text'), 'ERR:42501')
+          || test_harness.line('047: a password-only admin cannot flip it', test_harness.as_user_aal(s1, 'authenticated', 'aal1', 'select public.admin_set_second_factor_required(true)::text'), 'ERR:42501')
+          || test_harness.line('047: nobody can turn it on without an authenticator set up (no locking oneself out)', test_harness.as_user_aal(s2, 'authenticated', 'aal2', 'select public.admin_set_second_factor_required(true)::text'), 'ERR:P0001')
+          || test_harness.line('047: the signed out cannot', test_harness.as_user_aal(null, 'anon', 'aal1', 'select public.admin_set_second_factor_required(true)::text'), 'ERR:42501')
+          || test_harness.line('047: (setup) none of those refusals changed anything', (select value from public.app_settings where key = 'admin_requires_second_factor'), 'off');
+        v_got := test_harness.as_user_aal(s1, 'authenticated', 'aal2', 'select public.admin_set_second_factor_required(true)::text');
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        v_rep := v_rep
+          || test_harness.line('047: an admin who has passed the second step, with an authenticator set up, can turn it on', v_got, '')
+          || test_harness.line('047: ...and it is on', (select value from public.app_settings where key = 'admin_requires_second_factor'), 'on')
+          || test_harness.line('047: ...and the change is in the audit log with who made it', (
+               select (count(*) = 1)::text from public.admin_audit_log where action = 'setting.changed' and subject = 'admin_requires_second_factor' and actor = s1 and detail ->> 'now' = 'on' and detail ->> 'was' = 'off'), 'true');
+
+        -- the switch is on
+        v_rep := v_rep
+          || test_harness.line('047: switch on: an admin with only a password is NOT an admin', test_harness.as_user_aal(s1, 'authenticated', 'aal1', 'select public.bb_is_admin()::text'), 'false')
+          || test_harness.line('047: ...with the second step they are', test_harness.as_user_aal(s1, 'authenticated', 'aal2', 'select public.bb_is_admin()::text'), 'true')
+          || test_harness.line('047: ...a token with no assurance level at all counts as password only', test_harness.as_user(s1, 'authenticated', 'select public.bb_is_admin()::text'), 'false')
+          || test_harness.line('047: ...an ordinary person is still not an admin, whatever the token says', test_harness.as_user_aal(s3, 'authenticated', 'aal2', 'select public.bb_is_admin()::text'), 'false')
+          || test_harness.line('047: ...the admin reports give a password-only admin nothing', test_harness.as_user_aal(s1, 'authenticated', 'aal1', 'select count(*)::text from public.admin_overview()'), '0')
+          || test_harness.line('047: ...and give one who passed the step the numbers', test_harness.as_user_aal(s1, 'authenticated', 'aal2', 'select count(*)::text from public.admin_overview()'), '1')
+          || test_harness.line('047: ...the audit log is closed to a password-only admin', test_harness.as_user_aal(s1, 'authenticated', 'aal1', 'select count(*)::text from public.admin_list_audit_log(100)'), '0')
+          || test_harness.line('047: ...and open to one who passed the step', test_harness.as_user_aal(s1, 'authenticated', 'aal2', 'select (count(*) > 0)::text from public.admin_list_audit_log(100)'), 'true')
+          || test_harness.line('047: ...a password-only admin cannot give someone a role', test_harness.as_user_aal(s1, 'authenticated', 'aal1', format($q$select public.admin_set_role(%L, 'power')$q$, s3)), 'ERR:P0001', 'ERR:42501')
+          || test_harness.line('047: ...the access check the pages use says "not an admin" to a password-only admin', test_harness.as_user_aal(s1, 'authenticated', 'aal1', 'select is_admin::text from public.bb_my_access()'), 'false')
+          || test_harness.line('047: ...but the page can still ask what it needs to prompt for the code', test_harness.as_user_aal(s1, 'authenticated', 'aal1',
+               $q$select required::text || '/' || enrolled::text || '/' || level from public.admin_second_factor_state()$q$), 'true/true/aal1')
+          || test_harness.line('047: ...a password-only admin cannot turn it off (they are not an admin until the step is passed)', test_harness.as_user_aal(s1, 'authenticated', 'aal1', 'select public.admin_set_second_factor_required(false)::text'), 'ERR:42501')
+          || test_harness.line('047: ...(setup) and it is still on', (select value from public.app_settings where key = 'admin_requires_second_factor'), 'on');
+        v_got := test_harness.as_user_aal(s1, 'authenticated', 'aal2', 'select public.admin_set_second_factor_required(false)::text');
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        v_rep := v_rep
+          || test_harness.line('047: an admin who passed the step can turn it off again', (select value from public.app_settings where key = 'admin_requires_second_factor'), 'off')
+          || test_harness.line('047: ...and that is in the audit log too', (select count(*)::text from public.admin_audit_log where action = 'setting.changed' and actor = s1), '2');
+
+        -- the switch and the helpers are out of reach
+        v_rep := v_rep
+          || test_harness.line('047: the signed in cannot read the switches', test_harness.as_user_aal(s1, 'authenticated', 'aal2', 'select count(*)::text from public.app_settings'), 'ERR:42501')
+          || test_harness.line('047: ...or write them', test_harness.as_user_aal(s1, 'authenticated', 'aal2', $q$update public.app_settings set value = 'off' where key = 'admin_requires_second_factor'$q$), 'ERR:42501')
+          || test_harness.line('047: ...and the signed out cannot either', test_harness.as_user_aal(null, 'anon', 'aal1', 'select count(*)::text from public.app_settings'), 'ERR:42501')
+          || test_harness.line('047: the helper behind the admin check cannot be called from outside', (
+               select bool_or(has_function_privilege(r, 'public.bb_second_factor_ok()', 'execute'))::text from (values ('anon'), ('authenticated')) x(r)), 'false')
+          || test_harness.line('047: the signed out cannot ask about the switch', has_function_privilege('anon', 'public.admin_second_factor_state()', 'execute')::text || '/' ||
+               has_function_privilege('anon', 'public.admin_set_second_factor_required(boolean)', 'execute')::text, 'false/false')
+          || test_harness.line('047: the table has row security on and no policy', (
+               select c.relrowsecurity::text || '/' || (select count(*) from pg_policies where schemaname = 'public' and tablename = 'app_settings')::text
+                 from pg_class c where c.oid = 'public.app_settings'::regclass), 'true/0');
       end;
     end if;
 

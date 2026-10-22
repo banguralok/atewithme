@@ -49,7 +49,21 @@
     <a href="entries.html" class="btn btn-primary">Back to My Entries</a>
   </div>
 
+  <div id="admin-code-step" class="empty-state" style="display: none;">
+    <div class="empty-state-icon"><span data-icon="lock" data-icon-class="icn-lg"></span></div>
+    <h3>One more step</h3>
+    <p>The admin screens need the code from your authenticator app.</p>
+    <div id="admin-code-host"></div>
+  </div>
+
   <div id="insights-body" style="display: none;">
+    <section id="admin-2fa" class="admin-2fa" hidden>
+      <h2 class="insights-heading">Protect the admin login</h2>
+      <p class="section-sub" id="admin-2fa-sub"></p>
+      <div id="admin-2fa-body"></div>
+      <p class="upload-status" id="admin-2fa-status" role="status" aria-live="polite"></p>
+    </section>
+
     <div id="insights-overview" class="stat-tiles"></div>
 
     <h2 class="insights-heading">Did they come back?</h2>
@@ -125,6 +139,8 @@
 <script src="js/storage.js?v=15"></script>
 <script src="js/labels.js?v=5"></script>
 <script src="js/search.js?v=2"></script>
+<script src="js/second-factor.js"></script>
+<script src="js/admin-second-factor.js"></script>
 <script src="js/insights.js?v=3"></script>
 </body>
 </html>

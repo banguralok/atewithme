@@ -151,7 +151,16 @@ export function makeCreateClient(world) {
     const isService = key === 'service-key';
     const client = {
       from: (table) => new Query(world, table),
-      rpc: rpcApi(world),
+      rpc: (name, args) => {
+        if (name === 'bb_is_admin') {       // as the database answers it: on the admin list and, when the second step is required, a session that passed it
+          const token = String(headers.Authorization || '').replace(/^Bearer /, '');
+          const id = world.tokens[token];
+          const onList = !!id && world.tables.admins.some((a) => a.user_id === id);
+          const passed = !world.secondFactorRequired || (world.aal && world.aal[token] === 'aal2');
+          return Promise.resolve({ data: onList && !!passed, error: null });
+        }
+        return rpcApi(world)(name, args);
+      },
       storage: storageApi(world),
       auth: {
         async getUser() {

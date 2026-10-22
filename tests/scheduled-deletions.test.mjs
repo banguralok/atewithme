@@ -437,3 +437,27 @@ test('the page no longer says the erasure is only run by hand', () => {
   assert.doesNotMatch(INSIGHTS_HTML, /run by hand, only for accounts/);
   assert.match(INSIGHTS_HTML, /every day at 00:00 UTC/);
 });
+
+test('with the second step required of admins, an admin who has only typed the password is refused, and one who passed it is not', async () => {
+  const { world, call } = setup();
+  due(world, 'leaver');
+  world.secondFactorRequired = true;
+  world.aal = {};
+  assert.equal((await call({ token: 'admin-token', body: { dryRun: true } })).status, 403, 'password only');
+  world.aal['admin-token'] = 'aal1';
+  assert.equal((await call({ token: 'admin-token', body: { dryRun: true } })).status, 403, 'a session at the first level');
+  world.aal['admin-token'] = 'aal2';
+  assert.equal((await call({ token: 'admin-token', body: { dryRun: true } })).status, 200, 'the second step passed');
+  assert.equal((await call({ token: 'ordinary-token' })).status, 403, 'an ordinary person is refused whatever the setting');
+  world.secondFactorRequired = false;
+  world.aal['admin-token'] = 'aal1';
+  assert.equal((await call({ token: 'admin-token', body: { dryRun: true } })).status, 200, 'switched off: as before');
+  assert.equal((await call({ secret: world.cronSecret })).status, 200, 'the scheduler is not affected either way');
+});
+
+test('the function asks the database whether the caller is an admin, as the caller (no table read of its own)', () => {
+  const core = readFileSync(new URL('../supabase/functions/run-scheduled-deletions/core.mjs', import.meta.url), 'utf8');
+  assert.match(core, /callerClient\.rpc\('bb_is_admin'\)/);
+  assert.match(core, /isAdmin !== true/);
+  assert.ok(!/from\('admins'\)/.test(core), 'no separate admin-list check that could drift from the database\'s');
+});

@@ -197,6 +197,12 @@ const AteWithMeLimitsPage = (() => {
     const profile = AteWithMeProfile.get();
     if (!profile || !profile.isAdmin) {
       loadingEl.style.display = 'none';
+      // an admin who has only typed the password, while the second step is required: ask for the code (migration 047)
+      if (await AteWithMeSecondFactor.adminNeedsCode()) {
+        document.getElementById('admin-code-step').style.display = 'block';
+        AteWithMeSecondFactor.mountCodePrompt(document.getElementById('admin-code-host'), { onDone: () => window.location.reload() });
+        return;
+      }
       deniedEl.style.display = 'block';
       return;
     }

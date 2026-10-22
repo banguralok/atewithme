@@ -213,7 +213,7 @@ test('a journal import stops at the speed limit, says how far it got, and counts
 });
 
 // ---------- the admin page ----------
-function loadPage({ admin = true, rpc, confirm = () => true } = {}) {
+function loadPage({ admin = true, rpc, confirm = () => true, needsCode = false, prompts = [] } = {}) {
   const els = {};
   const el = (id) => (els[id] ||= { id, style: {}, innerHTML: '', textContent: '', classList: { add() {}, remove() {}, toggle() {} }, listeners: {}, addEventListener(t, f) { (this.listeners[t] ||= []).push(f); } });
   const ready = [];
@@ -222,6 +222,7 @@ function loadPage({ admin = true, rpc, confirm = () => true } = {}) {
     document: { getElementById: el, addEventListener: (t, f) => { if (t === 'atewithme:ready') ready.push(f); } },
     window: { confirm },
     AteWithMeProfile: { get: () => ({ isAdmin: admin }) },
+    AteWithMeSecondFactor: { adminNeedsCode: async () => needsCode, mountCodePrompt: (host, opts) => prompts.push({ host, opts }) },
     supabaseClient: { rpc },
   });
   vm.runInContext(`${ESCAPE_JS}\n${LIMITS_JS}\nthis.P = AteWithMeLimitsPage;`, ctx);
@@ -268,6 +269,17 @@ test('limits page: a non-admin is shown the polite refusal and no limits are req
   assert.equal(el('limits-body').style.display, undefined);
   assert.deepEqual(calls, []);
   assert.ok(els);
+});
+
+test('limits page: an admin who has only typed the password, while the second step is required, is asked for the code, not told it is not their page', async () => {
+  const calls = []; const prompts = [];
+  const { el, ready } = loadPage({ admin: false, needsCode: true, prompts, rpc: async (n) => { calls.push(n); return { data: [], error: null }; } });
+  await ready[0]();
+  assert.equal(el('admin-code-step').style.display, 'block');
+  assert.notEqual(el('limits-denied').style.display, 'block');
+  assert.equal(prompts.length, 1);
+  assert.equal(typeof prompts[0].opts.onDone, 'function');
+  assert.deepEqual(calls, [], 'nothing is requested until the code has been given');
 });
 
 test('limits page: saving sends the numbers the admin typed, checks them first, and shows the database\'s refusal', async () => {
@@ -328,7 +340,7 @@ test('the page exists with the same protections as the other admin page', () => 
   const html = read('limits.html');
   const insights = read('insights.html');
   const scripts = (h) => [...h.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(scripts(html).filter((s) => !s.includes('limits.js')), scripts(insights).filter((s) => !s.includes('insights.js')), 'the same scripts load, in the same order, with the same integrity hash');
+  assert.deepEqual(scripts(html).filter((s) => !s.includes('limits.js')), scripts(insights).filter((s) => !s.includes('insights.js') && !s.includes('admin-second-factor.js')), 'the same scripts load, in the same order, with the same integrity hash');
   assert.ok(html.includes('integrity="sha384-'));
   assert.match(insights, /href="limits\.html"/, 'linked from the Insights page');
   assert.match(read('netlify.toml'), /for = "\/limits\.html"/, 'it has its own security policy');

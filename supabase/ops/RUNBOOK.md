@@ -31,6 +31,7 @@ Better Stack or similar, free tiers exist), and a billing alert on the Gemini ke
 | One person's account | Supabase > Authentication > Users > the person > Ban user | immediately | unban |
 | The daily account-deletion run | `select cron.unschedule('run-scheduled-deletions');` | next 00:00 UTC | re-run migration 029's `cron.schedule` line |
 | Any speed limit that is wrongly refusing people | Insights > Rate limits > change, switch off or reset it | immediately | change it back (every change is logged) |
+| Locked out of the admin screens because of the second step (a lost phone) | In the Supabase SQL editor: `update public.app_settings set value = 'off' where key = 'admin_requires_second_factor';` then sign in with the password, and set the authenticator up again from Insights. The change is logged. | immediately | turn it on again from Insights (it needs a session that has given a code) |
 | A bad app deploy | Netlify > Deploys > pick the previous deploy > Publish deploy | under a minute | publish the newer one again |
 | A bad migration | each migration's header has its UNDO steps; run them on the beta stage first to be sure, then on production | minutes | none needed |
 

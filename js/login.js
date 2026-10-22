@@ -137,8 +137,29 @@ document.addEventListener('DOMContentLoaded', () => {
   forgotPasswordBtn.addEventListener('click', forgotPassword);
 
   // Already signed in? Skip straight past this page.
+  // Someone with an authenticator app set up (audit item 12.2) has passed the password only: the code comes next, and only then is
+  // the person let in. The box replaces the password fields; "Use a different account" signs the half-signed-in session out.
+  const codeStep = document.getElementById('code-step');
+  async function showCodeStep() {
+    ['password-wrap', 'password-confirm-wrap', 'forgot-password-wrap', 'legal-confirm-wrap'].forEach((id) => { const e = document.getElementById(id); if (e) e.style.display = 'none'; });
+    emailInput.closest('.field-group').style.display = 'none';
+    document.querySelector('.wizard-actions').style.display = 'none';
+    helpEl.textContent = 'One more step: enter the code from your authenticator app.';
+    codeStep.style.display = 'block';
+    AteWithMeSecondFactor.mountCodePrompt(codeStep, {
+      onDone: async () => {
+        if (typeof AteWithMeIdleTimeout !== 'undefined') AteWithMeIdleTimeout.markActive();
+        const params = new URLSearchParams(window.location.search);
+        window.location.href = await resolveRedirect(safeRedirectTarget(params.get('redirect')));
+      },
+      cancelText: 'Use a different account',
+      onCancel: async () => { await supabaseClient.auth.signOut(); window.location.href = 'login.html'; },
+    });
+  }
+
   supabaseClient.auth.getSession().then(async ({ data }) => {
     if (data.session) {
+      if (await AteWithMeSecondFactor.needsCode()) { showCodeStep(); return; }
       const params = new URLSearchParams(window.location.search);
       window.location.href = await resolveRedirect(safeRedirectTarget(params.get('redirect')));
     }
@@ -180,6 +201,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       // Signing in is activity — see js/idle-timeout.js.
       if (typeof AteWithMeIdleTimeout !== 'undefined') AteWithMeIdleTimeout.markActive();
+      if (await AteWithMeSecondFactor.needsCode()) { showCodeStep(); return; }
       const params = new URLSearchParams(window.location.search);
       window.location.href = await resolveRedirect(safeRedirectTarget(params.get('redirect')));
     }

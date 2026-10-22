@@ -16,6 +16,12 @@ it short enough to follow.
 | The email sender (Resend, Postmark or Brevo, once chosen) | mail from the app | two-factor; only the sending domain's records |
 | The admin login in the app | roles, reports, limits, deletions | a separate login that has no journal and is used for nothing else (audit 12.1 **[you]**); the owner's own journal account should not stay an admin (12.6) |
 
+The admin screens have their own second step (migration 047): once an authenticator app is set up from Insights, "Protect the admin
+login" can switch on a requirement that every admin screen and function, and the manual deletion run, need a sign-in that has given the code.
+Turn it on **[you]** as soon as the app is set up and the recovery codes are stored; to get back in after losing the phone, see the runbook
+(the switch is one SQL statement). It protects the admin powers only: the owner's journal is still behind the password alone, which is one more
+reason to keep the admin on its own login (12.1).
+
 Two-factor means an authenticator app, not text messages. Recovery codes are printed or kept in a password manager, and a written note
 of where they are is kept with the backup person.
 

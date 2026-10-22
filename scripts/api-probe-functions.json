@@ -90,6 +90,11 @@
   "anon": false
  },
  {
+  "name": "admin_second_factor_state",
+  "args": "",
+  "anon": false
+ },
+ {
   "name": "admin_set_expiry",
   "args": "p_key text, p_days integer, p_enabled boolean",
   "anon": false
@@ -102,6 +107,11 @@
  {
   "name": "admin_set_role",
   "args": "target_user uuid, new_role text",
+  "anon": false
+ },
+ {
+  "name": "admin_set_second_factor_required",
+  "args": "p_on boolean",
   "anon": false
  },
  {

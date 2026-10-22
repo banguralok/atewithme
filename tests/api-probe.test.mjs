@@ -25,7 +25,7 @@ test('its list of callable functions matches the migrations (every function the 
   assert.equal(new Set(listed).size, listed.length, 'no function twice');
   // every function the app calls by name must be in the list
   const used = new Set();
-  for (const f of ['storage.js', 'insights.js', 'profile.js', 'login.js', 'profile-page.js', 'engagement.js', 'auth.js', 'track.js', 'partials.js', 'index-gate.js', 'reset-password.js', 'ai.js']) {
+  for (const f of ['storage.js', 'insights.js', 'profile.js', 'login.js', 'profile-page.js', 'engagement.js', 'auth.js', 'track.js', 'partials.js', 'index-gate.js', 'reset-password.js', 'ai.js', 'second-factor.js', 'admin-second-factor.js']) {
     for (const m of read(`../js/${f}`).matchAll(/\.rpc\(\s*'([A-Za-z0-9_]+)'/g)) used.add(m[1]);
   }
   for (const m of read('../js/insights.js').matchAll(/rpc\('([A-Za-z0-9_]+)'\)/g)) used.add(m[1]);
