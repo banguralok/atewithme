@@ -1187,6 +1187,10 @@ document.addEventListener('atewithme:ready', async () => {
     ? `<img src="${esc(p.url || p.dataUrl)}" alt="">`
     : `<span class="photo-gone">${svg('camera')}<span>This photo's file can't be found, so it can't be shown. You can remove it.</span></span>`}
         <button type="button" class="photo-tile-remove" data-rm="${i}" aria-label="Remove this photo">✕</button></div>
+        ${entry.photos.length > 1 ? `<div class="photo-order">${i === 0
+    ? '<span class="photo-cover-badge">Cover</span>'
+    : `<button type="button" class="photo-order-btn" data-cover="${i}" aria-label="Make photo ${i + 1} the cover">Make cover</button>`}
+          <span class="photo-order-move"><button type="button" class="photo-order-arrow" data-move="${i}" data-dir="-1" aria-label="Move photo ${i + 1} earlier"${i === 0 ? ' disabled' : ''}>←</button><button type="button" class="photo-order-arrow" data-move="${i}" data-dir="1" aria-label="Move photo ${i + 1} later"${i === entry.photos.length - 1 ? ' disabled' : ''}>→</button></span></div>` : ''}
         <input type="text" class="photo-caption-input" data-cap="${i}" maxlength="200" placeholder="Add a caption…" value="${esc(p.caption || '')}" aria-label="Caption for photo ${i + 1}"></div>`).join('')
       + (entry.photos.length < MAX_PHOTOS ? `<button type="button" class="photo-tile-add" data-add><span class="plus-icon" aria-hidden="true">＋</span><span>Add photo</span></button>` : '');
     const list = $('mv-list');
@@ -1201,6 +1205,23 @@ document.addEventListener('atewithme:ready', async () => {
     if (e.target.closest('[data-add]')) { el.photoInput.click(); return; }
     const rm = e.target.closest('[data-rm]');
     if (rm) { entry.photos.splice(Number(rm.dataset.rm), 1); touch('photos'); renderPhotos(); afterSheetChange(); syncFill(); return; }
+    // the cover and the order of the photos (audit item 1.9)
+    const cover = e.target.closest('[data-cover]');
+    const step = e.target.closest('[data-move]');
+    if (cover || step) {
+      const from = Number((cover || step).dataset[cover ? 'cover' : 'move']);
+      const to = cover ? 0 : from + Number(step.dataset.dir);
+      if (!Number.isInteger(to) || to < 0 || to >= entry.photos.length) return;
+      entry.photos = AteWithMePhotoOrder.move(entry.photos, from, to);
+      touch('photos'); renderPhotos(); renderTiles(); renderPreview(); afterSheetChange(); scheduleSave(300);
+      const st = $('mp-status');
+      if (st) { st.classList.remove('error'); st.textContent = to === 0 ? 'That photo is now the cover.' : `Photo moved to position ${to + 1} of ${entry.photos.length}.`; }
+      // keep the keyboard where it was: on the same photo's button, which has just been drawn again
+      const again = $('mp-grid').querySelector(cover ? `[data-move="0"][data-dir="1"]` : `[data-move="${to}"][data-dir="${step.dataset.dir}"]:not([disabled])`)
+        || $('mp-grid').querySelector(`[data-move="${to}"]:not([disabled])`);
+      if (again) again.focus();
+      return;
+    }
     const vr = e.target.closest('[data-vrm]');
     if (vr) { entry.videos.splice(Number(vr.dataset.vrm), 1); touch('videos'); renderMediaSheet(); afterSheetChange(); }
   });
