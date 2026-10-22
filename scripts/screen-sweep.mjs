@@ -7,6 +7,7 @@
 //   node scripts/screen-sweep.mjs                    (in another)
 //   node scripts/screen-sweep.mjs --base http://localhost:5174 --widths 375,768,1280 --pages entries.html,profile.html
 //   node scripts/screen-sweep.mjs --json report.json
+//   node scripts/screen-sweep.mjs --scheme light     (the light theme; the default look is dark)
 //
 // It drives Chrome through its remote-debugging port (no extra packages) and never touches anything but the server it
 // is pointed at. Written for audit items 1.3 (the signed-in screens at three widths) and 1.4 (accessibility).
@@ -23,6 +24,7 @@ const JSON_OUT = opt('json', null);
 const CHROME = opt('chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');
 const PORT = Number(opt('port', '9333'));
 const SETTLE_MS = Number(opt('settle', '1800'));
+const SCHEME = opt('scheme', 'dark');            // the colour theme to look at: dark or light
 
 // The pages a signed-in person uses, plus the public ones. ?demo=in signs the demo person in.
 const APP_PAGES = ['entries.html', 'entry.html', 'entry-view.html?id=seed-810', 'stats.html', 'patterns.html', 'ranking.html', 'trips.html',
@@ -171,7 +173,7 @@ const report = [];
 for (const width of WIDTHS) {
   const mobile = width <= 820;
   await send('Emulation.setDeviceMetricsOverride', { width, height: mobile ? 812 : 900, deviceScaleFactor: 1, mobile });
-  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: SCHEME }] });
   for (const page of pages) {
     const url = `${BASE}/${withDemo(page)}`;
     await open(url);

@@ -1109,6 +1109,9 @@
   .demo-dots i { inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--line-strong); }
   .demo-title { flex: 1; font: 500 .72rem var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
   .demo-auto { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); font-size: .74rem; font-weight: 600; }
+  /* 4.4:1 on the light theme: a little darker so the landing page's "Smart fill" chip reaches the 4.5:1 that WCAG AA asks for */
+  :root:not([data-theme="dark"]) .demo-auto { color: color-mix(in oklab, var(--accent) 86%, #000); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme]) .demo-auto { color: var(--accent); } }
   .demo-input {
     position: relative; padding: 18px 18px 22px; min-block-size: 92px;
     border-radius: var(--r-lg); background: var(--well); border: 1px solid var(--line);

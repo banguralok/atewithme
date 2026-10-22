@@ -13,7 +13,7 @@ the same commit as the push (the push gate refuses a push without it). No ids or
 - **An invitation sent to an email address now works only for that address.** (An invitation sent to a phone number still works for whoever opens the link, because a text message cannot be tied to an account.) If you open one meant for another address you are told so.
 - **Sharing with someone who has paused their account is refused**, as it was always meant to be.
 - **Throw-away email services are not accepted at sign-up.**
-- **The app opens with no connection after the first visit** (all your pages are saved on the phone, not just a few), and the whole app is a little faster to start because its main library is now served from the app's own address.
+- **The app opens with no connection after the first visit** (all your pages are saved on the phone, not just a few), and the app no longer depends on an outside network for its main library (it is served from the app's own address).
 - **Easier to use with a screen reader and on small screens:** every text box is named, headings follow the outline, and small links and buttons have a larger touch area (nothing moved).
 - **Importing a backup only adds and updates; it never deletes**, refuses very large or broken files, and says what it skipped.
 - **Map lookups follow OpenStreetMap's usage rules** (one a second, remembered, and a pause if it asks us to slow down).

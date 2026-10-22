@@ -10,12 +10,13 @@ const text = (html) => html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/
   .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 const HELP = read('help.html');
 const DEL = read('delete-account.html');
+const ACC = read('accessibility.html');
 const CONTACT = read('contact.html');
 const PRIVACY = read('privacy.html');
 const EMAIL = /mailto:([^"?]+)/.exec(CONTACT)[1];
 
 test('both pages are public, built like the other pages, and carry no script of their own', () => {
-  for (const [name, html] of [['help', HELP], ['delete-account', DEL]]) {
+  for (const [name, html] of [['help', HELP], ['delete-account', DEL], ['accessibility', ACC]]) {
     assert.match(html, /<title>[^<]+— 8w\/me<\/title>/, name);
     assert.equal([...html.matchAll(/<h1[ >]/g)].length, 1, `${name}: one h1`);
     assert.match(html, /<header class="nav" id="site-header">/);
@@ -29,7 +30,7 @@ test('both pages are public, built like the other pages, and carry no script of 
 });
 
 test('every link on both pages goes somewhere that exists, anchors included', () => {
-  for (const [name, html] of [['help', HELP], ['delete-account', DEL]]) {
+  for (const [name, html] of [['help', HELP], ['delete-account', DEL], ['accessibility', ACC]]) {
     for (const m of html.matchAll(/<a href="([^"]+)"/g)) {
       const href = m[1];
       if (/^(mailto:|https?:)/.test(href)) continue;
@@ -129,4 +130,31 @@ test('security.txt follows the standard and points at the one contact address', 
 test('every public page in the folder is either linked from the footer, the pages, or is app-only', () => {
   const html = readdirSync(new URL('../', import.meta.url)).filter((f) => f.endsWith('.html'));
   assert.ok(html.includes('help.html') && html.includes('delete-account.html'));
+});
+
+test('the accessibility statement says only what the code and the tests back up', () => {
+  const words = text(ACC);
+  // "every form field has a name ... a test fails": the test exists and covers fields
+  const acc = read('tests/accessibility.test.mjs');
+  assert.match(acc, /every form field, in a page or built by a script, has a name/);
+  assert.match(words, /A test fails if a page adds a field without one/);
+  // touch areas, reduced motion, zoom
+  assert.match(read('css/style.css'), /inset: -12px -8px/);
+  assert.match(words, /touch area of at least 44 pixels/);
+  assert.match(read('css/style.css'), /prefers-reduced-motion/);
+  assert.match(acc, /zooming is switched off/);
+  // the graph really has a text list, the calendar cells really are small links
+  assert.match(read('js/graph-view.js'), /<details class="kg-list" id="kg-list">/);
+  assert.match(read('css/style.css'), /\.cal-cell \{[^}]*min-block-size: 11px/);
+  // the machine checks it names exist
+  assert.ok(existsSync(new URL('../scripts/screen-sweep.mjs', import.meta.url)));
+  assert.match(words, /opens every page at phone, tablet and desktop width/);
+  // it does not claim an outside audit, and it names the reply time the contact page names
+  assert.match(words, /We have not had an outside audit yet/);
+  assert.doesNotMatch(words, /\b(certified|fully accessible|WCAG 2\.[0-9] (AA )?compliant|compliant with)\b/i);
+  assert.match(words, /within 3 days/);
+  assert.match(text(CONTACT), /reply within 3 days|aim to reply within 3 days/);
+  // the pages it names exist and link back
+  assert.match(HELP, /href="accessibility\.html"/);
+  assert.match(CONTACT, /href="accessibility\.html"/);
 });
