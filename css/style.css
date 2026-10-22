@@ -1287,6 +1287,10 @@
   .entries-header .section-sub { margin-block-start: 10px; text-align: start; }
   .back-link { display: inline-flex; align-items: center; gap: 6px; margin-block-end: 14px; font-size: .9rem; font-weight: 550; color: var(--text-3); }
   .back-link:hover { color: var(--accent); }
+  /* Small text links and quiet buttons get a touch area of at least 44px without changing how they look or where
+     anything sits: an invisible box around them is part of the link or button (audit 1.4; WCAG 2.5.8). */
+  .back-link, .wizard-link-start, .toggle-link, .rec-source { position: relative; }
+  .back-link::after, .wizard-link-start::after, .toggle-link::after, .rec-source::after { content: ''; position: absolute; inset: -12px -8px; }
 
   /* ---------- the "now" cards: streak, memories, reminders ---------- */
   .feed-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items: start; gap: 12px; margin-block-end: 18px; }

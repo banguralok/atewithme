@@ -136,7 +136,7 @@ function buildStoryHtml(entry, ctx) {
             <option value="inappropriate">It's inappropriate or offensive</option>
             <option value="other">Something else</option>
           </select>
-          <textarea id="report-note" class="text-area" rows="2" maxlength="500" placeholder="Anything else we should know? (optional)" style="margin-top: 8px;"></textarea>
+          <textarea aria-label="Anything else we should know? (optional)" id="report-note" class="text-area" rows="2" maxlength="500" placeholder="Anything else we should know? (optional)" style="margin-top: 8px;"></textarea>
           <label class="settings-toggle-row"><input type="checkbox" id="report-also-block" checked><span>Also block ${safetyName}</span></label>
           <div style="display: flex; gap: 8px; margin-top: 8px;">
             <button type="button" class="btn btn-primary" id="report-send">Send report</button>

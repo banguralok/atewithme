@@ -69,7 +69,8 @@
   "graph-view.js#matchHtml#m.pct": {
     "reason": "A number counted or computed in code (never text a person typed).",
     "hashes": [
-      "461e4641b2d4"
+      "461e4641b2d4",
+      "08f10d546bcb"
     ]
   },
   "graph-view.js#renderChrome#L.toNext": {

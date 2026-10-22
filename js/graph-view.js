@@ -795,10 +795,10 @@ const AteWithMeGraphView = (() => {
       if (d.match) html += matchHtml(d);
 
       d.sections.forEach((sec) => {
-        html += `<section class="kg-p-sec"><h4>${esc(sec.title)}</h4><div class="kg-chips">${sec.items.map(chip).join('')}</div></section>`;
+        html += `<section class="kg-p-sec"><h4 aria-level="3">${esc(sec.title)}</h4><div class="kg-chips">${sec.items.map(chip).join('')}</div></section>`;
       });
       if (d.recent && d.recent.length) {
-        html += `<section class="kg-p-sec"><h4>Recent meals</h4><ul class="kg-p-meals">${d.recent.map((r) => `<li><a href="entry-view.html?id=${encodeURIComponent(r.id)}"><strong>${esc(r.title)}</strong><small>${esc(r.meta)}</small></a></li>`).join('')}</ul></section>`;
+        html += `<section class="kg-p-sec"><h4 aria-level="3">Recent meals</h4><ul class="kg-p-meals">${d.recent.map((r) => `<li><a href="entry-view.html?id=${encodeURIComponent(r.id)}"><strong>${esc(r.title)}</strong><small>${esc(r.meta)}</small></a></li>`).join('')}</ul></section>`;
       }
       const acts = [];
       if (d.links) acts.push(`<a class="btn btn-ghost btn-sm" href="${esc(d.links)}">All meals</a>`);
@@ -820,8 +820,8 @@ const AteWithMeGraphView = (() => {
           <div class="kg-match-ring" style="--p:${m.pct}" role="img" aria-label="${m.pct} percent taste match"><span>${m.pct}%</span></div>
           <div class="kg-match-copy"><strong>Taste match</strong><p>Worked out from the ${G.plural(m.basis, 'meal')} ${esc(d.title)} has shared with you.</p></div>
         </div>
-        ${both.length ? `<section class="kg-p-sec"><h4>You've both had</h4><ul class="kg-p-both">${both.map((o) => `<li><span>${esc(o.label)}</span><span class="kg-p-both-r">you ${G.round1(o.mine)}★ · them ${G.round1(o.theirs)}★</span></li>`).join('')}</ul></section>` : ''}
-        ${m.theirsOnly && m.theirsOnly.length ? `<section class="kg-p-sec"><h4>They loved, you haven't tried</h4><ul class="kg-p-both">${m.theirsOnly.map((o) => `<li><span>${esc(o.label)}</span><span class="kg-p-both-r">${G.round1(o.rating)}★</span></li>`).join('')}</ul></section>` : ''}`;
+        ${both.length ? `<section class="kg-p-sec"><h4 aria-level="3">You've both had</h4><ul class="kg-p-both">${both.map((o) => `<li><span>${esc(o.label)}</span><span class="kg-p-both-r">you ${G.round1(o.mine)}★ · them ${G.round1(o.theirs)}★</span></li>`).join('')}</ul></section>` : ''}
+        ${m.theirsOnly && m.theirsOnly.length ? `<section class="kg-p-sec"><h4 aria-level="3">They loved, you haven't tried</h4><ul class="kg-p-both">${m.theirsOnly.map((o) => `<li><span>${esc(o.label)}</span><span class="kg-p-both-r">${G.round1(o.rating)}★</span></li>`).join('')}</ul></section>` : ''}`;
     }
 
     function defaultPanel(M) {
@@ -848,7 +848,7 @@ const AteWithMeGraphView = (() => {
       const top = M.edges.filter((x) => !x.hub).sort((a, b) => b.w - a.w).slice(0, 5);
       if (!top.length) return '';
       const lab = (id) => (M.reg.get(id) || {}).label || '';
-      return `<section class="kg-p-sec"><h4>Strongest links</h4><ul class="kg-p-links">${top.map((ed) => `
+      return `<section class="kg-p-sec"><h4 aria-level="3">Strongest links</h4><ul class="kg-p-links">${top.map((ed) => `
         <li><button type="button" data-focus="${esc(ed.a)}">${esc(lab(ed.a))}</button><span aria-hidden="true">·</span><button type="button" data-focus="${esc(ed.b)}">${esc(lab(ed.b))}</button><em>${ed.w}×</em></li>`).join('')}</ul></section>`;
     }
 
@@ -898,7 +898,7 @@ const AteWithMeGraphView = (() => {
         const nodes = [...M.reg.values()].filter((n) => n.type === t).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
         if (!nodes.length) return '';
         const shown = nodes.slice(0, 25);
-        return `<section class="kg-list-group"><h4><i class="kg-dot kg-t-${t}" aria-hidden="true"></i>${G.TYPE_PLURAL[t]} <span>${nodes.length}</span></h4>
+        return `<section class="kg-list-group"><h4 aria-level="3"><i class="kg-dot kg-t-${t}" aria-hidden="true"></i>${G.TYPE_PLURAL[t]} <span>${nodes.length}</span></h4>
           <ol>${shown.map((n) => `<li>${M.kept.has(n.id) ? `<button type="button" data-focus="${esc(n.id)}">${esc(n.label)}</button>` : `<span>${esc(n.label)}</span>`}<em>${n.count}</em></li>`).join('')}</ol>
           ${nodes.length > shown.length ? `<p class="kg-list-more">and ${nodes.length - shown.length} more</p>` : ''}</section>`;
       }).join('');
