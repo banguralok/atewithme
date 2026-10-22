@@ -64,7 +64,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:a2474f4ced9af18e'::text $k$;
+language sql immutable as $k$ select 'sha256:673ebd9005d3c5b7'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -1830,7 +1830,7 @@ begin
           || test_harness.line('review: the special-permission functions a signed-in person can call are exactly the reviewed list', (
                select string_agg(p.proname, ',' order by p.proname collate "C") from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')),
-               'accept_legal_terms,accept_share,admin_abuse_signals,admin_block_email_domain,admin_funnel,admin_last_job_runs,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_rate_limit_changes,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_sharing,admin_unblock_email_domain,admin_weekly,ai_take_slot,bb_can_see_person,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,block_user,claim_pending_invites,decline_share,email_domain_allowed,report_possible_duplicate,resolve_duplicate_by_removing_mine')
+               'accept_legal_terms,accept_share,admin_abuse_signals,admin_block_email_domain,admin_funnel,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_rate_limit_changes,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_sharing,admin_unblock_email_domain,admin_weekly,ai_take_slot,bb_can_see_person,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,block_user,claim_pending_invites,decline_share,email_domain_allowed,report_possible_duplicate,resolve_duplicate_by_removing_mine')
           || test_harness.line('review: every admin function checks that the caller is an admin', (
                select coalesce(string_agg(p.proname, ','), '') from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname like 'admin\_%'
@@ -1844,6 +1844,117 @@ begin
                 where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relrowsecurity
                   and not exists (select 1 from pg_policy pol where pol.polrelid = c.oid)
                   and (has_table_privilege('anon', c.oid, 'select, insert, update, delete') or has_table_privilege('authenticated', c.oid, 'select, insert, update, delete'))), '');
+      end;
+    end if;
+
+    -- ---------- what admins do is recorded, and the record cannot be edited (042, audit 12.4, 7.11) ----------
+    if to_regprocedure('public.admin_list_audit_log(integer)') is not null then
+      declare
+        u1 constant uuid := 'ac000000-0000-4000-8000-000000000001';   -- an admin
+        u2 constant uuid := 'ac000000-0000-4000-8000-000000000002';   -- an ordinary person
+        u3 constant uuid := 'ac000000-0000-4000-8000-000000000003';   -- someone who is reported
+        u4 constant uuid := 'ac000000-0000-4000-8000-000000000004';   -- becomes an admin by hand, then stops
+        u5 constant uuid := 'ac000000-0000-4000-8000-000000000005';   -- an admin who leaves
+        v_rid uuid;
+        v_got text;
+        v_before bigint;
+        v_last text;
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id) values (u1), (u2), (u3);
+        update public.profiles set name = 'Audit Admin' where id = u1;
+        insert into public.admins (user_id) values (u1);
+        v_rep := v_rep || test_harness.line('042: making an admin by hand is recorded, with nobody as the actor', (
+               select count(*)::text from public.admin_audit_log where action = 'admin.added' and subject = u1::text and actor is null), '1');
+
+        -- the log is closed
+        v_rep := v_rep
+          || test_harness.line('042: a signed-in person cannot read the log directly', test_harness.as_user(u2, 'authenticated', 'select count(*)::text from public.admin_audit_log'), 'ERR:42501')
+          || test_harness.line('042: ...even an admin', test_harness.as_user(u1, 'authenticated', 'select count(*)::text from public.admin_audit_log'), 'ERR:42501')
+          || test_harness.line('042: ...nor the signed out', test_harness.as_user(null, 'anon', 'select count(*)::text from public.admin_audit_log'), 'ERR:42501')
+          || test_harness.line('042: ...nor write to it', test_harness.as_user(u1, 'authenticated', $q$with i as (insert into public.admin_audit_log (action) values ('x') returning 1) select count(*)::text from i$q$), 'ERR:42501');
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        begin update public.admin_audit_log set action = 'edited'; v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate || ' ' || sqlerrm; end;
+        v_rep := v_rep || test_harness.line('042: no row can be changed, even by the database owner', v_got, 'ERR:P0001 audit_log_is_append_only');
+        begin delete from public.admin_audit_log; v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate || ' ' || sqlerrm; end;
+        v_rep := v_rep || test_harness.line('042: ...or removed', v_got, 'ERR:P0001 audit_log_is_append_only');
+
+        -- a person signing up writes nothing
+        select count(*) into v_before from public.admin_audit_log;
+        insert into auth.users (id) values (u4);
+        v_rep := v_rep || test_harness.line('042: an ordinary sign-up writes no audit row', (select (count(*) = v_before)::text from public.admin_audit_log), 'true');
+
+        -- roles
+        v_rep := v_rep
+          || test_harness.line('042: an admin sets a role', test_harness.as_user(u1, 'authenticated', format($q$select public.admin_set_role(%L, 'power')$q$, u2)), 'power')
+          || test_harness.line('042: an ordinary person cannot', test_harness.as_user(u2, 'authenticated', format($q$select public.admin_set_role(%L, 'general')$q$, u3)), 'ERR:P0001');
+        v_rep := v_rep
+          || test_harness.line('042: ...the role is recorded with the admin as the actor', (select count(*)::text from public.admin_audit_log where action = 'role.insert' and subject = u2::text and actor = u1 and detail ->> 'role' = 'power'), '1')
+          || test_harness.line('042: ...and the refused attempt left no row', (select count(*)::text from public.admin_audit_log where subject = u3::text), '0');
+        v_rep := v_rep || test_harness.line('042: changing it again is recorded with what it was', test_harness.as_user(u1, 'authenticated', format($q$select public.admin_set_role(%L, 'general')$q$, u2)), 'general');
+        v_rep := v_rep || test_harness.line('042: ...as an update', (select count(*)::text from public.admin_audit_log where action = 'role.update' and subject = u2::text and detail ->> 'was' = 'power' and detail ->> 'role' = 'general'), '1');
+
+        -- a report resolved, and a person's sharing paused by an admin
+        insert into public.reports (reporter_id, reported_id, reason) values (u2, u3, 'spam') returning id into v_rid;
+        v_rep := v_rep || test_harness.line('042: an admin pauses a reported person''s sharing', test_harness.as_user(u1, 'authenticated', format($q$select public.admin_resolve_report(%L, 'pause_sharing', 'test')::text$q$, v_rid)), '');
+        v_rep := v_rep
+          || test_harness.line('042: ...the report being actioned is recorded', (select count(*)::text from public.admin_audit_log where action = 'report.actioned' and subject = v_rid::text and actor = u1), '1')
+          || test_harness.line('042: ...and so is the pause, as done by someone else', (select count(*)::text from public.admin_audit_log where action = 'sharing.paused_by_other' and subject = u3::text and actor = u1), '1');
+        v_rep := v_rep || test_harness.line('042: a person pausing or resuming their own sharing is not an admin action', test_harness.as_user(u3, 'authenticated', format($q$with u as (update public.profiles set sharing_paused = false where id = %L returning 1) select count(*)::text from u$q$, u3)), '1');
+        v_rep := v_rep || test_harness.line('042: ...so nothing is recorded for it', (select count(*)::text from public.admin_audit_log where action = 'sharing.resumed_by_other'), '0');
+
+        -- limits
+        v_rep := v_rep || test_harness.line('042: an admin changes a limit', test_harness.as_user(u1, 'authenticated', $q$select public.admin_set_rate_limit('reactions', 61, 301, null, true)::text$q$), '');
+        v_rep := v_rep || test_harness.line('042: ...it is recorded with before and after', (select count(*)::text from public.admin_audit_log
+              where action = 'limit.changed' and subject = 'reactions' and actor = u1 and (detail -> 'now' ->> 'per_hour') = '61' and (detail -> 'was' ->> 'per_hour') is not null), '1');
+
+        -- the blocked-email list
+        v_rep := v_rep || test_harness.line('042: an admin blocks a domain', test_harness.as_user(u1, 'authenticated', $q$select public.admin_block_email_domain('audit-test.example')$q$), 'audit-test.example');
+        v_rep := v_rep || test_harness.line('042: an admin unblocks it', test_harness.as_user(u1, 'authenticated', $q$select public.admin_unblock_email_domain('audit-test.example')::text$q$), '1');
+        v_rep := v_rep || test_harness.line('042: both are recorded', (select string_agg(action, ',' order by id) from public.admin_audit_log where subject = 'audit-test.example' and actor = u1), 'email_domain.blocked,email_domain.unblocked');
+
+        -- by hand, in the SQL editor: no actor
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into public.admins (user_id) values (u4);
+        delete from public.admins where user_id = u4;
+        v_rep := v_rep || test_harness.line('042: adding and removing an admin by hand is recorded', (select string_agg(action || '/' || coalesce(actor::text, 'none'), ',' order by id) from public.admin_audit_log where subject = u4::text), 'admin.added/none,admin.removed/none');
+
+        -- reading it
+        select action into v_last from public.admin_audit_log order by id desc limit 1;
+        v_rep := v_rep
+          || test_harness.line('042: an admin reads the latest first', test_harness.as_user(u1, 'authenticated', $q$select action from public.admin_list_audit_log(1)$q$), v_last)
+          || test_harness.line('042: ...with the actor''s name', test_harness.as_user(u1, 'authenticated', format($q$select actor_name from public.admin_list_audit_log(500) where subject = %L and action = 'role.insert'$q$, u2::text)), 'Audit Admin')
+          || test_harness.line('042: ...and a silly limit still gives a sensible answer', test_harness.as_user(u1, 'authenticated', $q$select (count(*) between 1 and 500)::text from public.admin_list_audit_log(-3)$q$), 'true')
+          || test_harness.line('042: an ordinary person sees nothing', test_harness.as_user(u2, 'authenticated', $q$select count(*)::text from public.admin_list_audit_log()$q$), '0')
+          || test_harness.line('042: the signed out cannot ask', test_harness.as_user(null, 'anon', $q$select count(*)::text from public.admin_list_audit_log()$q$), 'ERR:42501');
+
+        -- the record outlives the people in it
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id) values (u5);
+        update public.profiles set name = 'Leaving Admin' where id = u5;
+        insert into public.admins (user_id) values (u5);
+        v_rep := v_rep || test_harness.line('042: (setup) an admin does something', test_harness.as_user(u5, 'authenticated', $q$select public.admin_block_email_domain('gone-actor.example')$q$), 'gone-actor.example');
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        delete from auth.users where id = u5;
+        v_rep := v_rep
+          || test_harness.line('042: erasing that admin leaves what they did in the record', (select count(*)::text from public.admin_audit_log where actor = u5 and action = 'email_domain.blocked'), '1')
+          || test_harness.line('042: ...and the admin reads it with no name for them', test_harness.as_user(u1, 'authenticated', $q$select count(*)::text from public.admin_list_audit_log(500) where subject = 'gone-actor.example' and actor_name is null$q$), '1');
+
+        -- shape
+        begin insert into public.admin_audit_log (action, detail) values ('x', jsonb_build_object('a', repeat('x', 5000))); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep
+          || test_harness.line('042: a row cannot carry a huge detail', v_got, 'ERR:23514')
+          || test_harness.line('042: the writers cannot be called from outside', (
+               select bool_or(has_function_privilege(r, f, 'execute'))::text from (values ('anon'), ('authenticated')) x(r),
+                 (values ('public.audit_admin_change()'), ('public.audit_log_append_only()')) y(f)), 'false')
+          || test_harness.line('042: every watched table has its trigger', (
+               select string_agg(t.tgname, ',' order by t.tgname) from pg_trigger t where t.tgname in ('audit_user_roles', 'audit_admins', 'audit_rate_limits', 'audit_blocked_domains', 'audit_reports', 'audit_sharing_pause') and not t.tgisinternal),
+               'audit_admins,audit_blocked_domains,audit_rate_limits,audit_reports,audit_sharing_pause,audit_user_roles');
       end;
     end if;
 

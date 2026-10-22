@@ -29,7 +29,7 @@ const awmRetryingFetch = (() => {
     'bb_my_access', 'bb_recommend_places',
     'admin_overview', 'admin_people', 'admin_retention', 'admin_funnel', 'admin_pages', 'admin_weekly',
     'admin_sharing', 'admin_list_roles', 'admin_last_job_runs', 'admin_list_reports',
-    'email_domain_allowed',
+    'email_domain_allowed', 'admin_abuse_signals', 'admin_list_audit_log',
   ]);
 
   function isRead(input, init) {

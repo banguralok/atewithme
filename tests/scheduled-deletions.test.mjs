@@ -133,6 +133,27 @@ test('only an admin can ask for a preview; the scheduler never can', async () =>
   void cron;
 });
 
+test('a run an admin starts by hand is written to the audit log with who they are; the scheduler\'s is not (it is nobody)', async () => {
+  const { world, call, cron } = setup();
+  await call({ token: 'admin-token', body: { dryRun: true } });
+  await call({ token: 'admin-token' });
+  await cron();
+  const rows = world.tables.admin_audit_log;
+  assert.deepEqual(plain(rows.map((r) => [r.actor, r.action])), [['admin-1', 'deletion_run.preview'], ['admin-1', 'deletion_run.manual']]);
+  assert.equal(rows[1].detail.run_id, world.tables.job_runs[1].id, 'it points at the run it started');
+  assert.equal((await call({ token: 'ordinary-token' })).status, 403);
+  assert.equal(world.tables.admin_audit_log.length, 2, 'a refused caller writes nothing');
+});
+
+test('if the audit row cannot be written, the run still goes ahead (the run log still shows it happened)', async () => {
+  const { world, call } = setup();
+  due(world, 'leaver');
+  delete world.tables.admin_audit_log;                      // the fake then answers "no such table" instead of throwing
+  const out = await call({ token: 'admin-token' });
+  assert.equal(out.status, 200);
+  assert.deepEqual(plain(world.deletedUsers), ['leaver']);
+});
+
 test('only accounts whose 30 days are over are erased', async () => {
   const { world, cron } = setup();
   due(world, 'old', 31);

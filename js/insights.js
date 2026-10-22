@@ -57,6 +57,42 @@ function describeDeletionRuns(runs, nowMs) {
   return { text: `✅ Last automatic run: ${stamp}. ${due ? `${done} of ${due} due account(s) erased.` : 'Nothing was due.'}`, warn: false };
 }
 
+// Signs of abuse (migration 041): one line per flag the database raised.
+const ABUSE_KIND_LABEL = {
+  share_burst: 'Many shares at once',
+  invite_burst: 'Many invitations at once',
+  entry_burst: 'Many entries at once',
+  new_account_burst: 'Many new accounts from one email domain',
+  report_target: 'Reported by several people',
+  block_target: 'Blocked by several people',
+};
+function describeAbuseSignal(row) {
+  const when = row && row.latest ? `${String(row.latest).slice(0, 16).replace('T', ' ')} UTC` : '';
+  return [ABUSE_KIND_LABEL[row.kind] || row.kind, dash(row.subject), dash(row.detail), when];
+}
+
+// What admins did (migration 042): a sentence for each kind of action, the raw action when it is a new one.
+const AUDIT_ACTION_LABEL = {
+  'role.insert': 'Set a role', 'role.update': 'Changed a role', 'role.delete': 'Removed a role',
+  'admin.added': 'Made someone an admin', 'admin.removed': 'Removed an admin',
+  'limit.changed': 'Changed a limit', 'email_domain.blocked': 'Blocked an email domain', 'email_domain.unblocked': 'Unblocked an email domain',
+  'report.actioned': 'Acted on a report', 'report.dismissed': 'Dismissed a report',
+  'sharing.paused_by_other': 'Paused someone\'s sharing', 'sharing.resumed_by_other': 'Resumed someone\'s sharing',
+  'deletion_run.manual': 'Ran account deletions by hand', 'deletion_run.preview': 'Previewed account deletions',
+};
+function describeAuditRow(row) {
+  const when = row && row.at ? `${String(row.at).slice(0, 16).replace('T', ' ')} UTC` : '';
+  const who = row.actor ? (row.actor_name || `${String(row.actor).slice(0, 8)}…`) : 'Database';
+  const d = row.detail && typeof row.detail === 'object' ? row.detail : {};
+  let detail = '';
+  if (row.action === 'role.insert' || row.action === 'role.update' || row.action === 'role.delete') detail = `${dash(d.role)}${d.was ? ` (was ${d.was})` : ''}`;
+  else if (row.action === 'limit.changed') {
+    const part = (o) => (o ? ['enabled', 'per_hour', 'per_day', 'new_account_per_day', 'days'].filter((k) => o[k] !== null && o[k] !== undefined).map((k) => `${k.replace(/_/g, ' ')} ${o[k]}`).join(', ') : '');
+    detail = `${part(d.was)} → ${part(d.now)}`;
+  } else if (Object.keys(d).length) detail = JSON.stringify(d).slice(0, 120);
+  return [when, who, AUDIT_ACTION_LABEL[row.action] || row.action, dash(row.subject), detail];
+}
+
 document.addEventListener('atewithme:ready', async () => {
   const loadingEl = document.getElementById('insights-loading');
   const deniedEl = document.getElementById('insights-denied');
@@ -354,4 +390,28 @@ document.addEventListener('atewithme:ready', async () => {
     renderReports();
   });
   renderReports();
+
+  // ---------- signs of abuse, and what admins did ----------
+  // Loaded on their own, like the sharing report: they arrive with migrations 041 and 042, and the rest of the page
+  // keeps working for anyone who has not run them yet.
+  const abuseEl = document.getElementById('insights-abuse');
+  const abuseStatus = document.getElementById('abuse-status');
+  try {
+    const signals = await rpc('admin_abuse_signals');
+    abuseEl.innerHTML = signals.length
+      ? table(['What', 'Who or what', 'Detail', 'Latest'], signals.map(describeAbuseSignal))
+      : '<tbody><tr><td class="insights-empty">Nothing looks wrong right now.</td></tr></tbody>';
+  } catch (err) {
+    abuseEl.innerHTML = '';
+    abuseStatus.textContent = '⚠️ Could not load the signs of abuse (is migration 041 applied?).';
+    abuseStatus.classList.add('error');
+  }
+  const auditEl = document.getElementById('insights-audit');
+  try {
+    const { data, error } = await supabaseClient.rpc('admin_list_audit_log', { p_limit: 100 });
+    if (error) throw error;
+    auditEl.innerHTML = table(['When', 'Who', 'What', 'About', 'Detail'], (data || []).map(describeAuditRow));
+  } catch (err) {
+    auditEl.innerHTML = '<tbody><tr><td class="insights-empty">Could not load the record (is migration 042 applied?).</td></tr></tbody>';
+  }
 });

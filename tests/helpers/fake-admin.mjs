@@ -11,7 +11,7 @@ export function makeWorld({ cronSecret = 'c'.repeat(40), now = Date.parse('2026-
   const world = {
     now,
     cronSecret,
-    tables: { profiles: [], entries: [], shares: [], notifications: [], job_runs: [], admins: [] },
+    tables: { profiles: [], entries: [], shares: [], notifications: [], job_runs: [], admins: [], admin_audit_log: [] },
     users: new Set(),
     tokens: {},                       // bearer token -> user id
     objects: new Map(),               // storage path -> { created_at }
