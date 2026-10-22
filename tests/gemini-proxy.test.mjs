@@ -12,8 +12,8 @@ import {
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
 // ---------- a fake Supabase + Gemini around the proxy ----------
-function setup({ env = {}, used = 0, slotFails = false, gemini } = {}) {
-  const calls = { slot: [], gemini: [], geminiHeaders: [] };
+function setup({ env = {}, used = 0, slotFails = false, gemini, statusRows = [], statusFails = false } = {}) {
+  const calls = { slot: [], gemini: [], geminiHeaders: [], statusReads: 0, statusWrites: [] };
   let count = used;
   const e = { GEMINI_API_KEY: 'k', SUPABASE_URL: 'https://x.supabase.co', SUPABASE_ANON_KEY: 'anon', ...env };
   const fakeFetch = async (url, init) => {
@@ -24,6 +24,17 @@ function setup({ env = {}, used = 0, slotFails = false, gemini } = {}) {
       if (count >= limit) return Response.json({ ok: false, used: count, limit });
       count += 1;
       return Response.json({ ok: true, used: count, limit });
+    }
+    if (String(url).includes('/rest/v1/job_runs')) {          // the model-health notes (migration 048), kept apart from Gemini calls
+      if (statusFails) throw new Error('the database is not answering');
+      if (init.method === 'POST') {
+        const row = JSON.parse(init.body);
+        calls.statusWrites.push({ row, headers: init.headers });
+        statusRows.unshift({ ok: row.ok, started_at: new Date().toISOString() });
+        return new Response(null, { status: 201 });
+      }
+      calls.statusReads += 1;
+      return Response.json(statusRows.slice(0, 1));
     }
     calls.gemini.push({ url: String(url), body: JSON.parse(init.body), signal: init.signal });
     calls.geminiHeaders.push(init.headers || {});
@@ -385,4 +396,90 @@ test('the preflight answer follows the same rule', async () => {
   assert.equal((await pre('https://atewithme.com')).headers.get('access-control-allow-origin'), 'https://atewithme.com');
   assert.equal((await pre('https://evil.example')).headers.get('access-control-allow-origin'), null);
   assert.equal(corsFor(new Request('https://x', { headers: { origin: 'https://evil.example' } }), () => undefined)['Access-Control-Allow-Origin'], undefined);
+});
+
+// ---------- the model's health, for the admin (audit item 8.5) ----------
+const GONE = () => new Response(JSON.stringify({ error: { message: 'models/old-model is not found for API version v1beta' } }), { status: 404 });
+const SERVICE = { SUPABASE_SERVICE_ROLE_KEY: 'service-key' };
+
+test('when the main model is gone and nothing else is set, one note is written and the person gets the same answer as before', async () => {
+  const s = setup({ env: SERVICE, gemini: GONE });
+  const out = await s.call(TEXT);
+  assert.equal(out.ok, false);
+  assert.equal(out.status, 404, 'the answer is unchanged');
+  assert.equal(s.calls.statusWrites.length, 1);
+  const w = s.calls.statusWrites[0];
+  assert.equal(w.row.job, 'ai-model');
+  assert.equal(w.row.triggered_by, 'app');
+  assert.equal(w.row.ok, false);
+  assert.match(w.row.error, new RegExp(`The model "${GEMINI_MODEL}" was not found, and no fallback model is set`));
+  assert.equal(w.headers.Authorization, 'Bearer service-key', 'written with the server\'s own key');
+});
+
+test('when a fallback answers, the note says the fallback is in use, and the person is served', async () => {
+  const s = setup({ env: { ...SERVICE, GEMINI_FALLBACK_MODEL: 'backup-model' }, gemini: (url) => (String(url).includes('backup-model') ? Response.json({ candidates: [] }) : GONE()) });
+  const out = await s.call(TEXT);
+  assert.equal(out.ok, true);
+  assert.equal(s.calls.statusWrites.length, 1);
+  assert.match(s.calls.statusWrites[0].row.error, /the fallback "backup-model" is answering instead/);
+  assert.equal(s.calls.statusWrites[0].row.ok, false, 'still a warning: the main model is gone');
+});
+
+test('when the fallback is gone too, the note says so', async () => {
+  const s = setup({ env: { ...SERVICE, GEMINI_FALLBACK_MODEL: 'backup-model' }, gemini: GONE });
+  await s.call(TEXT);
+  assert.match(s.calls.statusWrites[0].row.error, /did not answer either/);
+});
+
+test('a failure is written at most once every ten minutes, however many requests meet it', async () => {
+  const s = setup({ env: SERVICE, gemini: GONE });
+  for (let i = 0; i < 4; i++) await s.call(TEXT);
+  assert.equal(s.calls.statusWrites.length, 1);
+  const old = setup({ env: SERVICE, gemini: GONE, statusRows: [{ ok: false, started_at: new Date(Date.now() - 11 * 60 * 1000).toISOString() }] });
+  await old.call(TEXT);
+  assert.equal(old.calls.statusWrites.length, 1, 'after ten minutes it is said again');
+});
+
+test('when the model answers again, one note says so; further good answers write nothing', async () => {
+  const rows = [{ ok: false, started_at: new Date(Date.now() - 3600 * 1000).toISOString() }];
+  const s = setup({ env: SERVICE, statusRows: rows });
+  await s.call(TEXT);
+  assert.equal(s.calls.statusWrites.length, 1);
+  assert.equal(s.calls.statusWrites[0].row.ok, true);
+  assert.equal(s.calls.statusWrites[0].row.error, null);
+  await s.call(TEXT); await s.call(TEXT);
+  assert.equal(s.calls.statusWrites.length, 1, 'no more notes while it keeps working');
+});
+
+test('an ordinary good answer when nothing was ever wrong writes nothing', async () => {
+  const s = setup({ env: SERVICE });
+  await s.call(TEXT);
+  assert.equal(s.calls.statusWrites.length, 0);
+  assert.equal(s.calls.statusReads, 1, 'one quick look at the newest note');
+});
+
+test('other kinds of Gemini failure (a 500, a quota) are not reported as a missing model', async () => {
+  for (const status of [500, 429, 400, 403]) {
+    const s = setup({ env: SERVICE, gemini: () => new Response('{"error":"x"}', { status }) });
+    const out = await s.call(TEXT);
+    assert.equal(out.status, status);
+    assert.equal(s.calls.statusWrites.length, 0, `status ${status}`);
+  }
+});
+
+test('without the service key, or when the database does not answer, nothing is written and nothing changes for the person', async () => {
+  const noKey = setup({ gemini: GONE });
+  assert.equal((await noKey.call(TEXT)).status, 404);
+  assert.equal(noKey.calls.statusWrites.length + noKey.calls.statusReads, 0);
+  const down = setup({ env: SERVICE, gemini: GONE, statusFails: true });
+  assert.equal((await down.call(TEXT)).status, 404, 'the answer is the same');
+  const downOk = setup({ env: SERVICE, statusFails: true });
+  assert.equal((await downOk.call(TEXT)).ok, true);
+});
+
+test('the note holds model names only: no key, no person, nothing typed', async () => {
+  const s = setup({ env: { ...SERVICE, GEMINI_API_KEY: 'super-secret-key-123' }, gemini: GONE });
+  await s.call({ contents: [{ parts: [{ text: 'my private diary entry' }] }] });
+  const written = JSON.stringify(s.calls.statusWrites[0].row);
+  assert.ok(!/super-secret-key-123|private diary|user-token|anon/.test(written), written);
 });

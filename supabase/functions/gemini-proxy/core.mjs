@@ -181,6 +181,47 @@ async function readCapped(req) {
   return { text: new TextDecoder().decode(all) };
 }
 
+// The AI model's health, for the admin (audit item 8.5, migration 048). Each time Google says the main model is gone, one line goes into
+// the run log (job "ai-model"); when the main model answers again after that, one line says so. The Insights page reads the newest line.
+// A failure is written at most once every ten minutes, and a recovery only when the newest line is a failure, so a busy day writes a
+// handful of lines, not one per request. Whatever happens here never changes the answer the person gets: no service key, a slow
+// database or an error all end quietly. The text holds model names only: no key, no person, nothing typed.
+const MODEL_STATUS_JOB = 'ai-model';
+const MODEL_FAILURE_REPEAT_MS = 10 * 60 * 1000;
+async function noteModelStatus(env, doFetch, working, text, nowMs = Date.now()) {
+  const url = env('SUPABASE_URL');
+  const key = env('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !key) return;
+  const headers = { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' };
+  try {
+    const latest = await doFetch(`${url}/rest/v1/job_runs?select=ok,started_at&job=eq.${MODEL_STATUS_JOB}&order=started_at.desc&limit=1`,
+      { headers, signal: AbortSignal.timeout(2000) });
+    const rows = latest.ok ? await latest.json() : [];
+    const last = Array.isArray(rows) ? rows[0] : null;
+    if (working) {
+      if (!last || last.ok !== false) return;
+    } else if (last && last.ok === false && nowMs - Date.parse(last.started_at) < MODEL_FAILURE_REPEAT_MS) {
+      return;
+    }
+    await doFetch(`${url}/rest/v1/job_runs`, {
+      method: 'POST',
+      headers: { ...headers, Prefer: 'return=minimal' },
+      body: JSON.stringify({ job: MODEL_STATUS_JOB, triggered_by: 'app', ok: working, finished_at: new Date(nowMs).toISOString(), error: working ? null : text }),
+      signal: AbortSignal.timeout(2000),
+    });
+  } catch (_e) {
+    // a note that could not be written never changes the answer
+  }
+}
+
+// Written after the answer is ready; on Supabase's runtime it finishes in the background, elsewhere it is waited for.
+function inBackground(promise) {
+  try {
+    if (typeof EdgeRuntime !== 'undefined' && EdgeRuntime && typeof EdgeRuntime.waitUntil === 'function') { EdgeRuntime.waitUntil(promise); return null; }
+  } catch (_e) { /* not on that runtime */ }
+  return promise;
+}
+
 async function takeSlot(req, env, doFetch) {
   const auth = req.headers.get('authorization');
   const url = env('SUPABASE_URL');
@@ -295,9 +336,13 @@ export async function handleRequest(req, { env, fetch: doFetch }) {
 
   // The main model is gone and a fallback was chosen: ask once more with it. This is the same person's
   // same request (the allowance was taken once above), and only when GEMINI_FALLBACK_MODEL is set.
+  let mainModelGone = false;
+  let fallbackModel = '';
   if (!geminiRes.ok && modelGone(geminiRes, text)) {
+    mainModelGone = true;
     const fallback = modelFor(env, 'GEMINI_FALLBACK_MODEL', '');
     if (fallback && fallback !== model) {
+      fallbackModel = fallback;
       geminiRes = await askGemini(doFetch, fallback, apiKey, body);
       if (geminiRes.failure) return reply(geminiRes.failure);
       try {
@@ -309,6 +354,14 @@ export async function handleRequest(req, { env, fetch: doFetch }) {
       }
     }
   }
+
+  // Tell the admin if the main model is gone, or that it is working again (see noteModelStatus).
+  const noted = inBackground(mainModelGone
+    ? noteModelStatus(env, doFetch, false, fallbackModel
+      ? `The model "${model}" was not found; the fallback "${fallbackModel}" ${geminiRes.ok ? 'is answering instead' : 'was asked and did not answer either'}.`
+      : `The model "${model}" was not found, and no fallback model is set, so AI requests are failing.`)
+    : (geminiRes.ok ? noteModelStatus(env, doFetch, true, null) : null));
+  if (noted) await noted;
 
   if (!geminiRes.ok) {
     return reply({ ok: false, status: geminiRes.status, error: text });

@@ -21,8 +21,8 @@ const INSIGHTS_JS = read('js/insights.js');
 const INSIGHTS_HTML = read('insights.html');
 
 // ---------- what the admin is told ----------
-const { describeDeletionRuns } = vm.runInNewContext(
-  `${INSIGHTS_JS}\n;({ describeDeletionRuns })`,
+const { describeDeletionRuns, describeAiModel } = vm.runInNewContext(
+  `${INSIGHTS_JS}\n;({ describeDeletionRuns, describeAiModel })`,
   { document: { addEventListener() {} }, console }
 );
 const HOUR = 3600000;
@@ -460,4 +460,18 @@ test('the function asks the database whether the caller is an admin, as the call
   assert.match(core, /callerClient\.rpc\('bb_is_admin'\)/);
   assert.match(core, /isAdmin !== true/);
   assert.ok(!/from\('admins'\)/.test(core), 'no separate admin-list check that could drift from the database\'s');
+});
+
+test('the AI model line on Insights: nothing while the model is fine, a warning from the first failure until a line says it works again', () => {
+  const failed = { triggered_by: 'app', ok: false, started_at: '2026-10-21T08:30:00Z', error: 'The model "m" was not found, and no fallback model is set, so AI requests are failing.' };
+  const recovered = { triggered_by: 'app', ok: true, started_at: '2026-10-21T10:00:00Z', error: null };
+  assert.equal(describeAiModel([]), null, 'no lines at all: nothing to say');
+  assert.equal(describeAiModel(undefined), null);
+  assert.equal(describeAiModel([recovered, failed]), null, 'the newest line says it works again');
+  const said = describeAiModel([failed]);
+  assert.match(said, /^⚠️ The AI helper has a problem with its model \(since 2026-10-21 08:30 UTC\)/);
+  assert.match(said, /The model "m" was not found/);
+  assert.match(said, /GEMINI_MODEL/);
+  assert.match(said, /no deploy needed/);
+  assert.equal(describeAiModel([failed, recovered]) !== null, true, 'a failure newer than the recovery shows again');
 });

@@ -24,7 +24,7 @@ Better Stack or similar, free tiers exist), and a billing alert on the Gemini ke
 | To stop | Do this | Takes effect | Undo |
 |---|---|---|---|
 | All AI at once (a runaway bill, a leaked key, a bad answer problem) | Supabase > Edge Functions > gemini-proxy > Secrets: set `AI_ENABLED` to `false` | seconds, no deploy | set it to `true` or delete it |
-| One broken AI model (Google retired it) | same place: set `GEMINI_MODEL` to the replacement model name (and optionally `GEMINI_FALLBACK_MODEL`) | seconds, no deploy | delete the secret to use the built-in name |
+| One broken AI model (Google retired it; Insights shows a red "problem with its model" line) | same place: set `GEMINI_MODEL` to the replacement model name (and optionally `GEMINI_FALLBACK_MODEL`) | seconds, no deploy | delete the secret to use the built-in name |
 | New accounts being made (a spam wave) | Supabase > Authentication > Sign In / Providers: turn off "Allow new users to sign up" | seconds | turn it back on |
 | One kind of throw-away email | `select public.admin_block_email_domain('example-spam.com', 'wave on 2026-..');` (as an admin, SQL editor or the API) | immediately | `select public.admin_unblock_email_domain('example-spam.com');` |
 | One person's sharing | Insights > Reports > "Pause their sharing" (or `admin_resolve_report`) | immediately | set their `sharing_paused` back in the Profiles table |

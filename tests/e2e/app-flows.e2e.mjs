@@ -275,7 +275,8 @@ test('the cover photo can be chosen and the photos reordered, and the choice is 
   await b.click('#cap-save-btn');
   await b.waitFor(`!/entry\\.html/.test(location.pathname)`, 'to leave the form');
   await go('entries.html');
-  assert.equal(await stored(), 'seed-6.jpg,seed-5.jpg,seed-4.jpg', 'saved in the new order, the third photo first');
+  await b.waitFor(`AteWithMeStorage.getEntry('demo-photo-fine').then((e) => e.photos.map((p) => p.path.split('/').pop()).join(',') === 'seed-6.jpg,seed-5.jpg,seed-4.jpg')`, 'the new order to be saved, the third photo first');
+  assert.equal(await stored(), 'seed-6.jpg,seed-5.jpg,seed-4.jpg');
   noErrors();
 });
 
@@ -356,4 +357,18 @@ test('cancelling a half-done setup leaves no unfinished authenticator behind', {
   await b.click('#admin-2fa-cancel');
   await b.waitFor(`document.querySelector('#admin-2fa-setup')`, 'back to the start');
   assert.equal(await b.eval(`JSON.parse(sessionStorage.getItem('__atewithme_demo_mfa')).factors.length`), 0);
+});
+
+test('Insights shows a warning line only when the AI model is gone', { skip }, async () => {
+  await resetDemo();
+  await go('insights.html');
+  await b.waitFor(`getComputedStyle(document.querySelector('#insights-body')).display === 'block'`, 'Insights');
+  assert.equal(await b.eval(`document.querySelector('#ai-model-status').hidden`), true, 'no line while the model is fine');
+  await b.goto(`${server.base}/insights.html?demo=ai-model-gone`);
+  await b.waitFor(`document.querySelector('#ai-model-status') && !document.querySelector('#ai-model-status').hidden`, 'the warning');
+  assert.match(await b.text('#ai-model-status'), /problem with its model.*GEMINI_MODEL/);
+  await go('insights.html');                                     // ?demo=in puts everything back
+  await b.waitFor(`getComputedStyle(document.querySelector('#insights-body')).display === 'block'`, 'Insights again');
+  assert.equal(await b.eval(`document.querySelector('#ai-model-status').hidden`), true);
+  noErrors();
 });
