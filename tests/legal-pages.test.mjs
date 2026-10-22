@@ -230,19 +230,22 @@ test('the credits name the map data, every typeface, and every outside or bundle
   const pages = readdirSync(new URL('../', import.meta.url)).filter((f) => f.endsWith('.html'));
   const packages = new Set();
   for (const f of pages) for (const m of read(f).matchAll(/cdn\.jsdelivr\.net\/npm\/((?:@[\w-]+\/)?[\w.-]+)@/g)) packages.add(m[1]);
-  assert.deepEqual([...packages].sort(), ['@supabase/supabase-js', 'heic2any'], 'a new outside package must be credited here, then added to this test');
+  assert.deepEqual([...packages].sort(), ['heic2any'], 'a new outside package must be credited here, then added to this test');
   assert.match(words, /Supabase JavaScript client/);
   assert.match(words, /heic2any \(MIT licence\)/);
   assert.match(words, /libheif decoder, which is available under the GNU Lesser General Public Licence/);
   const vendored = readdirSync(new URL('../js/vendor/', import.meta.url));
-  assert.deepEqual(vendored, ['capacitor-splash-screen.js'], 'a new bundled file must be credited here, then added to this test');
+  assert.deepEqual(vendored.sort(), ['NOTICES.txt', 'capacitor-splash-screen.js', 'supabase-js-2.118.0.js'], 'a new bundled file must be credited here, then added to this test');
   assert.match(words, /Capacitor splash-screen helper/);
   assert.match(words, /MIT licence/);
 });
 
-test('the privacy policy says what the code network delivers, and it is not just "one library"', () => {
-  assert.doesNotMatch(WORDS.privacy, /delivers one open-source code library/);
-  assert.match(WORDS.privacy, /the Supabase client on every page, and a photo converter on the new-entry page/);
+test('the privacy policy says what the code network delivers: the photo converter, and not the Supabase client', () => {
+  assert.match(WORDS.privacy, /delivers one open-source code library, the photo converter on the new-entry page \(the Supabase client that every page needs is served from our own site, not from jsDelivr\)/);
+  assert.doesNotMatch(WORDS.privacy, /the Supabase client on every page/);
+  const credits = WORDS.contact;
+  assert.match(credits, /Capacitor splash-screen helper ?, both served from this site and used under the MIT licence/);
+  assert.doesNotMatch(credits, /Supabase JavaScript client \(loaded from the jsDelivr network\)/);
 });
 
 test('the privacy policy and the terms keep their own map credit', () => {

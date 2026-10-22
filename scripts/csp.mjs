@@ -5,9 +5,9 @@
 //   node scripts/csp.mjs --check    exit 1 if netlify.toml is out of date (the test suite does the same)
 //
 // What the policy says, in words:
-//   * Scripts run only if they come from this site, from the one CDN we load supabase-js and heic2any from
-//     (with an integrity hash on each tag, see the pages), or are one of the small inline scripts listed here by
-//     hash. A script that someone manages to inject into a page (a missed escape, audit item 7.7) is neither, so
+//   * Scripts run only if they come from this site (the Supabase client is a pinned copy in js/vendor/), or are one
+//     of the small inline scripts listed here by hash. The one page that loads the HEIC converter (heic2any) from
+//     the jsDelivr CDN, with an integrity hash on the tag, is the only page allowed to reach that CDN. A script that someone manages to inject into a page (a missed escape, audit item 7.7) is neither, so
 //     the browser refuses to run it. There is no 'unsafe-inline' and no 'unsafe-eval' for scripts.
 //   * One page is allowed to evaluate strings as code: the page that loads heic2any (iPhone photo conversion), whose
 //     decoder (Emscripten) builds functions with new Function. Every other page keeps scripts strict. The exception is
@@ -54,10 +54,10 @@ export function inlineScriptHashes() {
   return [...new Set(inlineScripts().map((s) => sha256(s.body)))].sort();
 }
 
-export function contentSecurityPolicy(hashes = inlineScriptHashes(), supabase = supabaseOrigin(), { allowEval = false } = {}) {
+export function contentSecurityPolicy(hashes = inlineScriptHashes(), supabase = supabaseOrigin(), { allowEval = false, cdn = false } = {}) {
   return [
     "default-src 'self'",
-    `script-src 'self' https://cdn.jsdelivr.net ${hashes.join(' ')}${allowEval ? " 'unsafe-eval'" : ''}`,
+    `script-src 'self'${cdn ? ' https://cdn.jsdelivr.net' : ''} ${hashes.join(' ')}${allowEval ? " 'unsafe-eval'" : ''}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: ${supabase}`,
     `media-src 'self' blob: ${supabase}`,
@@ -88,6 +88,12 @@ export const FONT_CACHE = 'public, max-age=2592000';
 // Pages that load the HEIC converter, and so need to be allowed to evaluate strings as code.
 export function evalPages() {
   return htmlFiles().filter((f) => /<script\b[^>]*\bsrc=["'][^"']*heic2any/i.test(read(f)));
+}
+
+// Pages that load any script from the outside CDN (today only the one with the HEIC converter). Every other page
+// is not allowed to run a script from anywhere but this site: the Supabase client is served from js/vendor/.
+export function cdnPages() {
+  return htmlFiles().filter((f) => /<script\b[^>]*\bsrc=["']https:\/\/cdn\.jsdelivr\.net\//i.test(read(f)));
 }
 
 export function htmlFiles() {
@@ -123,12 +129,12 @@ export function netlifyToml(hashes = inlineScriptHashes()) {
     '# The Content-Security-Policy, one rule per page address.',
   ];
   const needsEval = new Set(evalPages());
-  const strict = contentSecurityPolicy(hashes);
-  const relaxed = contentSecurityPolicy(hashes, supabaseOrigin(), { allowEval: true });
+  const needsCdn = new Set(cdnPages());
+  const policyFor = (file) => contentSecurityPolicy(hashes, supabaseOrigin(), { allowEval: needsEval.has(file), cdn: needsCdn.has(file) });
   for (const file of htmlFiles()) {
     for (const path of pagePaths(file)) {
       lines.push('[[headers]]', `  for = ${JSON.stringify(path)}`, '  [headers.values]',
-        `    Content-Security-Policy = ${JSON.stringify(needsEval.has(file) ? relaxed : strict)}`, '');
+        `    Content-Security-Policy = ${JSON.stringify(policyFor(file))}`, '');
     }
   }
   return lines.join('\n');
