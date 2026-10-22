@@ -643,7 +643,20 @@ const AteWithMeStorage = (() => {
     return entry;
   }
 
-  async function importFromJson(jsonString, mode) {
+  // A backup file is read as a whole in the browser, then saved entry by entry. These limits keep a wrong or hostile
+  // file from freezing the page or flooding the account: a file over IMPORT_MAX_BYTES, or with more than
+  // IMPORT_MAX_ENTRIES entries, is refused before anything is saved.
+  const IMPORT_MAX_BYTES = 25 * 1024 * 1024;
+  const IMPORT_MAX_ENTRIES = 5000;
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  // Import only ever ADDS and UPDATES (matching ids are updated, nothing is deleted). It used to have a "replace
+  // everything" mode that deleted the journal first and then loaded the file, which loses the journal if the load
+  // fails halfway; nothing in the app used it, so it is gone, and the second argument is ignored (audit 5.11).
+  async function importFromJson(jsonString, _ignored) {
+    if (typeof jsonString !== 'string' || jsonString.length > IMPORT_MAX_BYTES) {
+      return { ok: false, error: 'That file is too big to import (the limit is 25 MB).' };
+    }
     let parsed;
     try {
       parsed = JSON.parse(jsonString);
@@ -654,17 +667,17 @@ const AteWithMeStorage = (() => {
     if (!incoming || typeof incoming !== 'object') {
       return { ok: false, error: 'That file isn\'t valid — it doesn\'t look like an 8w/me export.' };
     }
+    if (Object.keys(incoming).length > IMPORT_MAX_ENTRIES) {
+      return { ok: false, error: `That file has more than ${IMPORT_MAX_ENTRIES} entries, which is more than can be imported at once.` };
+    }
 
     const ownerId = await currentUserId();
     if (!ownerId) return { ok: false, error: 'You need to be signed in to import.' };
 
-    if (mode === 'replace') {
-      // Not repeated on purpose: "replace" deletes everything and then re-adds, which is not atomic, so it
-      // is not a write that is safe to repeat blind (planned: one server function).
-      await supabaseClient.from('entries').delete().eq('owner_id', ownerId);
-    }
-
-    const entries = Object.values(incoming).map(sanitizeIncomingEntry);
+    // Only real entries: an object with an id of the kind the app makes. Anything else is skipped, and counted.
+    const usable = Object.values(incoming).filter((e) => e && typeof e === 'object' && !Array.isArray(e) && typeof e.id === 'string' && UUID_RE.test(e.id));
+    const skipped = Object.keys(incoming).length - usable.length;
+    const entries = usable.map(sanitizeIncomingEntry);
     let successCount = 0;
     let stoppedByLimit = false;
     for (const entry of entries) {
@@ -684,7 +697,7 @@ const AteWithMeStorage = (() => {
       }
     }
 
-    return { ok: true, count: successCount, total: entries.length, stoppedByLimit };
+    return { ok: true, count: successCount, total: entries.length, skipped, stoppedByLimit };
   }
 
   async function duplicateForLogAgain(source) {

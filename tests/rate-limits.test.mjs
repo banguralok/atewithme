@@ -202,7 +202,7 @@ test('a journal import stops at the speed limit, says how far it got, and counts
     rpc: async () => ({ data: null, error: null }),
   };
   const { api } = loadStorage(client);
-  const entries = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`id${i}`, { id: `id${i}`, food: `dish ${i}`, status: 'complete' }]));
+  const entries = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`id${i}`, { id: `e1000000-0000-4000-8000-00000000000${i}`, food: `dish ${i}`, status: 'complete' }]));
   const result = await api.importFromJson(JSON.stringify({ entries }), 'merge');
   assert.equal(result.ok, true);
   assert.equal(result.count, 3);
