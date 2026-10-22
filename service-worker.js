@@ -64,6 +64,7 @@ const APP_SHELL = [
   'js/reactions.js',
   'js/recommend.js',
   'js/search.js',
+  'js/second-factor.js',
   'js/share-card.js',
   'js/splash.js',
   'js/stats.js',

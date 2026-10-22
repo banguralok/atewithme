@@ -290,14 +290,11 @@ export async function handleRequest(req, { env, createClient, now = Date.now }) 
     if (userErr || !userData.user) {
       return reply({ ok: false, error: 'Not signed in.' }, 401);
     }
-    // Admin-only -- this processes OTHER people's accounts. Checked against
-    // the real table, not inferred from anything the caller claims.
-    const { data: adminRow } = await callerClient
-      .from('admins')
-      .select('user_id')
-      .eq('user_id', userData.user.id)
-      .maybeSingle();
-    if (!adminRow) {
+    // Admin-only -- this processes OTHER people's accounts. Asked of the database itself (public.bb_is_admin, the same check every
+    // admin screen uses), as the caller: not inferred from anything the caller claims. When the owner has switched on the second
+    // step for admins (migration 047), a session that has only typed the password is not an admin here either.
+    const { data: isAdmin } = await callerClient.rpc('bb_is_admin');
+    if (isAdmin !== true) {
       return reply({ ok: false, error: 'Admin access required.' }, 403);
     }
     triggeredBy = 'manual';

@@ -1,5 +1,5 @@
 <!--
-Draft of the next RELEASE_NOTES.md entry (nothing is deployed yet). Written 2026-10-22 for the deploy that carries migrations 038 to 046
+Draft of the next RELEASE_NOTES.md entry (nothing is deployed yet). Written 2026-10-22 for the deploy that carries migrations 038 to 047
 and the changes since the tenth release. Review it, set the date to the day of the deploy, and move it to the top of RELEASE_NOTES.md in
 the same commit as the push (the push gate refuses a push without it). No ids or keys in it: the file goes out on the public site.
 -->
@@ -19,6 +19,7 @@ the same commit as the push (the push gate refuses a push without it). No ids or
 - **Map lookups follow OpenStreetMap's usage rules** (one a second, remembered, and a pause if it asks us to slow down).
 - **Pages open faster and use less data.** Moving between pages used to download your whole journal again each time. Now your phone or browser keeps a temporary copy while you are signed in and downloads again only when something changed; photo links asked for on one page are reused on the next, so pictures you have already seen come from the phone. The copy stays on your device and is removed when you sign out or after about half an hour without use. What the pages show is exactly the same.
 - **Removing a family member now removes them from your meals too.** Before, the meals that listed them kept an invisible reference; now the reference goes with the person you remove, and a meal can only list your own family members. Nothing you see changes, and meals do not move in your journal.
+- **A second step for the admin login.** The admin can set up an authenticator app from Insights and then switch on a requirement: with it on, the admin screens, the admin functions and the manual account-deletion run all need a sign-in that has given the six-digit code, so a stolen password alone does nothing. It is off until the admin switches it on, and it cannot be switched on without an authenticator set up. Everyone else signs in exactly as before.
 - **For the admin:** Insights shows "Signs of abuse" (bursts of shares, invitations or entries, waves of new accounts from one email domain, people reported or blocked by several others) and "What admins did", a record that cannot be edited.
 - Everything else looks and works as before.
 
@@ -31,13 +32,13 @@ the same commit as the push (the push gate refuses a push without it). No ids or
 - An append-only record of admin actions; a list of every database function a signed-in person can call is pinned by the tests.
 
 ### Database
-- **Migrations 038 to 046**, each tried on the beta stage first and applied to production on [date], in order, before this app change. 038 makes the database refuse a sign-up without the age and Terms confirmation: the app change must follow straight after.
+- **Migrations 038 to 047**, each tried on the beta stage first and applied to production on [date], in order, before this app change. 038 makes the database refuse a sign-up without the age and Terms confirmation: the app change must follow straight after.
 - The two server functions (`run-scheduled-deletions`, `gemini-proxy`) are redeployed with their new files.
 
 ### Known gaps, not changed in this release
 - No backups yet (free plan), no bot protection on sign-up, sign-up and password-reset emails reach only your own team until a sender is set up, and an administrator still uses the same login as the owner's journal.
 - The export covers entries and profile only; photo files are not in it.
-- Sign-in alerts and a second factor for ordinary people are not built.
+- Sign-in alerts are not built, and a second factor for ordinary people is not offered: it would need the same insistence on every table and function, not only a screen.
 - A person with many thousands of entries still has the whole journal loaded in the browser on each page; it is now downloaded only when it changed, but a very large journal can still be slow on an old phone.
 
 ### How it was checked
@@ -45,4 +46,4 @@ the same commit as the push (the push gate refuses a push without it). No ids or
 - The real sign-up service refused two throw-away addresses on the beta stage; the daily clean-up was run against real stored photos there.
 
 ### If something looks wrong
-- Restore the previous app version from Netlify (Deploys, pick the earlier one, Publish deploy). The migrations' undo steps are in their headers (undo 046 first, down to 038); 038's undo also needs the app rolled back first, or sign-ups break.
+- Restore the previous app version from Netlify (Deploys, pick the earlier one, Publish deploy). The migrations' undo steps are in their headers (undo 047 first, down to 038); 038's undo also needs the app rolled back first, or sign-ups break.

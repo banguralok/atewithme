@@ -23,7 +23,7 @@ after(async () => {
 });
 
 const go = (path) => b.goto(`${server.base}/${path}${path.includes('?') ? '&' : '?'}demo=in`);
-const resetDemo = async () => { await b.goto(`${server.base}/entries.html?demo=in`); await b.eval(`sessionStorage.removeItem('__atewithme_demo')`); };
+const resetDemo = async () => { await b.goto(`${server.base}/entries.html?demo=in`); await b.eval(`sessionStorage.removeItem('__atewithme_demo'); sessionStorage.removeItem('__atewithme_demo_mfa')`); };
 const noErrors = () => assert.deepEqual([b.errors, b.failed], [[], []], 'no script errors or failed requests');
 
 test('the journal lists the first page of entries, with a pager', { skip }, async () => {
@@ -289,4 +289,71 @@ test('an entry with one photo shows no cover controls (it looks as before)', { s
   await b.clickText('button', 'photos & video');
   await b.waitFor(`document.querySelectorAll('#mp-grid .photo-tile-wrap').length === 1`, 'the sheet');
   assert.equal(await b.count('#mp-grid .photo-order'), 0);
+});
+
+test('sign-in with an authenticator app set up asks for the code after the password, and only a right code lets the person in', { skip }, async () => {
+  await resetDemo();
+  await b.goto(`${server.base}/login.html?demo=mfa`);
+  await b.waitFor(`document.querySelector('#login-email')`, 'the sign-in page');
+  await b.type('#login-email', 'admin@example.com');
+  await b.type('#login-password', 'a-long-enough-pass-1');
+  await b.click('#login-btn');
+  await b.waitFor(`document.querySelector('#second-factor-code')`, 'the code box');
+  assert.equal(await b.eval(`getComputedStyle(document.querySelector('#password-wrap')).display`), 'none', 'the password fields are put away');
+  assert.match(await b.url(), /login\.html/, 'not let in yet');
+  await b.type('#second-factor-code', '000000');
+  await b.click('#second-factor-verify');
+  await b.waitFor(`/didn't work/.test(document.querySelector('.upload-status.error') ? document.querySelector('.upload-status.error').innerText : '')`, 'the refusal');
+  assert.match(await b.url(), /login\.html/, 'a wrong code does not let anyone in');
+  await b.type('#second-factor-code', '123 456');
+  await b.click('#second-factor-verify');
+  await b.waitFor(`/entries\\.html/.test(location.pathname)`, 'to be let in after a right code');
+  noErrors();
+});
+
+test('the admin screens ask for the code when the second step is required and only the password was given', { skip }, async () => {
+  await resetDemo();
+  await b.goto(`${server.base}/insights.html?demo=mfa-in`);
+  await b.waitFor(`getComputedStyle(document.querySelector('#admin-code-step')).display === 'block'`, 'the code box on Insights');
+  assert.notEqual(await b.eval(`getComputedStyle(document.querySelector('#insights-denied')).display`), 'block', 'not told it is not their page');
+  assert.notEqual(await b.eval(`getComputedStyle(document.querySelector('#insights-body')).display`), 'block', 'no numbers before the code');
+  await b.type('#second-factor-code', '123456');
+  await b.click('#second-factor-verify');
+  await b.waitFor(`getComputedStyle(document.querySelector('#insights-body')).display === 'block'`, 'the numbers after the code');
+  await b.waitFor(`/^On\\./.test(document.querySelector('#admin-2fa-sub').innerText)`, 'the card saying it is on');
+  // the Rate limits page asks the same way
+  await b.goto(`${server.base}/limits.html?demo=mfa-in`);
+  await b.waitFor(`getComputedStyle(document.querySelector('#admin-code-step')).display === 'block'`, 'the code box on Rate limits');
+  noErrors();
+});
+
+test('an admin can set up an authenticator app, switch the requirement on, and switch it off again', { skip }, async () => {
+  await resetDemo();
+  await go('insights.html');
+  await b.waitFor(`document.querySelector('#admin-2fa-setup')`, 'the set-up button');
+  assert.match(await b.text('#admin-2fa-sub'), /password is all that stands/);
+  await b.click('#admin-2fa-setup');
+  await b.waitFor(`document.querySelector('.admin-2fa-qr') && document.querySelector('#admin-2fa-secret')`, 'the picture and the key');
+  assert.equal(await b.text('#admin-2fa-secret'), 'DEMOSECRET234567');
+  await b.type('#admin-2fa-code', '111111');
+  await b.click('#admin-2fa-confirm');
+  await b.waitFor(`/didn't work/.test(document.querySelector('#admin-2fa-status').innerText)`, 'a wrong first code to be refused');
+  await b.type('#admin-2fa-code', '123456');
+  await b.click('#admin-2fa-confirm');
+  await b.waitFor(`document.querySelector('#admin-2fa-on')`, 'the require button after a right code');
+  await b.click('#admin-2fa-on');
+  await b.waitFor(`document.querySelector('#admin-2fa-off') && /^On\\./.test(document.querySelector('#admin-2fa-sub').innerText)`, 'the requirement to be on');
+  await b.click('#admin-2fa-off');
+  await b.waitFor(`document.querySelector('#admin-2fa-on')`, 'the requirement to be off again');
+  noErrors();
+});
+
+test('cancelling a half-done setup leaves no unfinished authenticator behind', { skip }, async () => {
+  await resetDemo();
+  await go('insights.html');
+  await b.click('#admin-2fa-setup');
+  await b.waitFor(`document.querySelector('#admin-2fa-cancel')`, 'the cancel link');
+  await b.click('#admin-2fa-cancel');
+  await b.waitFor(`document.querySelector('#admin-2fa-setup')`, 'back to the start');
+  assert.equal(await b.eval(`JSON.parse(sessionStorage.getItem('__atewithme_demo_mfa')).factors.length`), 0);
 });

@@ -2327,3 +2327,12 @@
     .btn, .chip, .cap-tile, .entry-card { transition-duration: .01ms; }
   }
 }
+
+  /* The admin's second step (audit item 12.2): the card on Insights and the code box on the sign-in page. */
+  .admin-2fa { margin-block: 18px 26px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--well); }
+  .admin-2fa .insights-heading { margin-block-start: 0; }
+  .admin-2fa-btn { margin-block-start: 8px; }
+  .admin-2fa-steps { margin: 10px 0 12px; padding-inline-start: 20px; color: var(--text-2); font-size: .9rem; line-height: 1.5; }
+  .admin-2fa-qr { display: block; inline-size: 180px; block-size: 180px; margin-block: 8px; border-radius: var(--r-xs); background: #fff; padding: 6px; }
+  .admin-2fa code { word-break: break-all; font-family: var(--font-mono, monospace); }
+  .second-factor-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-block-start: 6px; }

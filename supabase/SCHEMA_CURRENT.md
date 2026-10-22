@@ -1,6 +1,6 @@
 # The database as it is now
 
-*Generated 2026-10-22 from the beta stage, which is production plus migrations 038 to 046 (not yet applied to production; the
+*Generated 2026-10-22 from the beta stage, which is production plus migrations 038 to 047 (not yet applied to production; the
 difference is listed by `scripts/compare_structure.py`). Regenerate it after every migration (see "How this file is made" at the
 bottom). Audit item 4.9: there was no single current description of the data model.*
 
@@ -90,6 +90,20 @@ Indexes:
 
 Who can read or change rows (row security policies):
 - ai_usage: you can read your own (SELECT for {public}): (user_id = ( SELECT auth.uid() AS uid))
+
+### `app_settings` (row security on, no policy: closed to the app)
+
+Switches only the owner or an admin function may change (migration 047). One row so far: `admin_requires_second_factor` ('off' or 'on'): with it on,
+`bb_is_admin()` is true only for a sign-in that has passed the authenticator-app step (the token's `aal` is `aal2`). Changes are written to `admin_audit_log`.
+
+| column | type | | default |
+|---|---|---|---|
+| key | text | required |  |
+| value | text | required |  |
+| updated_at | timestamp with time zone | required | now() |
+
+Triggers:
+- audit_app_settings (AFTER UPDATE → audit_admin_change)
 
 ### `blocked_email_domains` (row security on)
 
@@ -848,6 +862,8 @@ The list of functions a signed-in person can call is pinned by the test kit (the
 * `bb_my_access()`: am I an admin, and what role do I have
 * `bb_recommend_places(city)`: places my circle rated well in a city
 * `email_domain_allowed(email)`: is this email address from a service we accept (also callable before sign-in)
+* `admin_second_factor_state()`: for the admin's page: whether the second step is required, whether the admin has an authenticator app, and the session's level (answers only for people on the admin list, at any level)
+* `admin_set_second_factor_required(on)`: switch the requirement on or off; needs a session that has passed the second step, and an authenticator app set up before it can be turned on (migration 047)
 * `journal_digest()`: how many meals I can see and a fingerprint of all their content, so a page can tell whether its saved copy of my journal is still current (runs as me, not with special rights; migration 045)
 
 ### Helpers the row rules use (callable, but they only answer about the asker)

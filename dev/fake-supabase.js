@@ -409,7 +409,16 @@
     : { enabled: r.enabled, per_hour: r.per_hour, per_day: r.per_day, new_account_per_day: r.new_account_per_day });
 
   const RPC = {
-    bb_my_access: () => [{ is_admin: true }],
+    // Migration 047: with the requirement on, a session that has not passed the code step is not an admin.
+    bb_my_access: () => [{ is_admin: !(MFA.required && MFA.level !== 'aal2') }],
+    admin_second_factor_state: () => [{ required: MFA.required, enrolled: hasVerifiedFactor(), level: MFA.level }],
+    admin_set_second_factor_required: (a) => {
+      if (MFA.required && MFA.level !== 'aal2') throw new Error('admin_required');
+      if (MFA.level !== 'aal2') throw new Error('second_step_required');
+      if (a.p_on === true && !hasVerifiedFactor()) throw new Error('no_authenticator_set_up');
+      MFA.required = a.p_on === true; saveMfa();
+      return null;
+    },
     admin_list_rate_limits: () => limitRows().map((r) => ({ ...r })),
     admin_rate_limit_changes: () => { limitRows(); return TABLES.rate_limit_changes.slice(0, 40); },
     admin_set_rate_limit: (a) => {
@@ -613,6 +622,48 @@
   // ?demo=agreed: as someone who has.
   if (demoParam === 'agree') { TABLES.legal_acceptances = []; persist(); try { sessionStorage.removeItem('atewithme:legal-ok:' + ME); } catch (err) { /* */ } }
   if (demoParam === 'agreed') { TABLES.legal_acceptances = [{ user_id: ME, version: LEGAL_VERSION, min_age: 18, source: 'agree_page', accepted_at: new Date().toISOString() }]; persist(); }
+  // Two-step sign-in (audit item 12.2). The demo person starts with no authenticator app, at the first level. ?demo=mfa starts signed out
+  // with one set up and the admin requirement on (the sign-in page then asks for a code); ?demo=mfa-in starts signed in at the first
+  // level in that situation (the admin screens then ask for the code). The code the demo accepts is 123456.
+  const MFA_KEY = '__atewithme_demo_mfa';
+  let MFA = { factors: [], level: 'aal1', required: false };
+  try { const saved = sessionStorage.getItem(MFA_KEY); if (saved) MFA = JSON.parse(saved); } catch (err) { /* */ }
+  // (a reload keeps what the person did on the page, such as passing the code step; arriving by the link starts over)
+  const arrivedByReload = ((window.performance && performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {}).type === 'reload';
+  if ((demoParam === 'mfa' || demoParam === 'mfa-in') && !arrivedByReload) {
+    MFA = { factors: [{ id: 'demo-verified', status: 'verified' }], level: 'aal1', required: true };
+    try { sessionStorage.setItem(MFA_KEY, JSON.stringify(MFA)); if (demoParam === 'mfa') sessionStorage.setItem('__atewithme_demo_out', '1'); else sessionStorage.removeItem('__atewithme_demo_out'); } catch (err) { /* */ }
+  }
+  const saveMfa = () => { try { sessionStorage.setItem(MFA_KEY, JSON.stringify(MFA)); } catch (err) { /* */ } };
+  const hasVerifiedFactor = () => MFA.factors.some((f) => f.status === 'verified');
+  const mfaApi = {
+    getAuthenticatorAssuranceLevel: () => Promise.resolve({ data: { currentLevel: MFA.level, nextLevel: hasVerifiedFactor() ? 'aal2' : MFA.level }, error: null }),
+    listFactors: () => Promise.resolve({ data: {
+      all: MFA.factors.map((f) => ({ id: f.id, factor_type: 'totp', status: f.status })),
+      totp: MFA.factors.filter((f) => f.status === 'verified').map((f) => ({ id: f.id, factor_type: 'totp', status: 'verified' })),
+    }, error: null }),
+    enroll: () => {
+      const id = `demo-factor-${MFA.factors.length + 1}-${Date.now() % 100000}`;
+      MFA.factors.push({ id, status: 'unverified' }); saveMfa();
+      const qr = 'data:image/svg+xml;utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="219" height="219"><rect width="219" height="219" fill="#fff"/><rect x="20" y="20" width="60" height="60"/><rect x="139" y="20" width="60" height="60"/><rect x="20" y="139" width="60" height="60"/><rect x="100" y="100" width="30" height="30"/></svg>');
+      return Promise.resolve({ data: { id, type: 'totp', totp: { qr_code: qr, secret: 'DEMOSECRET234567', uri: 'otpauth://totp/8w%2Fme:demo?secret=DEMOSECRET234567' } }, error: null });
+    },
+    challengeAndVerify: ({ factorId, code }) => {
+      const f = MFA.factors.find((x) => x.id === factorId);
+      if (!f) return Promise.resolve({ data: null, error: { message: 'Factor not found' } });
+      if (String(code) !== '123456') return Promise.resolve({ data: null, error: { message: 'Invalid TOTP code entered' } });
+      f.status = 'verified'; MFA.level = 'aal2'; saveMfa();
+      return Promise.resolve({ data: {}, error: null });
+    },
+    unenroll: ({ factorId }) => {
+      const f = MFA.factors.find((x) => x.id === factorId);
+      if (f && f.status === 'verified' && MFA.level !== 'aal2') return Promise.resolve({ data: null, error: { message: 'AAL2 required to unenroll a verified factor' } });
+      MFA.factors = MFA.factors.filter((x) => x.id !== factorId);
+      if (!hasVerifiedFactor()) MFA.required = false;
+      saveMfa();
+      return Promise.resolve({ data: { id: factorId }, error: null });
+    },
+  };
   let signedOut = false;
   try { signedOut = sessionStorage.getItem('__atewithme_demo_out') === '1'; } catch (err) { /* */ }
   // Like the real thing, the session remembers when it was signed in (Supabase's
@@ -637,7 +688,8 @@
           // never does.
           // Signing out sticks across page loads (like a real session cleared from storage),
           // and signing back in works with anything typed: it is a demo, nothing is checked.
-          signOut: () => { session = null; try { sessionStorage.setItem('__atewithme_demo_out', '1'); } catch (err) { /* */ } return Promise.resolve({ error: null }); },
+          signOut: () => { session = null; MFA.level = 'aal1'; saveMfa(); try { sessionStorage.setItem('__atewithme_demo_out', '1'); } catch (err) { /* */ } return Promise.resolve({ error: null }); },
+          mfa: mfaApi,
           // Migration 038: the database refuses an account that does not carry the confirmation. The demo does the
           // same, so an out-of-date sign-up page can be seen here; what was sent is kept in window.__demoSignUp.
           signUp: (args) => {
@@ -657,6 +709,7 @@
             return Promise.resolve({ data: { user: Object.assign({ identities: [{}] }, session.user), session }, error: null });
           },
           signInWithPassword: () => {
+            MFA.level = 'aal1'; saveMfa();   // a new sign-in has passed the password only
             signInAt = new Date().toISOString();
             try { sessionStorage.removeItem('__atewithme_demo_out'); sessionStorage.setItem('__atewithme_demo_signin', signInAt); } catch (err) { /* */ }
             session = makeSession();

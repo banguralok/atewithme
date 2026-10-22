@@ -16,6 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { totp, secondsLeftInStep } from '../tests/helpers/totp.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const cfg = JSON.parse(readFileSync(join(ROOT, 'dev', 'beta.local.json'), 'utf8'));
@@ -221,6 +222,85 @@ const adminUpd = await rest(p3.token, `entries?id=eq.${victimId}`, { method: 'PA
 check('an admin cannot change a meal either', rows(adminUpd).length === 0, JSON.stringify(adminUpd.json));
 const adminFamily = await rest(p3.token, 'family_members?select=*&limit=3');
 check('an admin cannot read the family table', nothing(adminFamily), adminFamily.status);
+
+// ========== the admin's second factor, with real codes (migration 047) ==========
+// probe3 sets up an authenticator app with the real service, switches the requirement on, and shows that a fresh password-only sign-in
+// is no longer an admin while one that gave the code is. Everything is put back at the end (requirement off, authenticator removed).
+console.log('--- the admin second step (probe3, real codes) ---');
+const claim = (token, name) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString())[name];
+const auth = (token, method, path, body) => call(method, `/auth/v1${path}`, { token, body });
+let lastCodeStep = -1;
+async function freshCode(secret) {                     // a code the service has not just seen: never the same 30-second step twice in a row
+  let step = Math.floor(Date.now() / 30000);
+  if (step === lastCodeStep) { await new Promise((r) => setTimeout(r, (secondsLeftInStep() + 0.5) * 1000)); step = Math.floor(Date.now() / 30000); }
+  lastCodeStep = step;
+  return totp(secret);
+}
+async function proveSecondStep(token, factorId, secret) {   // challenge and verify: returns a session token that has passed the step
+  const ch = await auth(token, 'POST', `/factors/${factorId}/challenge`, {});
+  const v = await auth(token, 'POST', `/factors/${factorId}/verify`, { challenge_id: ch.json && ch.json.id, code: await freshCode(secret) });
+  return v.status === 200 ? v.json.access_token : null;
+}
+{
+  // start clean: no leftover authenticator from an earlier aborted run (an unfinished one is removable; a finished one needs the step)
+  const existing = await auth(p3.token, 'GET', '/factors');
+  const leftovers = (Array.isArray(existing.json) ? existing.json : (await auth(p3.token, 'GET', '/user')).json.factors || []);
+  for (const f of leftovers.filter((x) => x.status === 'unverified')) await auth(p3.token, 'DELETE', `/factors/${f.id}`);
+  const aal1 = (await signIn('probe3')).token;
+  check('a password-only sign-in carries the first level in its token', claim(aal1, 'aal') === 'aal1', claim(aal1, 'aal'));
+  const st0 = await rpc(aal1, 'admin_second_factor_state');
+  check('before anything is set up the admin page is told: not required, no authenticator', rows(st0)[0] && rows(st0)[0].required === false && rows(st0)[0].enrolled === false, JSON.stringify(st0.json));
+  const enrol = await auth(aal1, 'POST', '/factors', { factor_type: 'totp', friendly_name: 'probe' });
+  const factorId = enrol.json && enrol.json.id;
+  const secret = enrol.json && enrol.json.totp && enrol.json.totp.secret;
+  check('the real service starts an authenticator setup and gives a key and a picture', !!(factorId && secret && enrol.json.totp.qr_code), enrol.status);
+  const turnOnTooEarly = await rpc(aal1, 'admin_set_second_factor_required', { p_on: true });
+  check('the requirement cannot be turned on from a password-only session', turnOnTooEarly.status >= 400, turnOnTooEarly.status);
+  const aal2 = factorId && secret ? await proveSecondStep(aal1, factorId, secret) : null;
+  check('a right code from the authenticator gives a session at the second level', !!aal2 && claim(aal2, 'aal') === 'aal2', aal2 && claim(aal2, 'aal'));
+  if (aal2) {
+    const wrong = await auth(aal1, 'POST', `/factors/${factorId}/challenge`, {});
+    const bad = await auth(aal1, 'POST', `/factors/${factorId}/verify`, { challenge_id: wrong.json && wrong.json.id, code: '000000' });
+    check('a wrong code is refused by the real service', bad.status >= 400, bad.status);
+    const st1 = await rpc(aal2, 'admin_second_factor_state');
+    check('the admin page now sees: authenticator set up, session at the second level', rows(st1)[0] && rows(st1)[0].enrolled === true && rows(st1)[0].level === 'aal2', JSON.stringify(st1.json));
+    const offFresh = await rpc((await signIn('probe3')).token, 'admin_overview');
+    check('requirement still off: a fresh password-only sign-in still gets the admin numbers', rows(offFresh).length === 1, JSON.stringify(offFresh.json).slice(0, 100));
+    const preview = (token) => call('POST', '/functions/v1/run-scheduled-deletions', { token, body: { dryRun: true } });
+    const previewOff = await preview(aal1);
+    check('the deletion function (preview only) answers a password-only admin while the requirement is off', previewOff.status === 200, `${previewOff.status} ${previewOff.text.slice(0, 100)}`);
+    const previewOrdinary = await preview(p1.token);
+    check('...and refuses an ordinary person', previewOrdinary.status === 403, previewOrdinary.status);
+    const on = await rpc(aal2, 'admin_set_second_factor_required', { p_on: true });
+    check('from a session that gave the code, the requirement turns on', on.status === 204 || on.status === 200, `${on.status} ${on.text.slice(0, 100)}`);
+    const pw = (await signIn('probe3')).token;                 // a brand new password-only sign-in
+    const blocked = await rpc(pw, 'admin_overview');
+    check('requirement on: a fresh password-only sign-in gets NOTHING from the admin screens', blocked.status >= 400 || rows(blocked).length === 0, JSON.stringify(blocked.json).slice(0, 100));
+    const meBlocked = await rpc(pw, 'bb_my_access');
+    check('...and is not an admin as far as the pages can tell', rows(meBlocked)[0] && rows(meBlocked)[0].is_admin === false, JSON.stringify(meBlocked.json));
+    const stBlocked = await rpc(pw, 'admin_second_factor_state');
+    check('...but can still ask what it needs to prompt for the code', rows(stBlocked)[0] && rows(stBlocked)[0].required === true && rows(stBlocked)[0].level === 'aal1', JSON.stringify(stBlocked.json));
+    const previewBlocked = await preview(pw);
+    check('requirement on: the deletion function refuses a password-only admin', previewBlocked.status === 403, `${previewBlocked.status} ${previewBlocked.text.slice(0, 100)}`);
+    const flipBlocked = await rpc(pw, 'admin_set_second_factor_required', { p_on: false });
+    const stillOn = await rpc(aal2, 'admin_second_factor_state');
+    check('...and cannot switch the requirement off', flipBlocked.status >= 400 && rows(stillOn)[0].required === true, `${flipBlocked.status}`);
+    const pwEntries = await rest(pw, 'entries?select=id&limit=1');
+    check('the admin\'s own journal is not affected by the requirement (it is only for the admin screens)', pwEntries.status === 200, pwEntries.status);
+    const aal2again = await proveSecondStep(pw, factorId, secret);
+    check('giving the code in that sign-in gets the admin numbers back', !!aal2again && rows(await rpc(aal2again, 'admin_overview')).length === 1);
+    const previewOn = await preview(aal2again || aal2);
+    check('...and answers an admin who gave the code', previewOn.status === 200, `${previewOn.status} ${previewOn.text.slice(0, 100)}`);
+    const log = await rpc(aal2again || aal2, 'admin_list_audit_log', { p_limit: 20 });
+    check('the switch being turned on is in the audit log', rows(log).some((r) => r.action === 'setting.changed' && r.subject === 'admin_requires_second_factor' && r.detail && r.detail.now === 'on'), JSON.stringify(rows(log).slice(0, 2)));
+    const off = await rpc(aal2again || aal2, 'admin_set_second_factor_required', { p_on: false });
+    check('from a session that gave the code, the requirement turns off again', off.status === 204 || off.status === 200, off.status);
+    const removed = await auth(aal2again || aal2, 'DELETE', `/factors/${factorId}`);
+    check('the authenticator is removed again (that needs a session that gave the code)', removed.status === 200, `${removed.status} ${removed.text.slice(0, 100)}`);
+    const stEnd = await rpc((await signIn('probe3')).token, 'admin_second_factor_state');
+    check('everything is back as it was: not required, nothing set up', rows(stEnd)[0] && rows(stEnd)[0].required === false && rows(stEnd)[0].enrolled === false, JSON.stringify(stEnd.json));
+  }
+}
 
 // ========== what it really costs ==========
 if (TIMING) {
