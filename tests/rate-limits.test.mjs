@@ -456,7 +456,8 @@ test('037: following an expired link leaves a note for the next page, from a fix
   const login = read('js/login.js');
   assert.match(login, /rows\.some\(\(r\) => r\.share_status === 'expired'\)/);
   assert.match(login, /sessionStorage\.setItem\('atewithme:notice', 'invite-expired'\)/);
-  assert.match(login, /rows\.find\(\(r\) => r\.share_status !== 'expired'\)/, 'the answer that matters is the first real claim, as before');
+  assert.match(login, /rows\.find\(\(r\) => r\.claimed_entry_id && r\.share_status !== 'expired' && r\.share_status !== 'other_email'\)/, 'the answer that matters is the first real claim, as before');
+  assert.match(login, /sessionStorage\.setItem\('atewithme:notice', 'invite-other-email'\)/, 'an invitation for another address leaves its own note (040)');
   const iife = /\(function \(\) \{\n  let lastShown = 0;[\s\S]*?\n\}\)\(\);/.exec(read('js/partials.js'))[0];
   assert.doesNotMatch(iife, /innerHTML/, 'the notice is text, never markup');
   function run(stored) {
@@ -481,6 +482,9 @@ test('037: following an expired link leaves a note for the next page, from a fix
   assert.equal(shown.toasts.length, 1);
   assert.match(shown.toasts[0].textContent, /That invitation has expired\. Ask them to send you a new one\./);
   assert.deepEqual(shown.store, {}, 'it is shown once');
+  const other = run({ 'atewithme:notice': 'invite-other-email' });
+  assert.equal(other.toasts.length, 1);
+  assert.match(other.toasts[0].textContent, /That invitation was sent to a different email address\. Sign in with that address, or ask them to send you a new one\./);
   for (const key of ['__proto__', 'constructor', 'toString', 'nonsense', '<img src=x onerror=alert(1)>']) {
     const none = run({ 'atewithme:notice': key });
     assert.equal(none.toasts.length, 0, `${key}: only the fixed messages can ever be shown`);

@@ -300,8 +300,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // A short note left by the page before this one (a fixed list of messages, never text from a link or the
-  // database): the invitation just followed had expired (migration 037).
-  const NOTICES = { 'invite-expired': 'That invitation has expired. Ask them to send you a new one.' };
+  // database): the invitation just followed had expired (migration 037), or was sent to another email address (040).
+  const NOTICES = {
+    'invite-expired': 'That invitation has expired. Ask them to send you a new one.',
+    'invite-other-email': 'That invitation was sent to a different email address. Sign in with that address, or ask them to send you a new one.',
+  };
   document.addEventListener('atewithme:ready', () => {
     let key = null;
     try {
