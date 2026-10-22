@@ -15,8 +15,17 @@
 //      signed-in person, using THEIR token (no service role needed). The limit is
 //      the constant DAILY_AI_LIMIT below (5 a day). Over the cap answers
 //      {reason: 'daily_cap'};
-//   5. only then the Gemini call, with a timeout.
+//   5. only then the Gemini call, with a timeout. The key travels in the x-goog-api-key header, never in the
+//      address (an address ends up in logs; a header does not).
 // Failures that come from Gemini keep their old shape ({ok:false, status, error}).
+//
+// Settings that need no redeploy (Edge Functions > Secrets), all optional:
+//   GEMINI_MODEL           the model to use; the constant GEMINI_MODEL below is the default. If Google retires the
+//                          default, set this to the replacement and AI works again in seconds.
+//   GEMINI_FALLBACK_MODEL  tried once, automatically, when the main model answers "not found" (retired). Unset
+//                          means no fallback; the person sees the "model isn't available" message instead.
+//   ALLOWED_ORIGINS        extra web addresses allowed to call this function from a browser, comma separated.
+// A model name is used only if it is plain letters, digits, dots and dashes (it becomes part of an address).
 
 export const GEMINI_MODEL = 'gemini-3.6-flash';
 export const MAX_BODY_BYTES = 4 * 1024 * 1024;
@@ -29,16 +38,44 @@ export const GEMINI_TIMEOUT_MS = 55000;
 const MAX_CONTENTS = 100;     // chat history in "Ask your journal" grows by two per question
 const MAX_PARTS = 8;
 
-export const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+// Which web addresses may call this function from a browser (CORS). The app's own addresses, its branch
+// previews, and a developer's own machine. Anything else gets no permission header, so the browser itself
+// refuses to hand the answer to that page. (The app signs in with a token kept in its own storage, so a
+// stranger's page had nothing to ride along on anyway; this removes the question.) Calls that carry no Origin
+// header (the scheduler, scripts) are not browsers and are unaffected.
+export const ALLOWED_ORIGINS = [
+  'https://atewithme.netlify.app',
+  'https://atewithme.com',
+  'https://www.atewithme.com',
+];
+const ALLOWED_ORIGIN_PATTERNS = [
+  /^https:\/\/[a-z0-9-]+--atewithme\.netlify\.app$/,        // Netlify branch and preview deploys
+  /^http:\/\/(localhost|127\.0\.0\.1)(:[0-9]{1,5})?$/,        // a developer's own machine
+];
 
-export function jsonResponse(obj) {
+export function originAllowed(origin, extra) {
+  if (typeof origin !== 'string' || !origin) return false;
+  if (ALLOWED_ORIGINS.includes(origin)) return true;
+  if (ALLOWED_ORIGIN_PATTERNS.some((re) => re.test(origin))) return true;
+  const more = String(extra || '').split(',').map((o) => o.trim()).filter(Boolean);
+  return more.includes(origin);
+}
+
+export function corsFor(req, env) {
+  const headers = {
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    Vary: 'Origin',
+  };
+  const origin = req.headers.get('origin');
+  if (originAllowed(origin, env('ALLOWED_ORIGINS'))) headers['Access-Control-Allow-Origin'] = origin;
+  return headers;
+}
+
+export function jsonResponse(obj, cors) {
   return new Response(JSON.stringify(obj), {
     status: 200,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    headers: { ...cors, 'Content-Type': 'application/json' },
   });
 }
 
@@ -108,6 +145,12 @@ export function shapeProblem(body) {
   return null;
 }
 
+// The model to ask: the secret GEMINI_MODEL when it is a plain model name, else the default above.
+export function modelFor(env, name = 'GEMINI_MODEL', fallback = GEMINI_MODEL) {
+  const wanted = (env(name) || '').trim();
+  return /^[a-z0-9][a-z0-9.-]{0,63}$/i.test(wanted) ? wanted : fallback;
+}
+
 export function aiPaused(env) {
   return /^(false|0|off|no)$/i.test((env('AI_ENABLED') || '').trim());
 }
@@ -162,13 +205,37 @@ async function takeSlot(req, env, doFetch) {
   }
 }
 
+// One call to Gemini. The key is sent in a header (never in the address). Returns the fetch Response, or
+// { failure } for a timeout or a network error.
+async function askGemini(doFetch, model, apiKey, body) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  try {
+    return await doFetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+    });
+  } catch (e) {
+    return { failure: e && e.name === 'TimeoutError'
+      ? { ok: false, status: 504, error: 'Gemini took too long to answer.' }
+      : { ok: false, status: 502, error: 'Network error reaching Gemini.' } };
+  }
+}
+
+// Google answers a retired or misspelt model with 404 ("not found").
+const modelGone = (res, text) => res.status === 404 && /not found|not supported/i.test(text || '');
+
 export async function handleRequest(req, { env, fetch: doFetch }) {
+  const cors = corsFor(req, env);
+  const reply = (obj) => jsonResponse(obj, cors);
+
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
+    return new Response('ok', { headers: cors });
   }
 
   if (aiPaused(env)) {
-    return jsonResponse({ ok: false, status: 503, reason: 'paused', error: 'AI is paused right now.' });
+    return reply({ ok: false, status: 503, reason: 'paused', error: 'AI is paused right now.' });
   }
 
   // Read the whole upload even when it is too big: answering before the body is read leaves
@@ -177,10 +244,10 @@ export async function handleRequest(req, { env, fetch: doFetch }) {
   // are ever kept.
   const upload = await readCapped(req);
   if (upload.failed) {
-    return jsonResponse({ ok: false, status: 400, error: 'Invalid JSON body.' });
+    return reply({ ok: false, status: 400, error: 'Invalid JSON body.' });
   }
   if (upload.tooLarge) {
-    return jsonResponse({ ok: false, status: 413, reason: 'too_large', error: 'That request is too large.' });
+    return reply({ ok: false, status: 413, reason: 'too_large', error: 'That request is too large.' });
   }
   const raw = upload.text;
 
@@ -188,20 +255,20 @@ export async function handleRequest(req, { env, fetch: doFetch }) {
   try {
     body = JSON.parse(raw);
   } catch (_e) {
-    return jsonResponse({ ok: false, status: 400, error: 'Invalid JSON body.' });
+    return reply({ ok: false, status: 400, error: 'Invalid JSON body.' });
   }
 
   const problem = shapeProblem(body);
   if (problem) {
-    return jsonResponse({ ok: false, status: 400, reason: 'bad_request', error: `Not a request this app makes: ${problem}.` });
+    return reply({ ok: false, status: 400, reason: 'bad_request', error: `Not a request this app makes: ${problem}.` });
   }
 
   const slot = await takeSlot(req, env, doFetch);
   if (slot.error) {
-    return jsonResponse({ ok: false, status: 503, reason: 'usage_check_failed', error: 'Could not check the AI allowance. Try again in a moment.' });
+    return reply({ ok: false, status: 503, reason: 'usage_check_failed', error: 'Could not check the AI allowance. Try again in a moment.' });
   }
   if (!slot.ok) {
-    return jsonResponse({
+    return reply({
       ok: false, status: 429, reason: 'daily_cap', used: slot.used, limit: slot.limit,
       error: `You have used today's ${slot.limit} AI requests. The count resets at midnight UTC.`,
     });
@@ -209,46 +276,50 @@ export async function handleRequest(req, { env, fetch: doFetch }) {
 
   const apiKey = env('GEMINI_API_KEY');
   if (!apiKey) {
-    return jsonResponse({ ok: false, status: 500, error: 'Server is missing GEMINI_API_KEY.' });
+    return reply({ ok: false, status: 500, error: 'Server is missing GEMINI_API_KEY.' });
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-  let geminiRes;
-  try {
-    geminiRes = await doFetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
-    });
-  } catch (e) {
-    if (e && e.name === 'TimeoutError') {
-      return jsonResponse({ ok: false, status: 504, error: 'Gemini took too long to answer.' });
-    }
-    return jsonResponse({ ok: false, status: 502, error: 'Network error reaching Gemini.' });
-  }
+  const model = modelFor(env);
+  let geminiRes = await askGemini(doFetch, model, apiKey, body);
+  if (geminiRes.failure) return reply(geminiRes.failure);
 
   let text;
   try {
     text = await geminiRes.text();
   } catch (e) {
     if (e && e.name === 'TimeoutError') {
-      return jsonResponse({ ok: false, status: 504, error: 'Gemini took too long to answer.' });
+      return reply({ ok: false, status: 504, error: 'Gemini took too long to answer.' });
     }
-    return jsonResponse({ ok: false, status: 502, error: 'Network error reaching Gemini.' });
+    return reply({ ok: false, status: 502, error: 'Network error reaching Gemini.' });
+  }
+
+  // The main model is gone and a fallback was chosen: ask once more with it. This is the same person's
+  // same request (the allowance was taken once above), and only when GEMINI_FALLBACK_MODEL is set.
+  if (!geminiRes.ok && modelGone(geminiRes, text)) {
+    const fallback = modelFor(env, 'GEMINI_FALLBACK_MODEL', '');
+    if (fallback && fallback !== model) {
+      geminiRes = await askGemini(doFetch, fallback, apiKey, body);
+      if (geminiRes.failure) return reply(geminiRes.failure);
+      try {
+        text = await geminiRes.text();
+      } catch (e) {
+        return reply(e && e.name === 'TimeoutError'
+          ? { ok: false, status: 504, error: 'Gemini took too long to answer.' }
+          : { ok: false, status: 502, error: 'Network error reaching Gemini.' });
+      }
+    }
   }
 
   if (!geminiRes.ok) {
-    return jsonResponse({ ok: false, status: geminiRes.status, error: text });
+    return reply({ ok: false, status: geminiRes.status, error: text });
   }
 
   let parsed;
   try {
     parsed = JSON.parse(text);
   } catch (_e) {
-    return jsonResponse({ ok: false, status: 502, error: 'Invalid response from Gemini.' });
+    return reply({ ok: false, status: 502, error: 'Invalid response from Gemini.' });
   }
 
-  return jsonResponse({ ok: true, body: parsed });
+  return reply({ ok: true, body: parsed });
 }
