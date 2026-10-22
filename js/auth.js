@@ -96,14 +96,19 @@ const AteWithMeLegal = (() => {
     return { ok: true };
   }
 
-  // The message for a sign-up the database refused for want of the confirmation (an out-of-date page).
+  // A disposable-mail address is refused (migration 041): said plainly, before and after asking the auth service.
+  const EMAIL_REFUSAL = "That email service can't be used to sign up. Please use your regular email address.";
+
+  // The message for a sign-up the database refused: for want of the confirmation (an out-of-date page), or
+  // because the address is from a disposable-mail service.
   function signUpRefusal(error) {
-    return /legal_confirmation_required/.test(String((error && error.message) || ''))
-      ? 'This page is out of date. Please reload it, tick both boxes and try again.'
-      : null;
+    const said = String((error && error.message) || '');
+    if (/legal_confirmation_required/.test(said)) return 'This page is out of date. Please reload it, tick both boxes and try again.';
+    if (/email_domain_not_allowed/.test(said)) return EMAIL_REFUSAL;
+    return null;
   }
 
-  return { VERSION, MIN_AGE, signUpData, checkAnswers, needsAgreement, accept, signUpRefusal };
+  return { VERSION, MIN_AGE, EMAIL_REFUSAL, signUpData, checkAnswers, needsAgreement, accept, signUpRefusal };
 })();
 
 async function requireAuth() {
