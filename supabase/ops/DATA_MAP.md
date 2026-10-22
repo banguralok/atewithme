@@ -1,0 +1,72 @@
+# What data we hold, why, who else touches it, and how it ends
+
+Draft written 2026-10-22 (audit item 10.13) to answer the Apple "App Privacy" questions and the Google Play "Data safety" form, and to
+back the Privacy Policy. Every row comes from the code and the database (supabase/SCHEMA_CURRENT.md), not from memory. **You must read
+it before pasting anything into a store form**: the rows marked "decide" are judgement calls only you or your lawyer can make.
+
+## 1. The data, by what a person did
+
+| Data | Where it is kept | Why | Linked to the person | Who else sees it |
+|---|---|---|---|---|
+| Email address, password (a one-way hash), sign-in times | Supabase Auth | sign-in, password reset | yes | Supabase (host); the email sender once one is set up |
+| Name, avatar emoji, birthday, anniversary, home address and its map position, family members (names, relationship, birthday), settings | `profiles` | the app's own features (home-versus-restaurant, occasion reminders, who was there) | yes | Only the person. Name and avatar are copied to the directory that connections can see |
+| Meals: dish, place name, address, map position, date and time, who was there (names typed or picked), who made it, occasion, ingredients and recipe link or file, drinks, rating, reflection, photos with captions, video links | `entries` and the `photos` storage bucket | the product | yes | Only the owner, until shared; then each person the owner shared it with and who accepted |
+| Trips, want-to-try items, place notes | `trips`, `wishlist`, `place_notes` | the product | yes | Only the owner (a trip can be shared like an entry) |
+| Who shared what with whom, who accepted, always-accept, blocks and mutes | `shares`, `sender_trust`, `blocks` | sharing and safety | yes | the two people involved; blocks are private |
+| Reports (who, about whom, reason, note) | `reports` | safety | yes, then unlinked on deletion | the admin |
+| Invitations (the phone number or email address typed) | `invites` | to invite someone | the inviter yes; the invitee is not a user | the inviter; deleted with the inviter and with the invitee once they join and leave |
+| Notifications | `notifications` | the in-app bell | yes | the recipient |
+| Page views and a few actions (session start, entry created, entry shared), with the page name and platform | `events` | to see what is used and keep the app working | yes (by account id) | the admin sees counts and activity, never an entry's text |
+| The Terms version, that the person is 18 or older, and when | `legal_acceptances` | consent record | yes | the person; the admin cannot read it in the app |
+| AI requests: text typed, an optional photo, family-member names and relationships (only when an AI button is pressed) | not stored by us; sent to Google through our server | to fill in entries, search and answer questions | not stored; the count per person per day is kept in `ai_usage` | Google (Gemini): see section 3 |
+| Device location | sent by the browser or phone to the app, which looks up the place name with OpenStreetMap and saves the position with the entry | place suggestions | yes once saved | OpenStreetMap's lookup service receives the position and the person's IP address |
+| A contact picked from the phone's contact list | used on the device to fill a name, phone or email; nothing else is read | to tag a companion or invite someone | only what the person picks and saves | nobody |
+| What admins did | `admin_audit_log` | security | by id | the admin |
+
+Not collected: advertising identifiers, device identifiers for tracking, contacts in bulk, health data, financial data, precise location
+in the background, anything from other apps. No ads and no analytics service from another company (the analytics are our own `events` table).
+
+## 2. Answers for the Apple App Privacy form (a draft; check each)
+
+| Apple's category | Collected? | Linked to the person? | Used for tracking? | Purposes |
+|---|---|---|---|---|
+| Contact info: email address | yes | yes | no | account, app functionality |
+| Contact info: name | yes (optional name) | yes | no | app functionality |
+| Contact info: phone number | only a number the person types to invite someone | yes (it is the inviter's data about someone else) | no | app functionality |
+| User content: photos | yes | yes | no | app functionality |
+| User content: other user content (meal text, notes, names) | yes | yes | no | app functionality |
+| Location: precise location | yes, when the person uses location for a place, saved with the entry | yes | no | app functionality |
+| Identifiers: user ID | yes | yes | no | app functionality, analytics |
+| Usage data: product interaction | yes (`events`) | yes | no | analytics, app functionality |
+| Contacts | no (a single picked contact is used on the device; nothing is uploaded except what the person saves) | n/a | no | n/a |
+| Diagnostics, purchases, financial info, health, browsing history, search history | no | n/a | no | n/a |
+
+"Data used to track you": **none** (no data is combined with other companies' data for advertising, none is sold).
+
+## 3. Who we share data with (service providers), for the Play "Data safety" and the Apple form
+
+| Provider | What it handles | Where | Note |
+|---|---|---|---|
+| Supabase (on Amazon Web Services, United States, Ohio) | the database, sign-in, photo storage, the server functions | US | the main host; all data above |
+| Netlify | serves the web pages and the Android app's pages | US/CDN | sees IP addresses and requests in its logs |
+| Google (Gemini API) | the text, optional photo, family names and relationships sent when an AI button is pressed | US | free-plan terms may let Google use what it receives to improve its products and have it reviewed; **decide**: pay for the plan whose terms do not (audit 5.2), then update the Privacy Policy sentence |
+| OpenStreetMap (Nominatim) | the position of a place being looked up, and the IP address | UK/EU/US servers | free public service with a usage policy that the app now follows |
+| jsDelivr | the HEIC photo converter on the new-entry page only | CDN | sees the IP address |
+
+**Decide (store forms):** Google Play's Data safety form counts a transfer to a third party as "sharing" unless it is to a service provider
+acting on your behalf. Supabase and Netlify clearly are. Gemini is a service provider too, but on the free plan Google may use the data for
+itself, which makes "sharing" the cautious answer for photos and text sent to AI. Answer "shared" for user content with Google until you
+are on a plan whose terms say otherwise.
+
+## 4. How it ends
+
+- **The person deletes their account** (in the app, or by email; the public page is `delete-account.html`): switched off at once, erased after
+  30 days unless they cancel. At the end: profile, entries nobody else accepted (with their photos), trips, want-to-try, place notes,
+  reactions, notifications, events, counters, the age and Terms record, the invitations they sent and accepted, leftover photos, and the
+  notifications other people got about them are all deleted. An entry someone accepted becomes that person's own, in full.
+  Kept: reports about them or by them, unlinked; admin audit rows (ids only); provider logs until they expire; no backups exist yet.
+- **A person deletes one entry:** the entry goes at once; its photo files are removed within about a week.
+- **Page views** are not deleted yet (decision pending, audit 3.9; the pruning function exists).
+- **Children:** the app is for people 18 or older (enforced at sign-up). Planned: 13 and over with country-specific limits after launch.
+- **Security in transit and at rest:** every page and request is HTTPS; data at rest is encrypted by the hosting providers; the
+  database refuses reading or writing anything the row rules do not allow, and admin actions are written to an audit log nobody can edit.
