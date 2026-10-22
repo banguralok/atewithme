@@ -1,0 +1,6 @@
+# How to report a security problem with 8w/me (see also https://atewithme.netlify.app/contact#security).
+Contact: mailto:bangur.alok@gmail.com
+Expires: 2027-04-21T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://atewithme.netlify.app/.well-known/security.txt
+Policy: https://atewithme.netlify.app/contact#security

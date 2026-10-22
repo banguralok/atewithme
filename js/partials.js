@@ -165,7 +165,7 @@ function buildTabBar() {
 // Privacy, Terms and Contact are linked from every page that has a footer (audit item 1.2). Plain page names, like the
 // other internal links, so they work on the site and inside the Android shell.
 const SITE_FOOTER = `
-<nav class="footer-links" aria-label="About 8w/me"><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="contact.html">Contact</a><a href="contact.html#credits">Credits</a></nav>
+<nav class="footer-links" aria-label="About 8w/me"><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="help.html">Help</a><a href="contact.html">Contact</a><a href="delete-account.html">Delete account</a><a href="contact.html#credits">Credits</a></nav>
 <p>Made with 💛 for everyone who loves to eat.</p>
 `;
 
