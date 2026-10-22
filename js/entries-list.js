@@ -646,6 +646,11 @@ document.addEventListener('atewithme:ready', async () => {
     const file = importFileInput.files[0];
     importFileInput.value = '';
     if (!file) return;
+    if (file.size > 25 * 1024 * 1024) {
+      importExportStatus.textContent = '⚠️ That file is too big to import (the limit is 25 MB).';
+      importExportStatus.classList.add('error');
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = async () => {
@@ -661,7 +666,7 @@ document.addEventListener('atewithme:ready', async () => {
           importExportStatus.textContent = `⏸ Imported ${result.count} of ${result.total}. You've reached the speed limit for saving entries. Wait a while, then import the same file again: what is already in is skipped.`;
           importExportStatus.classList.add('error');
         } else {
-          importExportStatus.textContent = `✅ Imported ${result.count} entr${result.count === 1 ? 'y' : 'ies'}.`;
+          importExportStatus.textContent = `✅ Imported ${result.count} entr${result.count === 1 ? 'y' : 'ies'}.${result.skipped ? ` ${result.skipped} item${result.skipped === 1 ? '' : 's'} in the file could not be used and ${result.skipped === 1 ? 'was' : 'were'} skipped.` : ''}`;
           importExportStatus.classList.remove('error');
         }
         await refreshEntriesCache();
