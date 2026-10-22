@@ -22,6 +22,8 @@
   const ME = seed.me;
   // The version of the Terms and Privacy Policy (js/auth.js AteWithMeLegal.VERSION; tests/legal-gate.test.mjs keeps them equal).
   const LEGAL_VERSION = '2026-10-21';
+  // A few disposable-mail services, so the demo shows what a refused address looks like (migration 041 holds the real list).
+  const DEMO_DISPOSABLE = /@([a-z0-9-]+\.)*(mailinator|guerrillamail|yopmail|10minutemail)\.com$/i;
 
   const TABLES = {
     profiles: [{
@@ -499,6 +501,8 @@
     },
     bb_recommend_places: (args) => placeReputation(args && args.target_city),
     claim_pending_invites: () => [],
+    // Migration 041: the sign-up page asks whether an address may be used (the demo knows a few disposable services).
+    email_domain_allowed: (a) => !DEMO_DISPOSABLE.test(String((a && a.p_email) || '')),
     // Migration 038: what the agreement page calls.
     accept_legal_terms: (a) => {
       if (a.p_version !== LEGAL_VERSION) throw new Error('legal_version_stale');
@@ -619,6 +623,9 @@
           // same, so an out-of-date sign-up page can be seen here; what was sent is kept in window.__demoSignUp.
           signUp: (args) => {
             window.__demoSignUp = args;
+            if (DEMO_DISPOSABLE.test(String((args && args.email) || ''))) {
+              return Promise.resolve({ data: { user: null, session: null }, error: { message: 'email_domain_not_allowed', status: 500 } });
+            }
             const meta = (args && args.options && args.options.data) || {};
             if (meta.age_confirmed !== true || meta.legal_version !== LEGAL_VERSION) {
               return Promise.resolve({ data: { user: null, session: null }, error: { message: 'legal_confirmation_required', status: 500 } });

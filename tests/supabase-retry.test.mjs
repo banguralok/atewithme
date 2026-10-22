@@ -147,7 +147,7 @@ test('every rpc the app calls is either on the read list or known to write (a ne
   }
   const insights = fs(new URL('../js/insights.js', import.meta.url), 'utf8');
   for (const m of insights.matchAll(/rpc\('([A-Za-z0-9_]+)'\)/g)) used.add(m[1]);
-  const reads = new Set(['bb_my_access', 'bb_recommend_places', 'admin_overview', 'admin_people', 'admin_retention', 'admin_funnel', 'admin_pages', 'admin_weekly', 'admin_sharing', 'admin_list_roles', 'admin_last_job_runs', 'admin_list_reports']);
+  const reads = new Set(['bb_my_access', 'bb_recommend_places', 'admin_overview', 'admin_people', 'admin_retention', 'admin_funnel', 'admin_pages', 'admin_weekly', 'admin_sharing', 'admin_list_roles', 'admin_last_job_runs', 'admin_list_reports', 'email_domain_allowed']);
   const writes = new Set(['claim_pending_invites', 'resolve_duplicate_by_removing_mine', 'report_possible_duplicate', 'block_user', 'admin_resolve_report', 'accept_share', 'decline_share', 'accept_legal_terms']);
   const unknown = [...used].filter((n) => !reads.has(n) && !writes.has(n));
   assert.deepEqual(unknown, [], `classify these rpcs as read or write (and add reads to READ_RPCS): ${unknown.join(', ')}`);

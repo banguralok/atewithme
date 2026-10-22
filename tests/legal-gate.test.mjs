@@ -265,7 +265,7 @@ function standIn() {
 const settle = () => new Promise((r) => setImmediate(r));
 const plain = (x) => JSON.parse(JSON.stringify(x));   // objects made inside the stand-in page are not the test's own
 
-async function loginPage({ search = '', signUpResult } = {}) {
+async function loginPage({ search = '', signUpResult, rpc } = {}) {
   const { doc, el } = standIn();
   const signUps = [];
   const window = { location: { pathname: '/login.html', search, hash: '', href: '', origin: 'https://x.test' } };
@@ -275,7 +275,7 @@ async function loginPage({ search = '', signUpResult } = {}) {
       signUp: async (args) => { signUps.push(args); return signUpResult || { data: { user: { identities: [{}] }, session: { user: { id: 'u9' } } }, error: null }; },
       signInWithPassword: async () => ({ error: null }),
     },
-    rpc: async () => ({ data: [] }),
+    rpc: rpc || (async () => ({ data: [] })),
   };
   const ctx = {
     URLSearchParams, document: doc, window, supabaseClient, sessionStorage: memoryStorage(),
@@ -370,6 +370,45 @@ test('the sign-up form: a refusal by the database for want of the confirmation i
   assert.match(el('login-status').textContent, /out of date/);
   assert.doesNotMatch(el('login-status').textContent, /legal_confirmation_required/);
   assert.equal(el('login-btn').disabled, false, 'the button works again');
+});
+
+test('the sign-up form: a disposable-mail address is turned away with a plain sentence, before the account is asked for', async () => {
+  const asked = [];
+  const page = await loginPage({ rpc: async (name, args) => { asked.push([name, plain(args)]); return { data: name === 'email_domain_allowed' ? false : [] }; } });
+  const { el } = page;
+  el('toggle-mode-btn').click();
+  page.fill();
+  el('legal-age').click(); el('legal-terms').click();
+  el('login-btn').click(); await settle();
+  assert.equal(page.signUps.length, 0, 'no account is asked for');
+  assert.deepEqual(asked, [['email_domain_allowed', { p_email: 'new.person@example.test' }]]);
+  assert.equal(el('login-status').textContent, "That email service can't be used to sign up. Please use your regular email address.");
+  assert.ok(el('login-status').classList.contains('error'));
+  assert.equal(el('login-btn').disabled, false, 'the button still works');
+  assert.equal(page.doc.focused, 'login-email', 'the person is put back in the email box');
+});
+
+test('the sign-up form: trouble asking about the address never blocks a sign-up; only a plain false does', async () => {
+  for (const rpc of [async () => { throw new Error('offline'); }, async () => ({ data: null, error: { message: 'boom' } }), async () => ({ data: [] }), async () => ({ data: true })]) {
+    const page = await loginPage({ rpc });
+    const { el } = page;
+    el('toggle-mode-btn').click();
+    page.fill();
+    el('legal-age').click(); el('legal-terms').click();
+    el('login-btn').click(); await settle();
+    assert.equal(page.signUps.length, 1, 'the account is asked for');
+  }
+});
+
+test('the sign-up form: if the database refuses a disposable address anyway, the person is told plainly, not "email_domain_not_allowed"', async () => {
+  const page = await loginPage({ signUpResult: { data: { user: null, session: null }, error: { message: 'email_domain_not_allowed', status: 500 } } });
+  const { el } = page;
+  el('toggle-mode-btn').click();
+  page.fill();
+  el('legal-age').click(); el('legal-terms').click();
+  el('login-btn').click(); await settle();
+  assert.equal(el('login-status').textContent, "That email service can't be used to sign up. Please use your regular email address.");
+  assert.doesNotMatch(el('login-status').textContent, /email_domain_not_allowed/);
 });
 
 test('the sign-up form: both password checks still come first', async () => {

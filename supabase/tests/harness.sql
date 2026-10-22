@@ -64,7 +64,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:e782cebf37632e1f'::text $k$;
+language sql immutable as $k$ select 'sha256:a2474f4ced9af18e'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -1677,6 +1677,173 @@ begin
                $q$select count(*)::text from public.claim_pending_invites()$q$), '1');
         v_rep := v_rep || test_harness.line('040: an unsigned caller gets nothing', test_harness.as_user(null, 'anon',
                format($q$select count(*)::text from public.claim_pending_invites(%L)$q$, i2)), 'ERR:42501');
+      end;
+    end if;
+
+    -- ---------- disposable email is refused; abuse shows up for the admin; page views can be pruned; the special-permission surface is reviewed (041, audit 9.6, 9.7, 4.7, 7.10) ----------
+    if to_regprocedure('public.admin_abuse_signals()') is not null then
+      declare
+        a1 constant uuid := 'ab000000-0000-4000-8000-000000000001';   -- an admin
+        a2 constant uuid := 'ab000000-0000-4000-8000-000000000002';   -- an ordinary person
+        a5 constant uuid := 'ab000000-0000-4000-8000-000000000005';
+        a6 constant uuid := 'ab000000-0000-4000-8000-000000000006';
+        s1 constant uuid := 'ab000000-0000-4000-8000-000000000011';   -- sends 31 shares in an hour
+        s2 constant uuid := 'ab000000-0000-4000-8000-000000000012';   -- sends 29
+        s3 constant uuid := 'ab000000-0000-4000-8000-000000000013';   -- sends 16 invitations
+        s4 constant uuid := 'ab000000-0000-4000-8000-000000000014';   -- makes 100 entries
+        s5 constant uuid := 'ab000000-0000-4000-8000-000000000015';   -- is reported by 3
+        s6 constant uuid := 'ab000000-0000-4000-8000-000000000016';   -- is blocked by 5
+        s7 constant uuid := 'ab000000-0000-4000-8000-000000000017';   -- is reported by 2
+        e1 constant uuid := 'ab100000-0000-4000-8000-000000000001';
+        e2 constant uuid := 'ab100000-0000-4000-8000-000000000002';
+        v_got text;
+        v_n integer;
+        v_old integer;
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id) values (a1), (a2), (s1), (s2), (s3), (s4), (s5), (s6), (s7);
+        insert into public.admins (user_id) values (a1);
+
+        -- 9.6: the list
+        v_rep := v_rep
+          || test_harness.line('041: a listed domain is blocked', public.email_domain_blocked('someone@mailinator.com')::text, 'true')
+          || test_harness.line('041: ...in any case', public.email_domain_blocked(' Someone@MAILINATOR.com ')::text, 'true')
+          || test_harness.line('041: ...and a subdomain of it', public.email_domain_blocked('x@box.mailinator.com')::text, 'true')
+          || test_harness.line('041: ...and when the address has two at-signs, the last one counts', public.email_domain_blocked('a@b@mailinator.com')::text, 'true')
+          || test_harness.line('041: an ordinary address is not blocked', public.email_domain_blocked('x@gmail.com')::text, 'false')
+          || test_harness.line('041: a lookalike that merely ends the same is not blocked', public.email_domain_blocked('x@notreallymailinator.com')::text, 'false')
+          || test_harness.line('041: a listed name used as a subdomain of something else is not blocked', public.email_domain_blocked('x@mailinator.com.example.org')::text, 'false')
+          || test_harness.line('041: no address and no domain are not blocked', coalesce(public.email_domain_blocked(null)::text, 'null') || '/' || public.email_domain_blocked('')::text || '/' || public.email_domain_blocked('nobody@')::text, 'false/false/false')
+          || test_harness.line('041: the seed list has well over a hundred services', (select (count(*) > 120)::text from public.blocked_email_domains), 'true')
+          || test_harness.line('041: no everyday provider is on it', (select count(*)::text from public.blocked_email_domains
+                where domain in ('gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'yahoo.com', 'icloud.com', 'proton.me', 'protonmail.com', 'aol.com', 'privaterelay.appleid.com', 'duck.com', 'simplelogin.com', 'gmx.com')), '0')
+          || test_harness.line('041: the sign-up page may ask, signed out', test_harness.as_user(null, 'anon', $q$select public.email_domain_allowed('x@mailinator.com')::text || '/' || public.email_domain_allowed('x@example.org')::text$q$), 'false/true')
+          || test_harness.line('041: ...and signed in', test_harness.as_user(a2, 'authenticated', $q$select public.email_domain_allowed('x@yopmail.com')::text$q$), 'false')
+          || test_harness.line('041: the underlying check is closed to the app''s roles and open to the auth service', (
+               has_function_privilege('anon', 'public.email_domain_blocked(text)', 'execute')::text || '/' ||
+               has_function_privilege('authenticated', 'public.email_domain_blocked(text)', 'execute')::text || '/' ||
+               has_function_privilege('supabase_auth_admin', 'public.email_domain_blocked(text)', 'execute')::text), 'false/false/true')
+          || test_harness.line('041: the list itself cannot be read directly', test_harness.as_user(a2, 'authenticated', 'select count(*)::text from public.blocked_email_domains'), 'ERR:42501')
+          || test_harness.line('041: ...or by the signed out', test_harness.as_user(null, 'anon', 'select count(*)::text from public.blocked_email_domains'), 'ERR:42501')
+          || test_harness.line('041: the guard cannot be called from outside', (
+               select bool_or(has_function_privilege(r, 'public.email_signup_guard()', 'execute'))::text from (values ('anon'), ('authenticated')) x(r)), 'false')
+          || test_harness.line('041: the guard sits on sign-up and on email changes, and fires after the age check', (
+               select (t.tgtype & 2 = 2)::text || '/' || (t.tgtype & 4 = 4)::text || '/' || (t.tgtype & 16 = 16)::text || '/' || (t.tgname > 'a_legal_signup_guard')::text
+                 from pg_trigger t where t.tgname = 'b_email_domain_guard' and t.tgrelid = 'auth.users'::regclass), 'true/true/true/true');
+
+        -- the guard (switched on for these statements: the owner cannot act as the auth service's role)
+        perform set_config('atewithme.enforce_email_domains', 'on', true);
+        begin insert into auth.users (id, email) values (a5, 'x@mailinator.com'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('041: a sign-up with a disposable address is refused', v_got, 'ERR:P0001');
+        begin insert into auth.users (id, email) values (a5, 'fine@example.org'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('041: ...an ordinary one goes through', v_got, 'ok');
+        begin update auth.users set email = 'y@guerrillamail.com' where id = a5; v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('041: changing to a disposable address is refused', v_got, 'ERR:P0001');
+        begin update auth.users set email = 'other@example.org' where id = a5; v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('041: ...changing to an ordinary one is fine', v_got, 'ok');
+        begin update auth.users set raw_user_meta_data = '{"x": 1}' where id = a5; v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('041: ...and other changes are not checked', v_got, 'ok');
+        perform set_config('atewithme.enforce_email_domains', 'off', true);
+        begin insert into auth.users (id, email) values (a6, 'q@mailinator.com'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('041: the database owner (seeds, tools) is not checked', v_got, 'ok');
+
+        -- the admin's way to change the list
+        v_rep := v_rep
+          || test_harness.line('041: an ordinary person cannot block a domain', test_harness.as_user(a2, 'authenticated', $q$select public.admin_block_email_domain('spam-test.example')$q$), 'ERR:42501')
+          || test_harness.line('041: the signed out cannot', test_harness.as_user(null, 'anon', $q$select public.admin_block_email_domain('spam-test.example')$q$), 'ERR:42501')
+          || test_harness.line('041: an admin can, and the name is tidied', test_harness.as_user(a1, 'authenticated', $q$select public.admin_block_email_domain('  @Spam-Test.Example ')$q$), 'spam-test.example')
+          || test_harness.line('041: ...twice is the same as once', test_harness.as_user(a1, 'authenticated', $q$select public.admin_block_email_domain('spam-test.example', 'again')$q$), 'spam-test.example')
+          || test_harness.line('041: an everyday provider cannot be blocked', test_harness.as_user(a1, 'authenticated', $q$select public.admin_block_email_domain('gmail.com')$q$), 'ERR:22023')
+          || test_harness.line('041: nor a school or government', test_harness.as_user(a1, 'authenticated', $q$select public.admin_block_email_domain('school.edu')$q$), 'ERR:22023')
+          || test_harness.line('041: nor something that is not a domain', test_harness.as_user(a1, 'authenticated', $q$select public.admin_block_email_domain('not a domain; drop table x')$q$), 'ERR:22023')
+          || test_harness.line('041: the admin sees the list', test_harness.as_user(a1, 'authenticated', $q$select (count(*) > 120 and bool_or(domain = 'spam-test.example'))::text from public.admin_list_blocked_domains()$q$), 'true')
+          || test_harness.line('041: an ordinary person sees none of it', test_harness.as_user(a2, 'authenticated', $q$select count(*)::text from public.admin_list_blocked_domains()$q$), '0');
+        v_rep := v_rep
+          || test_harness.line('041: the new domain is blocked at once', public.email_domain_blocked('x@spam-test.example')::text, 'true')
+          || test_harness.line('041: ...exactly once in the list', (select count(*)::text from public.blocked_email_domains where domain = 'spam-test.example'), '1');
+        v_rep := v_rep
+          || test_harness.line('041: an ordinary person cannot unblock', test_harness.as_user(a2, 'authenticated', $q$select public.admin_unblock_email_domain('spam-test.example')::text$q$), 'ERR:42501')
+          || test_harness.line('041: an admin can', test_harness.as_user(a1, 'authenticated', $q$select public.admin_unblock_email_domain(' Spam-Test.Example ')::text$q$), '1')
+          || test_harness.line('041: ...and again finds nothing to remove', test_harness.as_user(a1, 'authenticated', $q$select public.admin_unblock_email_domain('spam-test.example')::text$q$), '0');
+        v_rep := v_rep || test_harness.line('041: after that the domain is no longer blocked', public.email_domain_blocked('x@spam-test.example')::text, 'false');
+
+        -- 9.7: abuse signals
+        update public.profiles set name = 'Burst-' || right(id::text, 2) where id in (s1, s2, s3, s4, s5, s6, s7);
+        insert into public.entries (id, owner_id, status, food, place_name, ate_on) values (e1, s1, 'complete', 'burst dish', 'Burst Place', current_date), (e2, s2, 'complete', 'burst dish 2', 'Burst Place', current_date);
+        insert into auth.users (id) select ('ab200000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid from generate_series(1, 40) g;
+        insert into public.shares (entry_id, shared_by, shared_with)
+          select e1, s1, ('ab200000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid from generate_series(1, 31) g;
+        insert into public.shares (entry_id, shared_by, shared_with)
+          select e2, s2, ('ab200000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid from generate_series(1, 29) g;
+        insert into public.invites (invited_by, invited_phone, channel)
+          select s3, '+1555941' || lpad(g::text, 4, '0'), 'sms' from generate_series(1, 16) g;
+        insert into public.entries (id, owner_id, status, food)
+          select ('ab300000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid, s4, 'draft', 'bulk ' || g from generate_series(1, 100) g;
+        insert into public.reports (reporter_id, reported_id, reason) values (a1, s5, 'spam'), (a2, s5, 'spam'), (s1, s5, 'spam'), (a1, s7, 'spam'), (a2, s7, 'spam'), (a1, s5, 'spam');
+        insert into public.blocks (blocker_id, blocked_id, kind)
+          select ('ab200000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid, s6, 'block' from generate_series(1, 5) g;
+        insert into auth.users (id, email, created_at) select ('ab400000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid, 'wave' || g || '@wave-domain.test', now() from generate_series(1, 5) g;
+        insert into auth.users (id, email, created_at) select ('ab500000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid, 'person' || g || '@gmail.com', now() from generate_series(1, 6) g;
+        v_rep := v_rep
+          || test_harness.line('041: the admin sees who sent 31 shares in an hour', test_harness.as_user(a1, 'authenticated', $q$select count(*)::text from public.admin_abuse_signals() where kind = 'share_burst' and subject like 'Burst-11 %'$q$), '1')
+          || test_harness.line('041: ...but not the one who sent 29', test_harness.as_user(a1, 'authenticated', $q$select count(*)::text from public.admin_abuse_signals() where subject like 'Burst-12 %'$q$), '0')
+          || test_harness.line('041: ...and sees 16 invitations in an hour', test_harness.as_user(a1, 'authenticated', $q$select count(*)::text from public.admin_abuse_signals() where kind = 'invite_burst' and subject like 'Burst-13 %'$q$), '1')
+          || test_harness.line('041: ...and 100 entries in an hour', test_harness.as_user(a1, 'authenticated', $q$select count(*)::text from public.admin_abuse_signals() where kind = 'entry_burst' and subject like 'Burst-14 %'$q$), '1')
+          || test_harness.line('041: ...and someone reported by 3 different people (the same reporter twice counts once)', test_harness.as_user(a1, 'authenticated', $q$select n::text from public.admin_abuse_signals() where kind = 'report_target' and subject like 'Burst-15 %'$q$), '3')
+          || test_harness.line('041: ...but not someone reported by 2', test_harness.as_user(a1, 'authenticated', $q$select count(*)::text from public.admin_abuse_signals() where subject like 'Burst-17 %'$q$), '0')
+          || test_harness.line('041: ...and someone blocked by 5 different people', test_harness.as_user(a1, 'authenticated', $q$select n::text from public.admin_abuse_signals() where kind = 'block_target' and subject like 'Burst-16 %'$q$), '5')
+          || test_harness.line('041: ...and five new accounts from one unusual email domain', test_harness.as_user(a1, 'authenticated', $q$select n::text from public.admin_abuse_signals() where kind = 'new_account_burst' and subject = 'wave-domain.test'$q$), '5')
+          || test_harness.line('041: ...but not six from an everyday provider', test_harness.as_user(a1, 'authenticated', $q$select count(*)::text from public.admin_abuse_signals() where subject = 'gmail.com'$q$), '0')
+          || test_harness.line('041: an ordinary person sees no signals', test_harness.as_user(a2, 'authenticated', $q$select count(*)::text from public.admin_abuse_signals()$q$), '0')
+          || test_harness.line('041: the signed out cannot ask', test_harness.as_user(null, 'anon', $q$select count(*)::text from public.admin_abuse_signals()$q$), 'ERR:42501');
+
+        -- 4.7: page views
+        insert into public.events (user_id, name, props, created_at) values
+          (a2, 'page_view', '{}', now() - interval '200 days'), (a2, 'page_view', '{}', now() - interval '201 days'), (a2, 'page_view', '{}', now() - interval '365 days'),
+          (a2, 'session_start', '{}', now() - interval '200 days'), (a2, 'page_view', '{}', now() - interval '2 days');
+        select count(*) into v_old from public.events where name = 'page_view' and created_at < now() - interval '180 days';
+        begin perform public.prune_page_views(interval '29 days'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep
+          || test_harness.line('041: page views cannot be pruned to less than 30 days', v_got, 'ERR:P0001')
+          || test_harness.line('041: pruning is for the service role only', (
+               has_function_privilege('anon', 'public.prune_page_views(interval, integer)', 'execute')::text || '/' ||
+               has_function_privilege('authenticated', 'public.prune_page_views(interval, integer)', 'execute')::text || '/' ||
+               has_function_privilege('service_role', 'public.prune_page_views(interval, integer)', 'execute')::text), 'false/false/true')
+          || test_harness.line('041: a signed-in person cannot prune', test_harness.as_user(a1, 'authenticated', $q$select public.prune_page_views(interval '180 days')::text$q$), 'ERR:42501');
+        select public.prune_page_views(interval '180 days', 1) into v_n;
+        v_rep := v_rep
+          || test_harness.line('041: old page views are deleted, and the count is right', v_n::text, v_old::text)
+          || test_harness.line('041: ...nothing old is left', (select count(*)::text from public.events where name = 'page_view' and created_at < now() - interval '180 days'), '0')
+          || test_harness.line('041: ...a recent page view stays', (select count(*)::text from public.events where user_id = a2 and name = 'page_view'), '1')
+          || test_harness.line('041: ...and other kinds of event stay, however old', (select count(*)::text from public.events where user_id = a2 and name = 'session_start'), '1');
+
+        -- 7.10: the special-permission surface is reviewed: a new function that signed-in or signed-out people can call
+        -- makes these fail until it has been looked at and added here
+        v_rep := v_rep
+          || test_harness.line('review: the signed-out can call only the sign-up address question', (
+               select coalesce(string_agg(p.proname, ',' order by p.proname collate "C"), '') from pg_proc p
+                where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef and has_function_privilege('anon', p.oid, 'execute')), 'email_domain_allowed')
+          || test_harness.line('review: every special-permission function pins its search path', (
+               select count(*)::text from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef
+                  and not coalesce(p.proconfig::text like '%search_path%', false)), '0')
+          || test_harness.line('review: the special-permission functions a signed-in person can call are exactly the reviewed list', (
+               select string_agg(p.proname, ',' order by p.proname collate "C") from pg_proc p
+                where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')),
+               'accept_legal_terms,accept_share,admin_abuse_signals,admin_block_email_domain,admin_funnel,admin_last_job_runs,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_rate_limit_changes,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_sharing,admin_unblock_email_domain,admin_weekly,ai_take_slot,bb_can_see_person,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,block_user,claim_pending_invites,decline_share,email_domain_allowed,report_possible_duplicate,resolve_duplicate_by_removing_mine')
+          || test_harness.line('review: every admin function checks that the caller is an admin', (
+               select coalesce(string_agg(p.proname, ','), '') from pg_proc p
+                where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname like 'admin\_%'
+                  and has_function_privilege('authenticated', p.oid, 'execute') and p.prosrc !~ 'bb_is_admin'), '')
+          || test_harness.line('review: the one view that runs with its owner''s rights reaches only signed-in people, and shows only where and when', (
+               has_table_privilege('anon', 'public.entry_signatures', 'select')::text || '/' || has_table_privilege('authenticated', 'public.entry_signatures', 'select')::text || '/' ||
+               (select string_agg(attname, ',' order by attnum) from pg_attribute where attrelid = 'public.entry_signatures'::regclass and attnum > 0 and not attisdropped)),
+               'false/true/id,owner_id,place_name,ate_on,coords,created_at')
+          || test_harness.line('review: the tables with no policy at all are closed to the app''s roles', (
+               select coalesce(string_agg(c.relname, ',' order by c.relname), '') from pg_class c
+                where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and c.relrowsecurity
+                  and not exists (select 1 from pg_policy pol where pol.polrelid = c.oid)
+                  and (has_table_privilege('anon', c.oid, 'select, insert, update, delete') or has_table_privilege('authenticated', c.oid, 'select, insert, update, delete'))), '');
       end;
     end if;
 
