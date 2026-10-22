@@ -18,11 +18,43 @@ const OSM_CUISINE_TO_ATEWITHME = {
   burger: 'american',
 };
 
+// OpenStreetMap's free lookup service (Nominatim) has a usage policy: no more than one request a second, results
+// kept rather than asked for again, and no hammering after it says no. This is the only place the app calls it,
+// so the rules live here: calls go one at a time at least GEOCODE_MIN_GAP_MS apart (even across two pages' worth of
+// requests), a place already looked up (to about 10 metres) is answered from memory, and after a "too many requests"
+// or "blocked" answer the app stops asking for GEOCODE_BLOCK_MS. A failure is a plain "geocode failed", as before,
+// and the callers already carry on without a place name.
+const GEOCODE_MIN_GAP_MS = 1100;
+const GEOCODE_BLOCK_MS = 10 * 60 * 1000;
+const GEOCODE_CACHE_MAX = 200;
+const geocodeCache = new Map();
+let geocodeChain = Promise.resolve();
+let geocodeLastAt = 0;
+let geocodeBlockedUntil = 0;
+
 async function reverseGeocodeLookup(lat, lon) {
-  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&extratags=1`;
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
-  if (!res.ok) throw new Error('geocode failed');
-  return res.json();
+  const la = Number(lat);
+  const lo = Number(lon);
+  if (!Number.isFinite(la) || !Number.isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) throw new Error('geocode failed');
+  const key = `${la.toFixed(4)},${lo.toFixed(4)}`;
+  if (geocodeCache.has(key)) return geocodeCache.get(key);
+  const run = geocodeChain.then(async () => {
+    if (geocodeCache.has(key)) return geocodeCache.get(key);
+    if (Date.now() < geocodeBlockedUntil) throw new Error('geocode failed');
+    const wait = geocodeLastAt + GEOCODE_MIN_GAP_MS - Date.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    geocodeLastAt = Date.now();
+    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${la}&lon=${lo}&extratags=1`;
+    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (res.status === 429 || res.status === 403) geocodeBlockedUntil = Date.now() + GEOCODE_BLOCK_MS;
+    if (!res.ok) throw new Error('geocode failed');
+    const data = await res.json();
+    if (geocodeCache.size >= GEOCODE_CACHE_MAX) geocodeCache.delete(geocodeCache.keys().next().value);
+    geocodeCache.set(key, data);
+    return data;
+  });
+  geocodeChain = run.catch(() => {});
+  return run;
 }
 
 function placeNameFromGeocode(data) {
