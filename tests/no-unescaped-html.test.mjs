@@ -88,7 +88,7 @@ test('every page loads the shared escape helper before any other app script', ()
   let checked = 0;
   for (const page of pages) {
     const srcs = [...readFileSync(new URL(page, ROOT), 'utf8').matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]);
-    const app = srcs.filter((s) => /^js\//.test(s));
+    const app = srcs.filter((s) => /^js\//.test(s) && !/^js\/vendor\//.test(s));   // a library has no app code to escape
     if (!app.length) continue;
     checked += 1;
     assert.equal(app[0], 'js/escape.js', `${page} must load js/escape.js before its other scripts (first is ${app[0]})`);

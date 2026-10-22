@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atewithme-v5';
+const CACHE_NAME = 'atewithme-v6';
 
 const APP_SHELL = [
   'index.html',
@@ -12,6 +12,7 @@ const APP_SHELL = [
   'fonts/geist-latin.woff2',
   'fonts/sora-latin.woff2',
   'fonts/geist-mono-latin.woff2',
+  'js/vendor/supabase-js-2.118.0.js',
   'js/partials.js',
   'js/storage.js',
   'js/labels.js',
@@ -49,7 +50,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
-  // Only our own files. Fonts, the Supabase client and the like come straight from their hosts.
+  // Only our own files (the Supabase client is one of them, js/vendor/). Anything on another host, such as the HEIC
+  // converter, goes straight to its host.
   if (new URL(req.url).origin !== self.location.origin) return;
 
   // Pages, scripts, styles, images: network first, remembered for offline.

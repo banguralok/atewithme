@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import {
   netlifyToml, contentSecurityPolicy, inlineScripts, inlineScriptHashes, sha256, htmlFiles, pagePaths, evalPages,
-  supabaseOrigin, OTHER_HEADERS, FONT_CACHE,
+  supabaseOrigin, OTHER_HEADERS, FONT_CACHE, cdnPages,
 } from '../scripts/csp.mjs';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -70,8 +70,9 @@ test('scripts are strict: no inline code and no string evaluation, except on the
       const scripts = directive(csp, 'script-src');
       assert.ok(!scripts.includes("'unsafe-inline'"), `${path}: inline scripts must stay blocked`);
       assert.equal(scripts.includes("'unsafe-eval'"), heicPages.includes(file), `${path}: eval only where the converter is`);
-      assert.ok(scripts.includes("'self'") && scripts.includes('https://cdn.jsdelivr.net'));
-      assert.deepEqual(scripts.filter((s) => s.startsWith('http')), ['https://cdn.jsdelivr.net'], `${path}: one outside script host`);
+      assert.ok(scripts.includes("'self'"));
+      // an outside script host only on the page that really loads a script from it (today: the HEIC converter's page)
+      assert.deepEqual(scripts.filter((s) => s.startsWith('http')), cdnPages().includes(file) ? ['https://cdn.jsdelivr.net'] : [], `${path}: outside script hosts`);
     }
   }
 });
@@ -115,14 +116,15 @@ test('no page has an inline event handler or a javascript: link, and the app bui
 
 test('outside scripts are pinned to an exact version and carry an integrity hash', () => {
   const tags = htmlFiles().flatMap((f) => [...read(f).matchAll(/<script\b[^>]*\bsrc="(https:\/\/[^"]+)"[^>]*>/g)].map((m) => ({ f, tag: m[0], src: m[1] })));
-  assert.ok(tags.length >= 21);
+  assert.equal(tags.length, 1, 'the only script still loaded from outside is the HEIC converter');
+  assert.deepEqual(cdnPages(), ['entry.html']);
   for (const { f, tag, src } of tags) {
     assert.match(src, /^https:\/\/cdn\.jsdelivr\.net\/npm\/(@[\w-]+\/)?[\w.-]+@\d+\.\d+\.\d+(\/.*)?$/, `${f}: ${src} is not an exact version`);
     assert.match(tag, /integrity="sha384-[A-Za-z0-9+/]{64}"/, `${f}: ${src} has no integrity hash`);
     assert.match(tag, /crossorigin="anonymous"/, `${f}: ${src} needs crossorigin for its hash to be checked`);
   }
   // one version of each library across all pages
-  for (const lib of ['supabase-js', 'heic2any']) {
+  for (const lib of ['heic2any']) {
     const versions = new Set(tags.filter((t) => t.src.includes(lib)).map((t) => t.src.match(/@(\d+\.\d+\.\d+)/)[1]));
     assert.equal(versions.size, 1, `${lib}: one version everywhere`);
     const hashes = new Set(tags.filter((t) => t.src.includes(lib)).map((t) => /integrity="([^"]+)"/.exec(t.tag)[1]));

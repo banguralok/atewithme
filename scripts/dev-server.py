@@ -60,9 +60,9 @@ if BETA:
     if 'gbuuolhtsfzsaldsprfl' in BETA_CONFIG['url']:
         sys.exit('dev/beta.local.json points at PRODUCTION. Refusing to start.')
 
-# The supabase-js tag, whatever exact version the pages pin (and with its integrity attributes): the demo and
-# beta servers inject their scripts right after it.
-CDN_TAG_RE = re.compile(rb'<script src="https://cdn\.jsdelivr\.net/npm/@supabase/supabase-js@[^"]*"[^>]*></script>')
+# The supabase-js tag (the copy served from this site, js/vendor/), whatever exact version the pages pin, with its
+# integrity attribute: the demo and beta servers inject their scripts right after it.
+CDN_TAG_RE = re.compile(rb'<script src="js/vendor/supabase-js-[0-9.]+\.js"[^>]*></script>')
 
 
 def load_header_rules():
