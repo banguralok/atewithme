@@ -255,3 +255,38 @@ test('signing out removes the saved copy of the journal', { skip }, async () => 
   await b.eval(`AteWithMeStorage.clearLocalCopies()`);
   assert.equal(await kept(), 0, 'and gone after signing out');
 });
+
+test('the cover photo can be chosen and the photos reordered, and the choice is kept', { skip }, async () => {
+  await resetDemo();
+  await go('entry.html?id=demo-photo-fine');
+  await b.waitFor(`document.querySelector('#cap-photos .cap-thumb img')`, 'the editor with three photos');
+  const stored = () => b.eval(`AteWithMeStorage.getEntry('demo-photo-fine').then((e) => e.photos.map((p) => p.path.split('/').pop()).join(','))`);
+  assert.equal(await stored(), 'seed-4.jpg,seed-5.jpg,seed-6.jpg');
+  await b.clickText('button', 'photos & video');
+  await b.waitFor(`document.querySelectorAll('#mp-grid .photo-tile-wrap').length === 3`, 'the three photos in the sheet');
+  assert.equal(await b.count('#mp-grid .photo-cover-badge'), 1, 'one photo is marked as the cover');
+  assert.equal(await b.count('#mp-grid [data-cover]'), 2, 'the others offer "Make cover"');
+  assert.ok(await b.eval(`document.querySelector('#mp-grid [data-move="0"][data-dir="-1"]').disabled`), 'the cover cannot move earlier');
+  await b.click('#mp-grid [data-cover="2"]');                                          // the third photo becomes the cover
+  await b.waitFor(`document.querySelector('#mp-grid .photo-tile-wrap:first-child .photo-cover-badge')`, 'the new cover first');
+  assert.match(await b.text('#mp-status'), /now the cover/);
+  await b.click('#mp-grid [data-move="2"][data-dir="-1"]');                            // and the last photo moves up one
+  await b.waitFor(`/position 2 of 3/.test(document.querySelector('#mp-status').innerText)`, 'the move to be announced');
+  await b.click('#cap-save-btn');
+  await b.waitFor(`!/entry\\.html/.test(location.pathname)`, 'to leave the form');
+  await go('entries.html');
+  assert.equal(await stored(), 'seed-6.jpg,seed-5.jpg,seed-4.jpg', 'saved in the new order, the third photo first');
+  noErrors();
+});
+
+test('an entry with one photo shows no cover controls (it looks as before)', { skip }, async () => {
+  await go('entries.html');
+  await b.waitFor(`document.querySelectorAll('#entries-list .entry-card').length > 0`, 'the list');
+  const id = await b.eval(`Promise.all([AteWithMeStorage.getCurrentUserId(), AteWithMeStorage.listEntries({ photos: 'none' })]).then(([me, l]) => (l.find((e) => e.ownerId === me && (e.photos || []).length === 1) || {}).id || null)`);
+  if (!id) return;                                       // the demo has no entry with exactly one photo: nothing to check
+  await go(`entry.html?id=${id}`);
+  await b.waitFor(`document.querySelector('#cap-photos .cap-thumb')`, 'the editor');
+  await b.clickText('button', 'photos & video');
+  await b.waitFor(`document.querySelectorAll('#mp-grid .photo-tile-wrap').length === 1`, 'the sheet');
+  assert.equal(await b.count('#mp-grid .photo-order'), 0);
+});

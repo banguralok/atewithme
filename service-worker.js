@@ -54,6 +54,7 @@ const APP_SHELL = [
   'js/partials.js',
   'js/patterns.js',
   'js/photo-fallback.js',
+  'js/photo-order.js',
   'js/platform.js',
   'js/profile-page.js',
   'js/profile.js',
