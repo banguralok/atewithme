@@ -72,7 +72,7 @@ begin
         join t_su p on p.n = 1 + ((e.rn * 7) % p_users)
        where e.rn % 5 = 0 and p.id <> e.owner_id;
     insert into public.notifications (user_id, type, message)
-      select u.id, 'nudge_week', 'A nudge ' || g from t_su u, generate_series(1, 5) g;
+      select u.id, 'reaction', 'A reaction ' || g from t_su u, generate_series(1, 5) g;   -- not a nudge: only one nudge of a kind may exist per person
     insert into public.events (user_id, name, props, created_at)
       select u.id, 'page_view', jsonb_build_object('page', 'entries.html'), now() - make_interval(mins => g * 37)
         from t_su u, generate_series(1, 20) g;
@@ -96,6 +96,10 @@ begin
            'journal list, the person with thousands of entries', 4000)
       || test_harness.timed(heavy, 'authenticated', $q$select (sum(pg_column_size(e.*)) / 1024 / 1024)::text || ' MB' from public.entries e$q$,
            'the size of that person''s journal as the browser receives it (rows only)', 4000)
+      || test_harness.timed(u1, 'authenticated', $q$select count(*)::text from public.journal_digest()$q$,
+           'journal digest, an ordinary person (the question every page asks before it downloads, migration 045)', 100)
+      || test_harness.timed(heavy, 'authenticated', $q$select count(*)::text from public.journal_digest()$q$,
+           'journal digest, the person with thousands of entries', 1500)
       || test_harness.timed(u1, 'authenticated', $q$select count(*)::text from public.shares$q$, 'shares list, an ordinary person', 100)
       || test_harness.timed(u1, 'authenticated', $q$select count(*)::text from public.notifications$q$, 'notifications list', 100)
       || test_harness.timed(u1, 'authenticated', $q$select count(*)::text from public.profile_directory$q$, 'who can I find (connections-only directory)', 300)

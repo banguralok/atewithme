@@ -513,6 +513,15 @@
     ],
     // Migration 041: the sign-up page asks whether an address may be used (the demo knows a few disposable services).
     email_domain_allowed: (a) => !DEMO_DISPOSABLE.test(String((a && a.p_email) || '')),
+    // Migration 045: how many meals the person can see and a fingerprint of all of them. The app downloads the journal only when this
+    // changes (js/storage.js); window.__demoStats.entryRows shows how many rows a page load really downloaded.
+    journal_digest: () => {
+      const rows = visible('entries', TABLES.entries).slice().sort((a, b) => (a.id < b.id ? -1 : 1));
+      const text = JSON.stringify(rows);
+      let h = 5381;
+      for (let i = 0; i < text.length; i += 1) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+      return [{ n: rows.length, digest: String(h) }];
+    },
     // Migration 038: what the agreement page calls.
     accept_legal_terms: (a) => {
       if (a.p_version !== LEGAL_VERSION) throw new Error('legal_version_stale');

@@ -251,6 +251,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (typeof signOut !== 'undefined') {
           signOut();
         } else if (typeof supabaseClient !== 'undefined') {
+          try { if (typeof AteWithMeStorage !== 'undefined' && AteWithMeStorage.clearLocalCopies) await AteWithMeStorage.clearLocalCopies(); } catch (err) { /* they also expire */ }
           await supabaseClient.auth.signOut().catch(() => {});
           window.location.href = 'index.html';
         }

@@ -22,6 +22,7 @@ it before pasting anything into a store form**: the rows marked "decide" are jud
 | Device location | sent by the browser or phone to the app, which looks up the place name with OpenStreetMap and saves the position with the entry | place suggestions | yes once saved | OpenStreetMap's lookup service receives the position and the person's IP address |
 | A contact picked from the phone's contact list | used on the device to fill a name, phone or email; nothing else is read | to tag a companion or invite someone | only what the person picks and saves | nobody |
 | What admins did | `admin_audit_log` | security | by id | the admin |
+| A temporary copy of the person's journal and of the photo links just opened | the person's own browser only (IndexedDB and session storage); never sent anywhere | pages load without downloading the journal again (audit 2.10, 5.6) | it is the person's own data on their own device | nobody else; removed on sign-out or after about half an hour without use |
 
 Not collected: advertising identifiers, device identifiers for tracking, contacts in bulk, health data, financial data, precise location
 in the background, anything from other apps. No ads and no analytics service from another company (the analytics are our own `events` table).

@@ -12,6 +12,7 @@ many people at once (see "Not covered").
 | Who can I find (connections-only directory) | 284 ms | **511 ms (over)** | 2.4 ms | 45 ms | 300 ms |
 | Look-alike meals among connections | 449 ms | **869 ms (over)** | 4.4 ms | 24 ms | 500 ms |
 | Place recommendations (recomputed every request) | 56 ms | 96 ms | 99 ms | 177 ms | 1,500 ms |
+| Journal digest (the question every page asks before it downloads; migration 045) | not built | not built | not built | 15 ms ordinary, **397 ms** for 15,000 entries | 100 ms / 1,500 ms |
 | Saving one entry (all triggers) | 8 ms | 10 ms | 7 ms | 43 ms | 100 ms |
 | Admin: Did they come back? (retention) | **18,806 ms (over)** | not run | 51 ms | 97 ms | 4,000 ms |
 | Admin: person by person | 42 ms | 75 ms | 74 ms | 155 ms | 6,000 ms |

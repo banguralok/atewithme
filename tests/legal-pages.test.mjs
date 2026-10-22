@@ -125,6 +125,7 @@ test('the privacy policy covers each thing the app collects that a person might 
     ['the record of admin actions is disclosed', /A record of what administrators did \(what was changed and when, with the ids of the administrator and of the person or setting concerned, never entries or personal details\) is kept for security/],
     ['no advertising', /do not show ads/],
     ['browser storage', /offline copy of some pages and files/],
+    ['the journal copy kept while signed in, and when it goes', /temporary copy of your journal[\s\S]{0,200}removed when you sign out or after about half an hour/],
     ['rights by email within 30 days', /answer within 30 days/],
     ['breach promise', /without undue delay/],
     ['not for under 18', /under 18/],
