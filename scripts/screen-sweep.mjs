@@ -82,7 +82,7 @@ const MEASURE = `(() => {
   // accessibility basics
   if (!document.documentElement.lang) add('a11y-lang', 'no lang on <html>');
   if (!document.title || document.title.trim().length < 3) add('a11y-title', 'no page title');
-  const h1s = [...document.querySelectorAll('h1')].filter(shown).length; if (h1s !== 1) add('a11y-h1', h1s + ' visible <h1> elements');
+  const h1s = [...document.querySelectorAll('h1')].filter((h) => shown(h) && (h.getAttribute('aria-level') || '1') === '1').length; if (h1s !== 1) add('a11y-h1', h1s + ' visible <h1> elements');
   if (!document.querySelector('main,[role=main]')) add('a11y-main', 'no <main> landmark');
   const vp = document.querySelector('meta[name=viewport]'); if (vp && /user-scalable\\s*=\\s*(no|0)|maximum-scale\\s*=\\s*1(\\.0)?\\b/.test(vp.content)) add('a11y-zoom', 'zooming is switched off');
   const noAlt = [...document.images].filter((i) => !i.hasAttribute('alt')); if (noAlt.length) add('a11y-img-alt', noAlt.length + ' image(s) with no alt: ' + noAlt.slice(0, 3).map((i) => (i.getAttribute('src') || '').slice(0, 40)).join(', '));

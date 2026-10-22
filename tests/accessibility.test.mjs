@@ -103,6 +103,17 @@ test('where a heading is built a level lower than its place in the outline, it s
   assert.ok([...read('js/graph-view.js').matchAll(/<h4 aria-level="3">/g)].length >= 6);
 });
 
+test('every page has exactly one top-level heading; a second card on the same page is a level-2 heading', () => {
+  for (const f of PAGES) {
+    const html = read(f);
+    if (/Legacy redirect stub/.test(html)) continue;                       // a page that only forwards somewhere else
+    const tops = [...html.matchAll(/<h1\b([^>]*)>/g)].filter((m) => !/aria-level\s*=\s*"([2-6])"/.test(m[1]));
+    if (f === 'entry-view.html') { assert.equal(tops.length, 0); assert.match(read('js/entry-view.js'), /<h1\b/, 'the entry page draws its own h1'); continue; }
+    assert.equal(tops.length, 1, `${f}: ${tops.length} top-level headings`);
+  }
+  assert.match(read('dedupe.html'), /<h1 aria-level="2">🧑 Clean Up People<\/h1>/);
+});
+
 test('small links and quiet buttons get a 44px touch area without moving anything', () => {
   const css = read('css/style.css');
   assert.match(css, /\.back-link, \.wizard-link-start, \.toggle-link, \.rec-source \{ position: relative; \}/);
