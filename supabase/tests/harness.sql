@@ -64,7 +64,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:673ebd9005d3c5b7'::text $k$;
+language sql immutable as $k$ select 'sha256:4e6f30f015c01b7e'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -1830,7 +1830,7 @@ begin
           || test_harness.line('review: the special-permission functions a signed-in person can call are exactly the reviewed list', (
                select string_agg(p.proname, ',' order by p.proname collate "C") from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')),
-               'accept_legal_terms,accept_share,admin_abuse_signals,admin_block_email_domain,admin_funnel,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_rate_limit_changes,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_sharing,admin_unblock_email_domain,admin_weekly,ai_take_slot,bb_can_see_person,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,block_user,claim_pending_invites,decline_share,email_domain_allowed,report_possible_duplicate,resolve_duplicate_by_removing_mine')
+               'accept_legal_terms,accept_share,admin_abuse_signals,admin_block_email_domain,admin_funnel,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_rate_limit_changes,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_sharing,admin_unblock_email_domain,admin_weekly,ai_take_slot,bb_can_see_person,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,email_domain_allowed,report_possible_duplicate,resolve_duplicate_by_removing_mine')
           || test_harness.line('review: every admin function checks that the caller is an admin', (
                select coalesce(string_agg(p.proname, ','), '') from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname like 'admin\_%'
@@ -1955,6 +1955,194 @@ begin
           || test_harness.line('042: every watched table has its trigger', (
                select string_agg(t.tgname, ',' order by t.tgname) from pg_trigger t where t.tgname in ('audit_user_roles', 'audit_admins', 'audit_rate_limits', 'audit_blocked_domains', 'audit_reports', 'audit_sharing_pause') and not t.tgisinternal),
                'audit_admins,audit_blocked_domains,audit_rate_limits,audit_reports,audit_sharing_pause,audit_user_roles');
+      end;
+    end if;
+
+    -- ---------- the retention report gives the same numbers, in linear time (043, audit 8.4) ----------
+    -- The reference below is the formula the report used before 043 (it was slow, not wrong): written out here so the
+    -- two can be compared on a spread of people who sit on either side of every limit.
+    if exists (select 1 from pg_proc where proname = 'admin_retention' and prosrc like '%entry_span%') then
+      declare
+        r0 constant uuid := 'ad000000-0000-4000-8000-000000000000';   -- an admin
+        v_ref text;
+        v_new text;
+        v_cohort bigint;
+        v_back bigint;
+        i int;
+        pid uuid;
+        started timestamptz;
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id) values (r0);
+        insert into public.admins (user_id) values (r0);
+        -- 14 people, each started 40 days ago, with activity that ends just before / exactly at / just after each limit
+        for i in 1 .. 14 loop
+          pid := ('ad000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid;
+          insert into auth.users (id) values (pid);
+          started := now() - interval '40 days';
+          update public.profiles set created_at = started where id = pid;
+          if i = 1 then null;                                                                                                  -- nothing at all
+          elsif i = 2 then insert into public.entries (owner_id, status, food, created_at) values (pid, 'complete', 'x', started + interval '6 days 23 hours');   -- an entry just short of 7 days
+          elsif i = 3 then insert into public.entries (owner_id, status, food, created_at) values (pid, 'complete', 'x', started + interval '7 days');            -- exactly 7 days
+          elsif i = 4 then insert into public.events (user_id, name, props, created_at) values (pid, 'page_view', '{}', started + interval '7 days 1 second');
+          elsif i = 5 then insert into public.events (user_id, name, props, created_at) values (pid, 'page_view', '{}', started + interval '29 days 23 hours');
+          elsif i = 6 then insert into public.events (user_id, name, props, created_at) values (pid, 'page_view', '{}', started + interval '30 days');
+          elsif i = 7 then insert into public.entries (owner_id, status, food, created_at) values (pid, 'complete', 'x', started + interval '35 days');
+          elsif i = 8 then                                                                                                        -- both, the latest being the event
+            insert into public.entries (owner_id, status, food, created_at) values (pid, 'complete', 'x', started + interval '3 days');
+            insert into public.events (user_id, name, props, created_at) values (pid, 'page_view', '{}', started + interval '9 days');
+          elsif i = 9 then                                                                                                        -- both, the latest being the entry
+            insert into public.entries (owner_id, status, food, created_at) values (pid, 'complete', 'x', started + interval '31 days');
+            insert into public.events (user_id, name, props, created_at) values (pid, 'page_view', '{}', started + interval '1 day');
+          elsif i = 10 then                                                                                                       -- activity BEFORE the profile existed: it moves the start earlier
+            insert into public.entries (owner_id, status, food, created_at) values (pid, 'complete', 'x', started - interval '12 days');
+            insert into public.events (user_id, name, props, created_at) values (pid, 'page_view', '{}', started - interval '3 days');
+          elsif i = 11 then update public.profiles set created_at = now() - interval '3 days' where id = pid;                      -- too new for any window
+          elsif i = 12 then update public.profiles set created_at = now() - interval '8 days' where id = pid;                      -- old enough for 7 days only
+          elsif i = 13 then
+            update public.profiles set created_at = now() - interval '8 days' where id = pid;
+            insert into public.events (user_id, name, props, created_at) values (pid, 'page_view', '{}', now() - interval '1 day');  -- came back inside the 7-day window
+          else
+            insert into public.entries (owner_id, status, food, created_at) values (pid, 'complete', 'x', started + interval '10 days');
+            insert into public.entries (owner_id, status, food, created_at) values (pid, 'complete', 'x', started + interval '40 days');
+          end if;
+        end loop;
+
+        -- the formula as it was before 043
+        with first_seen as (
+          select p.id as user_id, least(coalesce((select min(e.created_at) from public.entries e where e.owner_id = p.id), p.created_at),
+                                        coalesce((select min(ev.created_at) from public.events ev where ev.user_id = p.id), p.created_at), p.created_at) as started
+            from public.profiles p),
+        activity as (select owner_id as user_id, created_at from public.entries union all select user_id, created_at from public.events),
+        flags as (
+          select f.user_id, f.started <= now() - interval '7 days' as eligible_7, f.started <= now() - interval '30 days' as eligible_30,
+                 exists (select 1 from activity a where a.user_id = f.user_id and a.created_at >= f.started + interval '7 days') as back_7,
+                 exists (select 1 from activity a where a.user_id = f.user_id and a.created_at >= f.started + interval '30 days') as back_30
+            from first_seen f)
+        select string_agg(x, ' ' order by x) into v_ref from (
+          select '7/' || count(*) filter (where eligible_7) || '/' || count(*) filter (where eligible_7 and back_7) || '/' ||
+                 coalesce(round(100.0 * count(*) filter (where eligible_7 and back_7) / nullif(count(*) filter (where eligible_7), 0), 0)::text, 'null') as x from flags
+          union all
+          select '30/' || count(*) filter (where eligible_30) || '/' || count(*) filter (where eligible_30 and back_30) || '/' ||
+                 coalesce(round(100.0 * count(*) filter (where eligible_30 and back_30) / nullif(count(*) filter (where eligible_30), 0), 0)::text, 'null') from flags) t;
+        v_rep := v_rep || test_harness.line('043: (setup) the reference formula sees a spread of people', (select (v_ref is not null)::text), 'true');
+        v_rep := v_rep || test_harness.line('043: the new report gives exactly the numbers the old formula gives', test_harness.as_user(r0, 'authenticated',
+          $q$select string_agg(x, ' ' order by x) from (select window_days || '/' || cohort || '/' || returned || '/' || coalesce(pct::text, 'null') as x from public.admin_retention()) t$q$), v_ref);
+        v_rep := v_rep || test_harness.line('043: ...and those numbers are not trivial (some people came back, some did not)', (
+          select (split_part(split_part(v_ref, '7/', 2), '/', 1)::int > 5 and split_part(split_part(v_ref, '7/', 2), '/', 2)::int > 0
+                  and split_part(split_part(v_ref, '7/', 2), '/', 2)::int < split_part(split_part(v_ref, '7/', 2), '/', 1)::int)::text), 'true');
+        v_rep := v_rep || test_harness.line('043: an ordinary person gets empty numbers, nothing about anyone (as before: an aggregate always answers)', test_harness.as_user('ad000000-0000-4000-8000-000000000002', 'authenticated',
+          $q$select count(*)::text || '/' || count(*) filter (where cohort <> 0 or returned <> 0 or pct is not null) from public.admin_retention()$q$), '2/0');
+        v_rep := v_rep || test_harness.line('043: the signed out cannot ask', test_harness.as_user(null, 'anon', $q$select count(*)::text from public.admin_retention()$q$), 'ERR:42501');
+      end;
+    end if;
+
+    -- ---------- the connections directory and the look-alike view answer exactly as before, faster (044, audit 8.4) ----------
+    -- A web of 16 people is built (accepted, waiting and declined shares, an expired offer, blocks, mutes, always-accept, paused accounts,
+    -- near-identical place names, dates a day apart) and, for each person, the new rules are compared with the old ones, which are
+    -- written out here. Who can see whom must not change at all.
+    if exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'profile_directory'
+                and policyname = 'profile_directory: you and your connections' and qual not like '%bb_can_see_person%') then
+      declare
+        n constant int := 16;
+        pids uuid[] := '{}';
+        eids uuid[] := '{}';
+        i int;
+        j int;
+        r int;
+        u uuid;
+        v_ref text;
+        v_new text;
+        v_bad_dir text := '';
+        v_bad_sig text := '';
+        v_dir_total int := 0;
+        v_sig_total int := 0;
+        v_connections int := 0;
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        for i in 1 .. n loop
+          pids[i] := ('ae000000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid;
+          eids[i] := ('ae100000-0000-4000-8000-' || lpad(i::text, 12, '0'))::uuid;
+        end loop;
+        insert into auth.users (id) select unnest(pids);
+        update public.profiles set name = 'Web ' || right(id::text, 2) where id = any (pids);
+        for i in 1 .. n loop
+          insert into public.entries (id, owner_id, status, food, place_name, ate_on)
+            values (eids[i], pids[i], 'complete', 'web dish ' || i, (array['Roma', 'Roma Restaurant', 'Cafe Luna', 'Café Luna', 'Joes Pizza', 'Joe''s Pizza'])[1 + i % 6], current_date - (i % 3));
+          insert into public.entries (owner_id, status, food, place_name, ate_on) values (pids[i], 'complete', 'web undated ' || i, 'Roma', null);
+          insert into public.entries (owner_id, status, food, place_name, ate_on) values (pids[i], 'draft', 'web draft ' || i, 'Roma', current_date);
+        end loop;
+        for i in 1 .. n loop
+          for j in 1 .. n loop
+            continue when i = j;
+            r := abs(('x' || substr(md5(i || '-' || j), 1, 7))::bit(28)::int) % 24;
+            if r = 0 then
+              insert into public.shares (entry_id, shared_by, shared_with) values (eids[i], pids[i], pids[j]);
+            elsif r = 1 or r = 2 then
+              perform set_config('bb.offer', '1', true);
+              insert into public.shares (entry_id, shared_by, shared_with) values (eids[i], pids[i], pids[j]);
+              perform set_config('bb.offer', '0', true);
+              if r = 2 then update public.shares set created_at = now() - interval '100 days' where entry_id = eids[i] and shared_with = pids[j]; end if;
+            elsif r = 3 then insert into public.blocks (blocker_id, blocked_id, kind) values (pids[i], pids[j], 'block');
+            elsif r = 4 then insert into public.blocks (blocker_id, blocked_id, kind) values (pids[i], pids[j], 'mute');
+            elsif r = 5 then insert into public.sender_trust (recipient_id, sender_id) values (pids[i], pids[j]);
+            elsif r = 6 then
+              insert into public.shares (entry_id, shared_by, shared_with) values (eids[i], pids[i], pids[j]);
+              update public.shares set status = 'declined' where entry_id = eids[i] and shared_with = pids[j];     -- an offer that was turned down
+            end if;
+          end loop;
+        end loop;
+        update public.profiles set account_paused = true where id in (pids[3], pids[9]);
+        -- one pair set up on purpose: persons 1 and 7 ate at the same place on the same day, person 1 shared with person 7, and 7 blocked 1
+        insert into public.shares (entry_id, shared_by, shared_with) values (eids[1], pids[1], pids[7]) on conflict do nothing;
+        update public.shares set status = 'accepted' where entry_id = eids[1] and shared_with = pids[7];
+        insert into public.blocks (blocker_id, blocked_id, kind) values (pids[7], pids[1], 'block') on conflict do nothing;
+        update public.blocks set kind = 'block' where blocker_id = pids[7] and blocked_id = pids[1];
+        select count(*) into v_connections from public.shares where entry_id = any (eids);
+
+        for i in 1 .. n loop
+          u := pids[i];
+          perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+          perform set_config('request.jwt.claim.sub', u::text, true);
+          -- the directory: the old rule asked "can I see this person" of every row
+          select coalesce(string_agg(d.id::text, ',' order by d.id), '') into v_ref from public.profile_directory d where public.bb_can_see_person(d.id);
+          v_new := test_harness.as_user(u, 'authenticated', $q$select coalesce(string_agg(id::text, ',' order by id), '') from public.profile_directory$q$);
+          if v_ref is distinct from v_new then v_bad_dir := v_bad_dir || i || ' '; end if;
+          v_dir_total := v_dir_total + array_length(string_to_array(nullif(v_ref, ''), ','), 1);
+          -- the look-alike view: the definition as it was before 044, written out
+          select coalesce(string_agg(t.id::text, ',' order by t.id), '') into v_ref from (
+            with me as materialized (
+              select m.ate_on, public.bb_norm_place(m.place_name) as place from public.entries m
+               where m.owner_id = auth.uid() and m.status = 'complete' and m.ate_on is not null and m.place_name is not null)
+            select e.id from public.entries e
+             where e.status = 'complete' and (e.owner_id = auth.uid() or (
+                   not exists (select 1 from public.profiles p where p.id = e.owner_id and p.account_paused)
+               and exists (select 1 from public.shares s where s.status = 'accepted' and ((s.shared_by = e.owner_id and s.shared_with = auth.uid()) or (s.shared_by = auth.uid() and s.shared_with = e.owner_id)))
+               and not exists (select 1 from public.blocks b where (b.blocker_id = e.owner_id and b.blocked_id = auth.uid()) or (b.blocker_id = auth.uid() and b.blocked_id = e.owner_id))
+               and e.ate_on is not null
+               and exists (select 1 from me where abs(me.ate_on - e.ate_on) <= 1 and public.bb_places_alike(me.place, public.bb_norm_place(e.place_name))))) ) t;
+          select coalesce(string_agg(x.id::text, ',' order by x.id), '') into v_new from public.entry_signatures x;
+          if v_ref is distinct from v_new then v_bad_sig := v_bad_sig || i || ' '; end if;
+          v_sig_total := v_sig_total + (select count(*) from public.entries x where x.id = any (string_to_array(nullif(v_ref, ''), ',')::uuid[]) and x.owner_id <> u);
+        end loop;
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+
+        v_rep := v_rep
+          || test_harness.line('044: (setup) the web has real connections in it', (v_connections >= 20)::text, 'true')
+          || test_harness.line('044: the directory shows each of the 16 people exactly the people it showed before', v_bad_dir, '')
+          || test_harness.line('044: ...and it is not an empty comparison (people can see people besides themselves)', (v_dir_total > n + 20)::text, 'true')
+          || test_harness.line('044: the look-alike view returns exactly what it returned before, for each of the 16 people', v_bad_sig, '')
+          || test_harness.line('044: ...and some of those are other people''s meals, not just their own', (v_sig_total > 0)::text, 'true')
+          || test_harness.line('044: (setup) the web includes people who blocked each other', (
+               select (count(*) > 3)::text from public.blocks b where b.kind = 'block' and b.blocker_id = any (pids) and b.blocked_id = any (pids)), 'true')
+          || test_harness.line('044: the signed out still see no directory', test_harness.as_user(null, 'anon', 'select count(*)::text from public.profile_directory'), 'ERR:42501')
+          || test_harness.line('044: the look-alike view still reaches only signed-in people', (
+               has_table_privilege('anon', 'public.entry_signatures', 'select')::text || '/' || has_table_privilege('authenticated', 'public.entry_signatures', 'select')::text), 'false/true')
+          || test_harness.line('044: there is still exactly one directory rule, and it no longer asks about every row separately', (
+               select count(*)::text || '/' || bool_and(qual not like '%bb_can_see_person%')::text from pg_policies where schemaname = 'public' and tablename = 'profile_directory'), '1/true');
       end;
     end if;
 
