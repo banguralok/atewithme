@@ -12,8 +12,8 @@ import {
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
 // ---------- a fake Supabase + Gemini around the proxy ----------
-function setup({ env = {}, used = 0, slotFails = false, gemini, statusRows = [], statusFails = false } = {}) {
-  const calls = { slot: [], gemini: [], geminiHeaders: [], statusReads: 0, statusWrites: [] };
+function setup({ env = {}, used = 0, slotFails = false, gemini, statusRows = [], statusFails = false, refundFails = false } = {}) {
+  const calls = { slot: [], gemini: [], geminiHeaders: [], statusReads: 0, statusWrites: [], refunds: [] };
   let count = used;
   const e = { GEMINI_API_KEY: 'k', SUPABASE_URL: 'https://x.supabase.co', SUPABASE_ANON_KEY: 'anon', ...env };
   const fakeFetch = async (url, init) => {
@@ -23,7 +23,13 @@ function setup({ env = {}, used = 0, slotFails = false, gemini, statusRows = [],
       const limit = JSON.parse(init.body).p_limit;
       if (count >= limit) return Response.json({ ok: false, used: count, limit });
       count += 1;
-      return Response.json({ ok: true, used: count, limit });
+      return Response.json({ ok: true, used: count, limit, user: 'user-1', day: '2026-10-21' });
+    }
+    if (String(url).includes('/rest/v1/rpc/ai_give_back_slot')) {      // migration 049, called by the server with its own key
+      if (refundFails) throw new Error('the database is not answering');
+      calls.refunds.push({ body: JSON.parse(init.body), headers: init.headers });
+      if (count > 0) count -= 1;
+      return new Response(null, { status: 204 });
     }
     if (String(url).includes('/rest/v1/job_runs')) {          // the model-health notes (migration 048), kept apart from Gemini calls
       if (statusFails) throw new Error('the database is not answering');
@@ -482,4 +488,59 @@ test('the note holds model names only: no key, no person, nothing typed', async 
   await s.call({ contents: [{ parts: [{ text: 'my private diary entry' }] }] });
   const written = JSON.stringify(s.calls.statusWrites[0].row);
   assert.ok(!/super-secret-key-123|private diary|user-token|anon/.test(written), written);
+});
+
+// ---------- giving the allowance back when Google fails (audit 5.7, migration 049) ----------
+test('a request Google could not answer (500, 503, 429, model gone) is taken back off the person\'s count, with the server\'s own key', async () => {
+  for (const make of [() => new Response('x', { status: 500 }), () => new Response('x', { status: 503 }), () => new Response('x', { status: 429 }), GONE]) {
+    const s = setup({ env: SERVICE, gemini: make });
+    const out = await s.call(TEXT);
+    assert.equal(out.ok, false);
+    assert.equal(s.calls.refunds.length, 1, `status ${out.status}`);
+    assert.deepEqual(plain(s.calls.refunds[0].body), { p_user: 'user-1', p_day: '2026-10-21' });
+    assert.equal(s.calls.refunds[0].headers.Authorization, 'Bearer service-key');
+    assert.equal(s.used(), 0, 'the person is back where they started');
+  }
+});
+
+test('a request that worked, was refused as a bad request, or may have been billed (timeout, network error) is not given back', async () => {
+  const ok = setup({ env: SERVICE });
+  await ok.call(TEXT);
+  assert.equal(ok.calls.refunds.length, 0);
+  assert.equal(ok.used(), 1);
+  for (const status of [400, 403, 413]) {
+    const s = setup({ env: SERVICE, gemini: () => new Response('x', { status }) });
+    await s.call(TEXT);
+    assert.equal(s.calls.refunds.length, 0, `status ${status}`);
+    assert.equal(s.used(), 1);
+  }
+  const slow = setup({ env: SERVICE, gemini: () => { const e = new Error('slow'); e.name = 'TimeoutError'; throw e; } });
+  assert.equal((await slow.call(TEXT)).status, 504);
+  assert.equal(slow.calls.refunds.length, 0);
+  const net = setup({ env: SERVICE, gemini: () => { throw new Error('connection reset'); } });
+  assert.equal((await net.call(TEXT)).ok, false);
+  assert.equal(net.calls.refunds.length, 0);
+});
+
+test('when the fallback model answers, the person is served and nothing is given back', async () => {
+  const s = setup({ env: { ...SERVICE, GEMINI_FALLBACK_MODEL: 'backup-model' }, gemini: (url) => (String(url).includes('backup-model') ? Response.json({ candidates: [] }) : GONE()) });
+  assert.equal((await s.call(TEXT)).ok, true);
+  assert.equal(s.calls.refunds.length, 0);
+  assert.equal(s.used(), 1);
+});
+
+test('without the server\'s key, or when the refund fails, the answer is the same and nothing is broken', async () => {
+  const noKey = setup({ gemini: () => new Response('x', { status: 500 }) });
+  assert.equal((await noKey.call(TEXT)).status, 500);
+  assert.equal(noKey.calls.refunds.length, 0);
+  const failing = setup({ env: SERVICE, refundFails: true, gemini: () => new Response('x', { status: 500 }) });
+  assert.equal((await failing.call(TEXT)).status, 500);
+});
+
+test('a person who is over their limit is refused before Gemini, and nothing is given back for a request that was never counted', async () => {
+  const s = setup({ env: SERVICE, used: DAILY_AI_LIMIT, gemini: () => new Response('x', { status: 500 }) });
+  const out = await s.call(TEXT);
+  assert.equal(out.reason, 'daily_cap');
+  assert.equal(s.calls.refunds.length, 0);
+  assert.equal(s.calls.gemini.length, 0);
 });

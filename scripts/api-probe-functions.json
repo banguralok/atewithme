@@ -130,6 +130,11 @@
   "anon": false
  },
  {
+  "name": "ai_give_back_slot",
+  "args": "p_user uuid, p_day date",
+  "anon": false
+ },
+ {
   "name": "ai_take_slot",
   "args": "p_limit integer",
   "anon": false

@@ -1,6 +1,6 @@
 # The database as it is now
 
-*Generated 2026-10-22 from the beta stage, which is production plus migrations 038 to 048 (not yet applied to production; the
+*Generated 2026-10-22 from the beta stage, which is production plus migrations 038 to 049 (not yet applied to production; the
 difference is listed by `scripts/compare_structure.py`). Regenerate it after every migration (see "How this file is made" at the
 bottom). Audit item 4.9: there was no single current description of the data model.*
 
@@ -856,7 +856,7 @@ The list of functions a signed-in person can call is pinned by the test kit (the
 * `block_user(person, kind)`: block or mute a person (private; they are not told)
 * `claim_pending_invites(invite)`: turn an invitation I followed (or one sent to my confirmed email) into a waiting offer; an invitation to an email address works for that address only
 * `accept_legal_terms(version, 18+, terms)`: record that I am 18 or older and agree to the current Terms and Privacy Policy
-* `ai_take_slot(limit)`: count one AI request against my daily allowance (5 a day); refuses the sixth
+* `ai_take_slot(limit)` (also answers with the person's id and the day it counted against, migration 049): count one AI request against my daily allowance (5 a day); refuses the sixth
 * `report_possible_duplicate(...)`: tell a connected person we may have logged the same meal
 * `resolve_duplicate_by_removing_mine(...)`: remove my copy of a meal that duplicates a connected person's, optionally sharing theirs with me
 * `bb_my_access()`: am I an admin, and what role do I have
@@ -889,6 +889,7 @@ The list of functions a signed-in person can call is pinned by the test kit (the
 * `admin_list_audit_log`: what admins did, newest first
 
 ### Only the server can call these (the scheduler and the deletion function; closed to the app)
+* `ai_give_back_slot(user, day)`: takes one AI request back off a person's count for a day (never below zero); only the AI helper's server function calls it, and only when Google failed (migration 049)
 
 * `verify_cron_secret / call_deletion_sweep`: check the scheduler's secret; start the daily account-deletion run
 * `orphan_photo_paths(age, limit, force)`: stored files no entry points to (for the daily clean-up), with a circuit breaker
