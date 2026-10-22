@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:388967fce8365877'::text $k$;
+language sql immutable as $k$ select 'sha256:078e25e1506fec95'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -2554,6 +2554,51 @@ begin
           v_got := 'accepted';
         exception when check_violation then v_got := 'refused'; end;
         v_rep := v_rep || test_harness.line('048: an unknown kind of starter is still refused (it must be cron, manual or app)', v_got, 'refused');
+      end;
+    end if;
+
+    -- ---------- a request Google could not answer is given back (049, audit 5.7) ----------
+    if to_regprocedure('public.ai_give_back_slot(uuid, date)') is not null then
+      declare
+        g1 constant uuid := 'b6000000-0000-4000-8000-000000000001';
+        g2 constant uuid := 'b6000000-0000-4000-8000-000000000002';
+        v_got text;
+        v_today constant date := (now() at time zone 'utc')::date;
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id) values (g1), (g2);
+        update public.rate_limits set per_day = 5 where key = 'ai_per_day';
+        v_rep := v_rep
+          || test_harness.line('049: a granted request says whose it is and which day it counted against', test_harness.as_user(g1, 'authenticated',
+               $q$select ((r ->> 'user') = auth.uid()::text and (r ->> 'day')::date = (now() at time zone 'utc')::date and (r ->> 'ok')::boolean)::text from (select public.ai_take_slot(5) as r) x$q$), 'true');
+        perform test_harness.as_user(g1, 'authenticated', 'select public.ai_take_slot(5)::text');
+        perform test_harness.as_user(g1, 'authenticated', 'select public.ai_take_slot(5)::text');
+        perform test_harness.as_user(g1, 'authenticated', 'select public.ai_take_slot(5)::text');
+        perform test_harness.as_user(g1, 'authenticated', 'select public.ai_take_slot(5)::text');
+        v_rep := v_rep
+          || test_harness.line('049: five are granted and the sixth is refused, as before', (select calls::text from public.ai_usage where user_id = g1 and day = v_today), '5')
+          || test_harness.line('049: ...refused', test_harness.as_user(g1, 'authenticated', $q$select ((public.ai_take_slot(5)) ->> 'ok')$q$), 'false');
+        perform test_harness.as_user(g2, 'authenticated', 'select public.ai_take_slot(5)::text');
+        perform test_harness.as_user(null, 'service_role', format($q$select public.ai_give_back_slot(%L, %L)::text$q$, g1, v_today));
+        v_rep := v_rep
+          || test_harness.line('049: giving a request back takes one off that person''s count', (select calls::text from public.ai_usage where user_id = g1 and day = v_today), '4')
+          || test_harness.line('049: ...and nobody else''s', (select calls::text from public.ai_usage where user_id = g2 and day = v_today), '1')
+          || test_harness.line('049: ...so the person can ask again', test_harness.as_user(g1, 'authenticated', $q$select ((public.ai_take_slot(5)) ->> 'ok')$q$), 'true');
+        perform test_harness.as_user(null, 'service_role', format($q$select public.ai_give_back_slot(%L, %L)::text$q$, g2, v_today));
+        perform test_harness.as_user(null, 'service_role', format($q$select public.ai_give_back_slot(%L, %L)::text$q$, g2, v_today));
+        perform test_harness.as_user(null, 'service_role', format($q$select public.ai_give_back_slot(%L, %L)::text$q$, g2, v_today));
+        v_rep := v_rep || test_harness.line('049: the count never goes below zero', (select calls::text from public.ai_usage where user_id = g2 and day = v_today), '0');
+        v_got := test_harness.as_user(null, 'service_role', format($q$select public.ai_give_back_slot(%L, %L)::text$q$, g2, v_today));
+        v_rep := v_rep || test_harness.line('049: ...and giving back at zero is not an error', coalesce(v_got, ''), '');
+        v_got := test_harness.as_user(null, 'service_role', format($q$select public.ai_give_back_slot(%L, %L)::text$q$, g1, v_today - 3));
+        v_rep := v_rep
+          || test_harness.line('049: a day that has no count changes nothing (and is no error)', coalesce(v_got, ''), '')
+          || test_harness.line('049: ...and left today alone', (select calls::text from public.ai_usage where user_id = g1 and day = v_today), '5')
+          || test_harness.line('049: a signed-in person cannot give their own requests back (that would remove the limit)', test_harness.as_user(g1, 'authenticated', format($q$select public.ai_give_back_slot(%L, %L)::text$q$, g1, v_today)), 'ERR:42501')
+          || test_harness.line('049: nor can the signed out', test_harness.as_user(null, 'anon', format($q$select public.ai_give_back_slot(%L, %L)::text$q$, g1, v_today)), 'ERR:42501')
+          || test_harness.line('049: only the server''s own key can', has_function_privilege('service_role', 'public.ai_give_back_slot(uuid, date)', 'execute')::text || '/' ||
+               has_function_privilege('authenticated', 'public.ai_give_back_slot(uuid, date)', 'execute')::text || '/' || has_function_privilege('anon', 'public.ai_give_back_slot(uuid, date)', 'execute')::text, 'true/false/false');
       end;
     end if;
 

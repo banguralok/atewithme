@@ -1,5 +1,5 @@
 <!--
-Draft of the next RELEASE_NOTES.md entry (nothing is deployed yet). Written 2026-10-22 for the deploy that carries migrations 038 to 048
+Draft of the next RELEASE_NOTES.md entry (nothing is deployed yet). Written 2026-10-22 for the deploy that carries migrations 038 to 049
 and the changes since the tenth release. Review it, set the date to the day of the deploy, and move it to the top of RELEASE_NOTES.md in
 the same commit as the push (the push gate refuses a push without it). No ids or keys in it: the file goes out on the public site.
 -->
@@ -21,6 +21,7 @@ the same commit as the push (the push gate refuses a push without it). No ids or
 - **Removing a family member now removes them from your meals too.** Before, the meals that listed them kept an invisible reference; now the reference goes with the person you remove, and a meal can only list your own family members. Nothing you see changes, and meals do not move in your journal.
 - **A second step for the admin login.** The admin can set up an authenticator app from Insights and then switch on a requirement: with it on, the admin screens, the admin functions and the manual account-deletion run all need a sign-in that has given the six-digit code, so a stolen password alone does nothing. It is off until the admin switches it on, and it cannot be switched on without an authenticator set up. Everyone else signs in exactly as before.
 - **A warning when the AI model is gone.** If Google retires the AI model the app asks for, Insights shows a red line (since when, and whether a fallback model is covering) instead of the owner hearing about it from a person; it clears itself once the model answers again.
+- **An AI request that Google could not answer no longer uses up one of your five a day.** If Google is down, over its own limit or no longer has the model, the request is given back; a request that timed out or was refused as a bad request is still counted.
 - **For the admin:** Insights shows "Signs of abuse" (bursts of shares, invitations or entries, waves of new accounts from one email domain, people reported or blocked by several others) and "What admins did", a record that cannot be edited.
 - Everything else looks and works as before.
 
@@ -33,7 +34,7 @@ the same commit as the push (the push gate refuses a push without it). No ids or
 - An append-only record of admin actions; a list of every database function a signed-in person can call is pinned by the tests.
 
 ### Database
-- **Migrations 038 to 048**, each tried on the beta stage first and applied to production on [date], in order, before this app change. 038 makes the database refuse a sign-up without the age and Terms confirmation: the app change must follow straight after.
+- **Migrations 038 to 049**, each tried on the beta stage first and applied to production on [date], in order, before this app change. 038 makes the database refuse a sign-up without the age and Terms confirmation: the app change must follow straight after.
 - The two server functions (`run-scheduled-deletions`, `gemini-proxy`) are redeployed with their new files.
 
 ### Known gaps, not changed in this release
@@ -47,4 +48,4 @@ the same commit as the push (the push gate refuses a push without it). No ids or
 - The real sign-up service refused two throw-away addresses on the beta stage; the daily clean-up was run against real stored photos there.
 
 ### If something looks wrong
-- Restore the previous app version from Netlify (Deploys, pick the earlier one, Publish deploy). The migrations' undo steps are in their headers (undo 048 first, down to 038); 038's undo also needs the app rolled back first, or sign-ups break.
+- Restore the previous app version from Netlify (Deploys, pick the earlier one, Publish deploy). The migrations' undo steps are in their headers (undo 049 first, down to 038); 038's undo also needs the app rolled back first, or sign-ups break.

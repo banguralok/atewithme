@@ -222,6 +222,27 @@ function inBackground(promise) {
   return promise;
 }
 
+// Takes one request back off the person's day when GOOGLE failed (migration 049): a server error, "too many requests" or a missing
+// model. Never for a timeout or a network error (the request may have been billed) or a bad request. Only the server's own key can do
+// this; it can never change the answer the person gets.
+async function giveBackSlot(env, doFetch, slot) {
+  const url = env('SUPABASE_URL');
+  const key = env('SUPABASE_SERVICE_ROLE_KEY');
+  if (!url || !key || !slot || !slot.user || !slot.day) return;
+  try {
+    await doFetch(`${url}/rest/v1/rpc/ai_give_back_slot`, {
+      method: 'POST',
+      headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_user: slot.user, p_day: slot.day }),
+      signal: AbortSignal.timeout(2000),
+    });
+  } catch (_e) {
+    // a refund that could not be made is not worth failing the answer for
+  }
+}
+
+const googleFault = (res, text) => res.status >= 500 || res.status === 429 || modelGone(res, text);
+
 async function takeSlot(req, env, doFetch) {
   const auth = req.headers.get('authorization');
   const url = env('SUPABASE_URL');
@@ -364,6 +385,10 @@ export async function handleRequest(req, { env, fetch: doFetch }) {
   if (noted) await noted;
 
   if (!geminiRes.ok) {
+    if (googleFault(geminiRes, text)) {
+      const refunded = inBackground(giveBackSlot(env, doFetch, slot));
+      if (refunded) await refunded;
+    }
     return reply({ ok: false, status: geminiRes.status, error: text });
   }
 

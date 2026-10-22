@@ -56,7 +56,7 @@ async function signIn(who) {
 }
 
 const ZERO = '00000000-0000-4000-8000-000000000000';
-const dummyFor = (type) => (/^uuid/.test(type) ? ZERO : /^boolean/.test(type) ? false : /^(integer|int)/.test(type) ? 1 : /^jsonb/.test(type) ? {} : /\[\]/.test(type) ? [] : 'x');
+const dummyFor = (type) => (/^date/.test(type) ? '2026-01-01' : /^uuid/.test(type) ? ZERO : /^boolean/.test(type) ? false : /^(integer|int)/.test(type) ? 1 : /^jsonb/.test(type) ? {} : /\[\]/.test(type) ? [] : 'x');
 function parseArgs(argText) {
   const out = {};
   argText.split(',').map((s) => s.trim()).filter(Boolean).forEach((part) => { const m = /^(\w+)\s+(.+)$/.exec(part); if (m) out[m[1]] = dummyFor(m[2]); });
