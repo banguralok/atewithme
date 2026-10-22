@@ -137,6 +137,8 @@ async function currentUserId() {
 }
 
 async function signOut(redirectTo) {
+  // The copy of the journal and the photo links this browser keeps for the person go with the session (js/storage.js).
+  try { if (typeof AteWithMeStorage !== 'undefined' && AteWithMeStorage.clearLocalCopies) await AteWithMeStorage.clearLocalCopies(); } catch (e) { /* they also expire */ }
   await supabaseClient.auth.signOut();
   window.location.href = redirectTo || 'index.html';
 }

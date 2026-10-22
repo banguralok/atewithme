@@ -274,6 +274,21 @@
       recommended_by: 'Priya', note: 'book months ahead', created: '2026-05-04' },
   ];
 
+  // ?demo_entries=N (dev only): grow the signed-in person's journal to about N entries by repeating their own with new ids and
+  // dates, to see how a page copes with a heavy journal (audit item 2.10). Not random: the same N gives the same journal.
+  try {
+    const want = Number(new URLSearchParams(window.location.search).get('demo_entries'));
+    const mine = entries.filter((e) => e.owner_id === ME);
+    if (want > mine.length) {
+      for (let i = 0; i < want - mine.length; i += 1) {
+        const src = mine[i % mine.length];
+        const day = new Date(Date.parse(src.ate_on) - (1 + Math.floor(i / mine.length)) * 86400000 * 7);
+        entries.push({ ...src, id: `big-${i}`, ate_on: day.toISOString().slice(0, 10), photos: [], videos: [], trip_id: null,
+          created_at: day.toISOString(), updated_at: new Date(Date.now() - i * 60000).toISOString() });
+      }
+    }
+  } catch (err) { /* no address bar to read: just the normal seed */ }
+
   window.__ATEWITHME_SEED__ = {
     me: ME,
     households: HOUSEHOLDS,

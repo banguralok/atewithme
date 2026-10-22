@@ -64,7 +64,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:4e6f30f015c01b7e'::text $k$;
+language sql immutable as $k$ select 'sha256:7bba3983b9a488de'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -1539,7 +1539,7 @@ begin
                d1 || '/' || de2 || '/gone-photo.jpg,' || d1 || '/' || de2 || '/gone-thumb.jpg')
           || test_harness.line('039: the list can be cut short', (select count(*)::text from public.orphan_photo_paths(interval '3 days', 1, false)), '1')
           || test_harness.line('039: a silly limit still gives a sensible list', (select count(*)::text from public.orphan_photo_paths(interval '3 days', -5, false)), '1')
-          || test_harness.line('039: an absurdly short age is raised to an hour', (select count(*)::text from public.orphan_photo_paths(interval '0 seconds', 200, false)), '2')
+          || test_harness.line('039: an absurdly short age is raised to an hour', (select count(*)::text from public.orphan_photo_paths(interval '0 seconds', 200, false) o where o.path like d1 || '/%'), '2')
           || test_harness.line('039: only the daily sweep can ask', (
                has_function_privilege('anon', 'public.orphan_photo_paths(interval, integer, boolean)', 'execute')::text || '/' ||
                has_function_privilege('authenticated', 'public.orphan_photo_paths(interval, integer, boolean)', 'execute')::text || '/' ||
@@ -1558,7 +1558,7 @@ begin
             v_got := 'listed ' || v_n;
           exception when others then v_got := 'ERR:' || sqlstate || ' ' || split_part(sqlerrm, ':', 1); end;
           v_rep := v_rep || test_harness.line('039: far too many unclaimed files is refused, not listed', v_got, 'ERR:P0001 too_many_unclaimed_files');
-          select count(*) into v_n from public.orphan_photo_paths(interval '3 days', 1000, true);
+          select count(*) into v_n from public.orphan_photo_paths(interval '3 days', 1000, true) o where o.path like d1 || '/%';
           v_rep := v_rep || test_harness.line('039: ...unless someone who looked at them forces it', v_n::text, '152');
           raise exception 'UNDO_BULK';
         exception when others then
@@ -2143,6 +2143,102 @@ begin
                has_table_privilege('anon', 'public.entry_signatures', 'select')::text || '/' || has_table_privilege('authenticated', 'public.entry_signatures', 'select')::text), 'false/true')
           || test_harness.line('044: there is still exactly one directory rule, and it no longer asks about every row separately', (
                select count(*)::text || '/' || bool_and(qual not like '%bb_can_see_person%')::text from pg_policies where schemaname = 'public' and tablename = 'profile_directory'), '1/true');
+      end;
+    end if;
+
+    -- ---------- the journal digest: a small answer to "did my journal change?" (045, audit 2.10, 8.8, 5.6) ----------
+    -- The app downloads the journal only when this answer differs from the one it remembers, so the digest must change when ANYTHING
+    -- the person can read changes (any column, an entry coming or going, a share being accepted or withdrawn), and must not change
+    -- otherwise (other people's meals, an offer not yet accepted). It must count exactly what a normal read returns.
+    if exists (select 1 from pg_proc where proname = 'journal_digest' and pronamespace = 'public'::regnamespace) then
+      declare
+        j1 constant uuid := 'af000000-0000-4000-8000-000000000001';   -- the person asking
+        j2 constant uuid := 'af000000-0000-4000-8000-000000000002';   -- someone who shares with them
+        j3 constant uuid := 'af000000-0000-4000-8000-000000000003';   -- a stranger
+        je1 constant uuid := 'af100000-0000-4000-8000-000000000001';  -- j1's meals
+        je2 constant uuid := 'af100000-0000-4000-8000-000000000002';
+        je3 constant uuid := 'af100000-0000-4000-8000-000000000003';  -- j2's meals
+        je5 constant uuid := 'af100000-0000-4000-8000-000000000005';
+        je4 constant uuid := 'af100000-0000-4000-8000-000000000004';  -- the stranger's meal
+        q constant text := $dq$select n || '/' || digest from public.journal_digest()$dq$;
+        d0 text; d1 text; d2 text; d3 text; d4 text; d5 text; d6 text; d7 text; d8 text; d9 text; d_other text;
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id) values (j1), (j2), (j3);
+        insert into public.entries (id, owner_id, status, food, place_name, ate_on, updated_at) values
+          (je1, j1, 'complete', 'digest dish one', 'Place 045', current_date, '2026-01-01T00:00:00Z'),
+          (je2, j1, 'complete', 'digest dish two', 'Place 045', current_date, '2026-01-02T00:00:00Z'),
+          (je3, j2, 'complete', 'digest dish three', 'Place 045', current_date, '2026-06-01T00:00:00Z'),
+          (je5, j2, 'complete', 'digest dish five', 'Place 045', current_date, '2020-01-01T00:00:00Z'),
+          (je4, j3, 'complete', 'digest dish four', 'Place 045', current_date, '2026-01-03T00:00:00Z');
+
+        d0 := test_harness.as_user(j1, 'authenticated', q);
+        d1 := test_harness.as_user(j1, 'authenticated', q);
+        v_rep := v_rep
+          || test_harness.line('045: the digest counts the person''s own two meals', split_part(d0, '/', 1), '2')
+          || test_harness.line('045: asking twice gives the same answer', (d0 = d1)::text, 'true')
+          || test_harness.line('045: it counts exactly what a normal read returns', test_harness.as_user(j1, 'authenticated',
+               $dq$select (select count(*) from public.entries)::text || '=' || (select n from public.journal_digest())::text$dq$), '2=2');
+
+        -- any change to a column changes it, even one that leaves the "edited" time alone (a trip removed, a rating set)
+        update public.entries set rating = 4 where id = je1;
+        d2 := test_harness.as_user(j1, 'authenticated', q);
+        v_rep := v_rep || test_harness.line('045: a changed rating changes the digest, without a new edited time', (d2 <> d1)::text, 'true');
+
+        -- somebody else's meals do not move it
+        update public.entries set food = 'a changed stranger dish' where id = je4;
+        update public.entries set rating = 2 where id = je3;                     -- j2's, not shared yet
+        d3 := test_harness.as_user(j1, 'authenticated', q);
+        v_rep := v_rep || test_harness.line('045: other people''s meals that are not shared with them do not change it', (d3 = d2)::text, 'true');
+
+        -- an offer nobody accepted gives no access, so it does not count either
+        perform set_config('bb.offer', '1', true);                               -- made as an offer, the way a person's own share is
+        insert into public.shares (entry_id, shared_by, shared_with) values (je3, j2, j1);
+        perform set_config('bb.offer', '0', true);
+        d4 := test_harness.as_user(j1, 'authenticated', q);
+        v_rep := v_rep || test_harness.line('045: a waiting offer does not change it (it gives no access yet)', (d4 = d3)::text, 'true');
+
+        update public.shares set status = 'accepted' where entry_id = je3 and shared_with = j1;
+        d5 := test_harness.as_user(j1, 'authenticated', q);
+        v_rep := v_rep
+          || test_harness.line('045: an accepted share adds the meal to the count', split_part(d5, '/', 1), '3')
+          || test_harness.line('045: ...and changes the digest', (d5 <> d4)::text, 'true');
+
+        -- the owner changing the shared meal changes it for the person it is shared with
+        update public.entries set rating = 5 where id = je3;
+        d6 := test_harness.as_user(j1, 'authenticated', q);
+        v_rep := v_rep || test_harness.line('045: the owner editing a shared meal changes the digest for the person who sees it', (d6 <> d5)::text, 'true');
+
+        -- one share withdrawn and another given at the same moment keeps the count at 3: the digest must still move
+        -- (the replacement meal is OLDER than everything else, so a "latest edit" check would miss it)
+        delete from public.shares where entry_id = je3 and shared_with = j1;
+        insert into public.shares (entry_id, shared_by, shared_with) values (je5, j2, j1);
+        update public.shares set status = 'accepted' where entry_id = je5 and shared_with = j1;
+        d7 := test_harness.as_user(j1, 'authenticated', q);
+        v_rep := v_rep
+          || test_harness.line('045: swapping one shared meal for another keeps the count', split_part(d7, '/', 1), '3')
+          || test_harness.line('045: ...but changes the digest, even though the new meal is the oldest', (d7 <> d6)::text, 'true');
+
+        -- a meal going away
+        delete from public.entries where id = je2;
+        d8 := test_harness.as_user(j1, 'authenticated', q);
+        v_rep := v_rep
+          || test_harness.line('045: deleting a meal lowers the count', split_part(d8, '/', 1), '2')
+          || test_harness.line('045: ...and changes the digest', (d8 <> d7)::text, 'true');
+
+        -- the stranger sees only their own
+        d_other := test_harness.as_user(j3, 'authenticated', q);
+        v_rep := v_rep || test_harness.line('045: a stranger''s count is only their own meal', split_part(d_other, '/', 1), '1');
+
+        -- who may ask, and how the function runs
+        d9 := test_harness.as_user(null, 'anon', q);
+        v_rep := v_rep
+          || test_harness.line('045: the signed out cannot ask', d9, 'ERR:42501')
+          || test_harness.line('045: it runs as the caller, not with special rights', (
+               select (not p.prosecdef)::text from pg_proc p where p.proname = 'journal_digest' and p.pronamespace = 'public'::regnamespace), 'true')
+          || test_harness.line('045: and its search path is pinned', (
+               select (coalesce(p.proconfig::text, '') like '%search_path%')::text from pg_proc p where p.proname = 'journal_digest' and p.pronamespace = 'public'::regnamespace), 'true');
       end;
     end if;
 

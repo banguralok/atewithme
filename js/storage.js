@@ -294,7 +294,8 @@ const AteWithMeStorage = (() => {
     const { data, error } = await signWithRetry(() => supabaseClient.storage
       .from(PHOTOS_BUCKET)
       .createSignedUrl(path, 3600));
-    if (!error && data && data.signedUrl) return { url: data.signedUrl };
+    if (!error && data && data.signedUrl) { keepLinks(new Map([[path, data.signedUrl]])); return { url: data.signedUrl }; }
+    forgetLinks([path]);   // whatever was kept for this file did not work
     const text = String((error && (error.message || error)) || '');
     const status = String((error && (error.statusCode || error.status)) || '');
     if (error && (status === '404' || /not.?found|does not exist|no such|do not have access/i.test(text))) return { reason: 'missing' };
@@ -378,9 +379,26 @@ const AteWithMeStorage = (() => {
   // Signing one URL per round trip made a journal with photos crawl; one call
   // for the whole batch is the difference between instant and a spinner.
   async function signPaths(paths) {
-    const unique = Array.from(new Set((paths || []).filter(Boolean)));
+    const allWanted = Array.from(new Set((paths || []).filter(Boolean)));
     const urls = new Map();
+    if (!allWanted.length) return urls;
+    // links already asked for in this tab and still good are reused (see "reused photo links" above)
+    const kept = readKeptLinks();
+    const nowMs = Date.now();
+    const unique = allWanted.filter((path) => {
+      const k = kept[path];
+      if (Array.isArray(k) && typeof k[0] === 'string' && nowMs - Number(k[1]) < LINKS_REUSE_MS) { urls.set(path, k[0]); return false; }
+      return true;
+    });
     if (!unique.length) return urls;
+    const asked = new Map();
+    await signNewPaths(unique, asked);
+    keepLinks(asked);
+    asked.forEach((url, path) => urls.set(path, url));
+    return urls;
+  }
+
+  async function signNewPaths(unique, urls) {
     const settled = new Set();
     let overloaded = false;
     const bucket = supabaseClient.storage.from(PHOTOS_BUCKET);
@@ -481,6 +499,7 @@ const AteWithMeStorage = (() => {
   const entrySaveTails = new Map();
 
   async function saveEntry(entry) {
+    journalChangedHere();
     const ownerId = await currentUserId();
     if (!ownerId) return false;
     const id = entry && entry.id;
@@ -535,6 +554,7 @@ const AteWithMeStorage = (() => {
   }
 
   async function deleteEntry(id) {
+    journalChangedHere();
     const { error } = await AteWithMeWrites.write(
       () => supabaseClient.from('entries').delete().eq('id', id),
       { idempotent: true }
@@ -567,11 +587,177 @@ const AteWithMeStorage = (() => {
     return [];
   }
 
+  // ---------- the journal cache (audit items 2.10, 8.8 and 5.6) ----------
+  // Every page needs the whole journal, and it used to be downloaded again on every page: about 170 KB for 500 meals, 1.7 MB for
+  // 5,000, and the largest use of the monthly download allowance. Now a copy is kept in this browser while the person is signed in,
+  // and a page first asks the database one tiny question (public.journal_digest, migration 045: how many meals the person can see,
+  // and a fingerprint of every column of them). The same answer as the copy's: the copy is used. A different answer, no copy, or a
+  // question that could not be asked (an older database, a dropped connection): the journal is downloaded as before and the copy
+  // replaced. So a page shows exactly what a fresh download would show, with one difference: it is quicker.
+  //
+  // Two details that keep it honest. The question is asked BEFORE the download, so a change made in between can only make the copy
+  // look old (one extra download next time), never make an old copy look current. And the copy is dropped when the person signs
+  // out, when it has not been used for half an hour (the idle sign-out is 15 minutes), when it belongs to someone else, and when
+  // anything about it does not add up. It is one person's copy at a time and never leaves this browser.
+  const JOURNAL_DB = 'atewithme-journal';
+  const JOURNAL_STORE = 'copies';
+  const JOURNAL_COPY_VERSION = 1;
+  const JOURNAL_COPY_MAX_AGE_MS = 30 * 60 * 1000;
+  let journalDbOpening = null;
+  let journalLoad = null;                 // a load in progress, shared by pages' simultaneous calls
+  let journalLoadClaimed = false;
+
+  function openJournalDb() {
+    return new Promise((resolve) => {
+      try {
+        if (typeof indexedDB === 'undefined' || !indexedDB) { resolve(null); return; }
+        const req = indexedDB.open(JOURNAL_DB, 1);
+        req.onupgradeneeded = () => { try { req.result.createObjectStore(JOURNAL_STORE); } catch (e) { /* it exists */ } };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+        req.onblocked = () => resolve(null);
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  // Runs `work(store, set)` in one transaction and answers whatever `set` was given; null when the browser cannot keep a copy.
+  async function journalDbRun(mode, work) {
+    journalDbOpening = journalDbOpening || openJournalDb();
+    const db = await journalDbOpening;
+    if (!db) return null;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(JOURNAL_STORE, mode);
+        let result = null;
+        work(tx.objectStore(JOURNAL_STORE), (value) => { result = value; });
+        tx.oncomplete = () => resolve(result);
+        tx.onerror = () => resolve(null);
+        tx.onabort = () => resolve(null);
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  const journalCopyGet = (key) => journalDbRun('readonly', (store, set) => {
+    const req = store.get(key);
+    req.onsuccess = () => set(req.result === undefined ? null : req.result);
+  });
+  const journalCopyForget = () => journalDbRun('readwrite', (store) => { store.clear(); });
+
+  // Asks the question. Returns "count/fingerprint", or null when it cannot be answered.
+  async function readJournalDigest() {
+    try {
+      if (!supabaseClient || typeof supabaseClient.rpc !== 'function') return null;
+      const { data, error } = await supabaseClient.rpc('journal_digest');
+      const row = Array.isArray(data) ? data[0] : data;
+      if (error || !row || row.digest === undefined || row.digest === null || row.n === undefined || row.n === null) return null;
+      return `${row.n}/${row.digest}`;
+    } catch (e) { return null; }
+  }
+
+  async function usableJournalCopy(uid, digest) {
+    const meta = await journalCopyGet('meta');
+    if (!meta || meta.v !== JOURNAL_COPY_VERSION || meta.uid !== uid || meta.digest !== digest) return null;
+    if (!(Date.now() - Number(meta.usedAt) < JOURNAL_COPY_MAX_AGE_MS)) return null;
+    const rows = await journalCopyGet('rows');
+    if (!Array.isArray(rows) || rows.length !== meta.count) return null;
+    journalDbRun('readwrite', (store) => { store.put({ ...meta, usedAt: Date.now() }, 'meta'); });   // in use: keep it a while longer
+    return rows;
+  }
+
+  async function keepJournalCopy(uid, digest, rows) {
+    await journalDbRun('readwrite', (store) => {
+      store.put(rows, 'rows');   // fixed names: one person's copy at a time, the newest replaces the last
+      store.put({ v: JOURNAL_COPY_VERSION, uid, digest, count: rows.length, usedAt: Date.now() }, 'meta');
+    });
+  }
+
+  async function loadJournalRowsOnce() {
+    const uid = await currentUserId();
+    const digest = uid ? await readJournalDigest() : null;
+    if (uid && digest) {
+      const copy = await usableJournalCopy(uid, digest);
+      if (copy) return copy;
+    }
+    const rows = await fetchAllRows(() => supabaseClient.from('entries').select('*'));
+    if (uid && digest) await keepJournalCopy(uid, digest, rows);
+    return rows;
+  }
+
+  // Pages that ask at the same moment (two lists on one page) share one load. The first caller gets the rows themselves and the
+  // others get their own copies, so no page can change what another is holding.
+  async function loadJournalRows() {
+    if (!journalLoad) {
+      const mine = loadJournalRowsOnce();
+      journalLoad = mine;
+      journalLoadClaimed = false;
+      const done = () => { if (journalLoad === mine) journalLoad = null; };
+      mine.then(done, done);
+    }
+    const rows = await journalLoad;
+    if (!journalLoadClaimed) { journalLoadClaimed = true; return rows; }
+    return typeof structuredClone === 'function' ? structuredClone(rows) : JSON.parse(JSON.stringify(rows));
+  }
+
+  // A change made on this page: a load already under way may have missed it, so the next ask starts a new one.
+  const journalChangedHere = () => { journalLoad = null; };
+
+  // ---------- reused photo links (audit item 5.6) ----------
+  // A photo's viewing link is signed anew on every page, and a new link is a new address, so the browser could never reuse a picture it
+  // already had. The links asked for in this tab are kept (in the tab's own session storage) for 40 of the 60 minutes they work, so
+  // moving between pages asks for no new links and the pictures come from the browser's own copy. Gone with the tab, and on sign-out.
+  const LINKS_KEY = 'awm:photo-links';
+  const LINKS_REUSE_MS = 40 * 60 * 1000;
+  const LINKS_KEEP_MAX = 3000;
+
+  function readKeptLinks() {
+    try {
+      const raw = typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem(LINKS_KEY);
+      const map = raw ? JSON.parse(raw) : {};
+      return map && typeof map === 'object' && !Array.isArray(map) ? map : {};
+    } catch (e) { return {}; }
+  }
+
+  function keepLinks(fresh) {
+    try {
+      if (typeof sessionStorage === 'undefined') return;
+      const map = readKeptLinks();
+      const now = Date.now();
+      fresh.forEach((url, path) => { map[path] = [url, now]; });
+      let paths = Object.keys(map);
+      paths = paths.filter((k) => Array.isArray(map[k]) && now - Number(map[k][1]) < LINKS_REUSE_MS);
+      if (paths.length > LINKS_KEEP_MAX) paths = paths.sort((a, b) => map[b][1] - map[a][1]).slice(0, LINKS_KEEP_MAX);
+      const out = {};
+      paths.forEach((k) => { out[k] = map[k]; });
+      sessionStorage.setItem(LINKS_KEY, JSON.stringify(out));
+    } catch (e) { /* no room or no storage: just no reuse */ }
+  }
+
+  function forgetLinks(paths) {
+    try {
+      if (typeof sessionStorage === 'undefined') return;
+      const map = readKeptLinks();
+      (paths || []).forEach((p) => { delete map[p]; });
+      sessionStorage.setItem(LINKS_KEY, JSON.stringify(map));
+    } catch (e) { /* nothing kept to forget */ }
+  }
+
+  // Everything this browser keeps for the signed-in person: the journal copy and the photo links. Called on sign-out.
+  async function clearLocalCopies() {
+    journalLoad = null;
+    try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(LINKS_KEY); } catch (e) { /* nothing */ }
+    await journalCopyForget();
+  }
+  try {
+    if (supabaseClient && supabaseClient.auth && typeof supabaseClient.auth.onAuthStateChange === 'function') {
+      supabaseClient.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') clearLocalCopies(); });
+    }
+  } catch (e) { /* the copies also expire by themselves */ }
+
   async function listEntries(opts) {
     const mode = mediaMode(opts);
     let rows;
     try {
-      rows = await fetchAllRows(() => supabaseClient.from('entries').select('*'));
+      rows = await loadJournalRows();
     } catch (err) {
       console.error('8w/me: could not load entries', err);
       return [];   // as before: a failed load shows as an empty list rather than a half-drawn page
@@ -654,6 +840,7 @@ const AteWithMeStorage = (() => {
   // everything" mode that deleted the journal first and then loaded the file, which loses the journal if the load
   // fails halfway; nothing in the app used it, so it is gone, and the second argument is ignored (audit 5.11).
   async function importFromJson(jsonString, _ignored) {
+    journalChangedHere();
     if (typeof jsonString !== 'string' || jsonString.length > IMPORT_MAX_BYTES) {
       return { ok: false, error: 'That file is too big to import (the limit is 25 MB).' };
     }
@@ -1286,6 +1473,7 @@ const AteWithMeStorage = (() => {
   }
 
   async function assignEntryToTrip(entryId, tripId) {
+    journalChangedHere();
     const { error } = await AteWithMeWrites.write(
       () => supabaseClient.from('entries').update({ trip_id: tripId }).eq('id', entryId),
       { idempotent: true }
@@ -1604,6 +1792,7 @@ const AteWithMeStorage = (() => {
   return {
     newId,
     getCurrentUserId: currentUserId,
+    clearLocalCopies,
     recommendedPlaces,
     listWishes,
     createWish,

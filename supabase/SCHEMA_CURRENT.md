@@ -1,6 +1,6 @@
 # The database as it is now
 
-*Generated 2026-10-22 from the beta stage, which is production plus migrations 038 to 044 (not yet applied to production; the
+*Generated 2026-10-22 from the beta stage, which is production plus migrations 038 to 045 (not yet applied to production; the
 difference is listed by `scripts/compare_structure.py`). Regenerate it after every migration (see "How this file is made" at the
 bottom). Audit item 4.9: there was no single current description of the data model.*
 
@@ -822,6 +822,7 @@ The list of functions a signed-in person can call is pinned by the test kit (the
 * `bb_my_access()`: am I an admin, and what role do I have
 * `bb_recommend_places(city)`: places my circle rated well in a city
 * `email_domain_allowed(email)`: is this email address from a service we accept (also callable before sign-in)
+* `journal_digest()`: how many meals I can see and a fingerprint of all their content, so a page can tell whether its saved copy of my journal is still current (runs as me, not with special rights; migration 045)
 
 ### Helpers the row rules use (callable, but they only answer about the asker)
 

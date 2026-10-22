@@ -217,3 +217,41 @@ test('sign-in and sign-up forms say what is wrong before asking the server', { s
   await b.waitFor(`/can't be used to sign up|regular email/i.test(document.querySelector('#login-status').innerText)`, 'a throwaway address to be refused');
   assert.deepEqual(b.errors, []);
 });
+
+test('moving between pages does not download the journal again, and a change is still seen at once', { skip }, async () => {
+  await resetDemo();
+  await b.eval(`new Promise((resolve) => { const r = indexedDB.deleteDatabase('atewithme-journal'); r.onsuccess = r.onerror = r.onblocked = () => resolve(true); })`);   // earlier tests left a copy
+  const rows = () => b.eval('window.__demoStats ? window.__demoStats.entryRows : -1');
+  await go('entries.html');
+  await b.waitFor(`document.querySelectorAll('#entries-list .entry-card').length === 20`, 'the list');
+  assert.ok((await rows()) > 900, 'the first page downloads the whole journal');
+  await new Promise((r) => setTimeout(r, 400));                  // the copy is written in the background
+  await go('stats.html');
+  await b.waitFor(`document.querySelector('#stats-content') && document.querySelector('#stats-content').innerText.length > 200`, 'the numbers');
+  assert.equal(await rows(), 0, 'the next page used the copy');
+  await go('trips.html');
+  await b.waitFor(`document.querySelectorAll('#trips-list a, #trips-list .ranking-row').length >= 5`, 'the trips');
+  assert.equal(await rows(), 0, 'and so did the one after');
+
+  // log a meal: the very next page must show it (the copy is out of date, so the journal is downloaded again)
+  await go('entry.html');
+  await b.type('#cap-text', 'E2E cache check dish');
+  await b.click('#cap-save-btn');
+  await b.waitFor(`!/entry\\.html/.test(location.pathname)`, 'to leave the form');
+  await go('entries.html');
+  await b.waitFor(`document.querySelectorAll('#entries-list .entry-card').length > 0`, 'the list');
+  assert.ok((await rows()) > 900, 'the journal changed, so it was downloaded again');
+  await b.type('#search-input', 'e2e cache check dish');
+  await b.waitFor(`document.querySelector('#entries-list .entry-card') && document.querySelector('#entries-list .entry-card').innerText.toLowerCase().includes('e2e cache check dish')`, 'the new meal');
+  noErrors();
+});
+
+test('signing out removes the saved copy of the journal', { skip }, async () => {
+  await go('entries.html');
+  await b.waitFor(`document.querySelectorAll('#entries-list .entry-card').length > 0`, 'the list');
+  await new Promise((r) => setTimeout(r, 400));
+  const kept = () => b.eval(`new Promise((resolve) => { const o = indexedDB.open('atewithme-journal'); o.onsuccess = () => { try { const r = o.result.transaction('copies').objectStore('copies').count(); r.onsuccess = () => resolve(r.result); } catch (e) { resolve(-1); } }; o.onerror = () => resolve(-1); })`);
+  assert.ok((await kept()) > 0, 'a copy is kept while signed in');
+  await b.eval(`AteWithMeStorage.clearLocalCopies()`);
+  assert.equal(await kept(), 0, 'and gone after signing out');
+});
