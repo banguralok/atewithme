@@ -1,6 +1,6 @@
 # The database as it is now
 
-*Generated 2026-10-22 from the beta stage, which is production plus migrations 038 to 045 (not yet applied to production; the
+*Generated 2026-10-22 from the beta stage, which is production plus migrations 038 to 046 (not yet applied to production; the
 difference is listed by `scripts/compare_structure.py`). Regenerate it after every migration (see "How this file is made" at the
 bottom). Audit item 4.9: there was no single current description of the data model.*
 
@@ -267,6 +267,32 @@ Who can read or change rows (row security policies):
 
 Triggers:
 - rate_limit_events (BEFORE INSERT → rate_limit_guard('events', 'user_id', 'id'))
+
+### `family_members` (row security on, no policy: closed to the app; only the triggers below write it)
+
+The database's own copy of each person's family list. The app keeps reading and writing the list inside `profiles.family_members`;
+saving the profile copies it here (migration 046). Deleting the person deletes these rows. A removed member's id is taken out of the
+person's meals, and a meal can only name members of its own owner.
+
+| column | type | | default |
+|---|---|---|---|
+| owner_id | uuid | required |  |
+| id | text | required |  |
+| relationship | text |  |  |
+| name | text |  |  |
+| birthday | date |  |  |
+| anniversary | date |  |  |
+| sort_order | integer | required | 0 |
+
+Rules the database enforces:
+- family_members_pkey: PRIMARY KEY (owner_id, id)
+- family_members_owner_id_fkey: FOREIGN KEY (owner_id) REFERENCES profiles(id) ON DELETE CASCADE
+- id 1 to 64 characters; relationship and name at most 250
+
+Triggers:
+- on `profiles` (AFTER INSERT OR UPDATE OF family_members → sync_family_members)
+- on `family_members` (AFTER DELETE → scrub_removed_family_member)
+- on `entries` (BEFORE INSERT OR UPDATE OF companion_family_ids, owner_id → scrub_entry_family_ids)
 
 ### `invites` (row security on)
 
@@ -867,6 +893,7 @@ The list of functions a signed-in person can call is pinned by the test kit (the
 * `sync_profile_directory`: keep the directory copy of name and avatar
 * `forget_departing_person`: when a person is erased, remove notifications that carry their name from other people's inboxes
 * `audit_admin_change / audit_log_append_only`: write one audit row per admin action; refuse any edit or delete of the log
+* `sync_family_members()`, `scrub_removed_family_member()`, `scrub_entry_family_ids()`: keep `family_members` in step with the profile's list and keep meals from naming family that is not there (migration 046)
 
 ## Storage
 

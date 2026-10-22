@@ -64,7 +64,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:7bba3983b9a488de'::text $k$;
+language sql immutable as $k$ select 'sha256:46c5928121c695af'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -2239,6 +2239,188 @@ begin
                select (not p.prosecdef)::text from pg_proc p where p.proname = 'journal_digest' and p.pronamespace = 'public'::regnamespace), 'true')
           || test_harness.line('045: and its search path is pinned', (
                select (coalesce(p.proconfig::text, '') like '%search_path%')::text from pg_proc p where p.proname = 'journal_digest' and p.pronamespace = 'public'::regnamespace), 'true');
+      end;
+    end if;
+
+    -- ---------- family members have a real table, and a meal names only its own owner's family (046, audit 4.6) ----------
+    -- The app keeps writing the profile's list; the database copies it into public.family_members, removes a removed member's id from the
+    -- person's meals, and drops ids that match nobody when a meal is saved. Nothing a person sees may change.
+    if to_regclass('public.family_members') is not null then
+      declare
+        f1 constant uuid := 'b2000000-0000-4000-8000-000000000001';   -- the owner of the family
+        f2 constant uuid := 'b2000000-0000-4000-8000-000000000002';   -- another person (uses the same member id on purpose)
+        f3 constant uuid := 'b2000000-0000-4000-8000-000000000003';   -- who a meal is handed to
+        fe1 constant uuid := 'b2100000-0000-4000-8000-000000000001';
+        fe2 constant uuid := 'b2100000-0000-4000-8000-000000000002';
+        fe3 constant uuid := 'b2100000-0000-4000-8000-000000000003';
+        fe4 constant uuid := 'b2100000-0000-4000-8000-000000000004';
+        fe5 constant uuid := 'b2100000-0000-4000-8000-000000000005';
+        fe6 constant uuid := 'b2100000-0000-4000-8000-000000000006';
+        t_before timestamptz;
+        v_got text;
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id) values (f1), (f2), (f3);
+        update public.rate_limits set per_hour = 1000, per_day = 10000 where key in ('entries');
+
+        -- the app saves the profile with its list (here as the person, through the same rule the app is under)
+        v_got := test_harness.as_user(f1, 'authenticated', $q$with u as (update public.profiles set family_members = '[
+            {"id":"m-ayaan","relationship":"son","name":"Ayaan","birthday":"2004-09-19","anniversary":null},
+            {"id":"m-priya","relationship":"spouse","name":"Priya","birthday":"1978-06-02","anniversary":"2001-02-14"},
+            {"id":"m-dev","relationship":"cousin","name":"Dev","birthday":"2026-02-31"}]'::jsonb where id = auth.uid() returning 1) select count(*)::text from u$q$);
+        v_rep := v_rep
+          || test_harness.line('046: saving the profile with three family members works', v_got, '1')
+          || test_harness.line('046: ...and the table holds the three, in the order the person had them', (
+               select string_agg(id, ',' order by sort_order) from public.family_members where owner_id = f1), 'm-ayaan,m-priya,m-dev')
+          || test_harness.line('046: ...with what was saved (a son, a birthday, an anniversary)', (
+               select string_agg(relationship || ':' || name || ':' || coalesce(birthday::text, '-') || ':' || coalesce(anniversary::text, '-'), ' | ' order by sort_order)
+                 from public.family_members where owner_id = f1),
+               'son:Ayaan:2004-09-19:- | spouse:Priya:1978-06-02:2001-02-14 | cousin:Dev:-:-')
+          || test_harness.line('046: a date that is not a date (31 February) becomes no date, not an error', (
+               select (birthday is null)::text from public.family_members where owner_id = f1 and id = 'm-dev'), 'true');
+
+        -- meals say who was there by id; ids that are not this owner's family are dropped when the meal is saved
+        insert into public.entries (id, owner_id, status, food, place_name, ate_on, companion_family_ids, updated_at) values
+          (fe1, f1, 'complete', 'family dish 1', 'Place 046', current_date, array['m-ayaan', 'm-priya'], '2026-03-01T00:00:00Z'),
+          (fe2, f1, 'complete', 'family dish 2', 'Place 046', current_date, array['m-priya'], '2026-03-02T00:00:00Z'),
+          (fe3, f1, 'complete', 'family dish 3', 'Place 046', current_date, array['m-ayaan', 'ghost', 'm-priya', 'ghost-2'], '2026-03-03T00:00:00Z'),
+          (fe4, f2, 'complete', 'other person''s dish', 'Place 046', current_date, array['m-ayaan', 'm-priya'], '2026-03-04T00:00:00Z');
+        v_rep := v_rep
+          || test_harness.line('046: a meal keeps the family members that exist, in order, and loses the ones that do not', (
+               select array_to_string(companion_family_ids, ',') from public.entries where id = fe3), 'm-ayaan,m-priya')
+          || test_harness.line('046: a meal cannot name somebody else''s family member', (
+               select cardinality(companion_family_ids)::text from public.entries where id = fe4), '0')
+          || test_harness.line('046: a meal with no family is untouched', (
+               select array_to_string(companion_family_ids, ',') from public.entries where id = fe2), 'm-priya');
+
+        -- changing a name keeps the member and the meals
+        v_got := test_harness.as_user(f1, 'authenticated', $q$with u as (update public.profiles set family_members = '[
+            {"id":"m-priya","relationship":"spouse","name":"Priya","birthday":"1978-06-02","anniversary":"2001-02-14"},
+            {"id":"m-ayaan","relationship":"son","name":"Ayaan R","birthday":"2004-09-19"},
+            {"id":"m-dev","relationship":"cousin","name":"Dev"}]'::jsonb where id = auth.uid() returning 1) select count(*)::text from u$q$);
+        v_rep := v_rep
+          || test_harness.line('046: editing a name changes the row and keeps the member', (select name from public.family_members where owner_id = f1 and id = 'm-ayaan'), 'Ayaan R')
+          || test_harness.line('046: putting the members in a new order is kept', (select string_agg(id, ',' order by sort_order) from public.family_members where owner_id = f1), 'm-priya,m-ayaan,m-dev')
+          || test_harness.line('046: ...and the meals still name them', (select array_to_string(companion_family_ids, ',') from public.entries where id = fe1), 'm-ayaan,m-priya');
+
+        -- another person using the same member id: their own, separate
+        v_got := test_harness.as_user(f2, 'authenticated', $q$with u as (update public.profiles set family_members = '[{"id":"m-priya","relationship":"friend","name":"Other Priya"}]'::jsonb where id = auth.uid() returning 1) select count(*)::text from u$q$);
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into public.entries (id, owner_id, status, food, place_name, ate_on, companion_family_ids) values
+          (fe5, f2, 'complete', 'other family dish', 'Place 046', current_date, array['m-priya']);
+        v_rep := v_rep
+          || test_harness.line('046: the same member id for two people makes two rows', (select count(*)::text from public.family_members where id = 'm-priya'), '2')
+          || test_harness.line('046: ...and each person''s meals follow their own', (select array_to_string(companion_family_ids, ',') from public.entries where id = fe5), 'm-priya');
+
+        -- removing a family member: the row goes, their id goes from the person's meals, and nothing else about the meals changes
+        select updated_at into t_before from public.entries where id = fe1;
+        v_got := test_harness.as_user(f1, 'authenticated', $q$with u as (update public.profiles set family_members = '[
+            {"id":"m-priya","relationship":"spouse","name":"Priya","birthday":"1978-06-02","anniversary":"2001-02-14"},
+            {"id":"m-dev","relationship":"cousin","name":"Dev"}]'::jsonb where id = auth.uid() returning 1) select count(*)::text from u$q$);
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        v_rep := v_rep
+          || test_harness.line('046: removing a family member removes their row', (select string_agg(id, ',' order by sort_order) from public.family_members where owner_id = f1), 'm-priya,m-dev')
+          || test_harness.line('046: ...and their id from every one of the person''s meals', (
+               select string_agg(array_to_string(companion_family_ids, ','), ' | ' order by id) from public.entries where id in (fe1, fe2, fe3)), 'm-priya | m-priya | m-priya')
+          || test_harness.line('046: ...without changing the meal''s edited time (the journal does not reorder)', (
+               select (updated_at = t_before)::text from public.entries where id = fe1), 'true')
+          || test_harness.line('046: ...and without touching another person''s family or meals', (
+               select count(*)::text from public.family_members where owner_id = f2 and id = 'm-priya'), '1')
+          || test_harness.line('046: ...or their meals that use the same id', (select array_to_string(companion_family_ids, ',') from public.entries where id = fe5), 'm-priya');
+
+        -- a profile with odd items still saves; only the sound ones are copied
+        v_got := test_harness.as_user(f1, 'authenticated', $q$with u as (update public.profiles set family_members = '[
+            {"id":"m-ok","name":"First"}, {"name":"no id"}, "a string", {"id":5}, {"id":""}, {"id":"m-ok","name":"Last one wins"},
+            {"id":"m-long-$q$ || repeat('x', 80) || $q$"}, {"id":"m-nulls","name":null,"relationship":null,"birthday":null}]'::jsonb where id = auth.uid() returning 1) select count(*)::text from u$q$);
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        v_rep := v_rep
+          || test_harness.line('046: a profile with odd items still saves', v_got, '1')
+          || test_harness.line('046: ...only the sound items are copied; for a repeated id the last one wins', (
+               select string_agg(id || '=' || coalesce(name, '-'), ',' order by id) from public.family_members where owner_id = f1), 'm-nulls=-,m-ok=Last one wins')
+          || test_harness.line('046: ...and meals that named the members no longer in the list lose them', (
+               select string_agg(cardinality(companion_family_ids)::text, ',' order by id) from public.entries where id in (fe1, fe2, fe3)), '0,0,0')
+          || test_harness.line('046: ...while another person''s meal that uses a removed member''s id is left alone', (
+               select array_to_string(companion_family_ids, ',') from public.entries where id = fe5), 'm-priya');
+
+        -- saving another part of the profile leaves the family alone
+        v_got := test_harness.as_user(f1, 'authenticated', $q$with u as (update public.profiles set name = 'Renamed 046' where id = auth.uid() returning 1) select count(*)::text from u$q$);
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        v_rep := v_rep || test_harness.line('046: saving only the name does not touch the family', (select count(*)::text from public.family_members where owner_id = f1), '2');
+
+        -- a meal handed to someone else (a deleted account's shared meal) leaves the old owner's family behind
+        update public.profiles set family_members = '[{"id":"m-hand","relationship":"son","name":"Handed"}]'::jsonb where id = f1;
+        insert into public.entries (id, owner_id, status, food, place_name, ate_on, companion_family_ids) values
+          (fe6, f1, 'complete', 'handed dish', 'Place 046', current_date, array['m-hand']);
+        v_rep := v_rep || test_harness.line('046: (setup) the meal names the member', (select array_to_string(companion_family_ids, ',') from public.entries where id = fe6), 'm-hand');
+        update public.entries set owner_id = f3 where id = fe6;
+        v_rep := v_rep || test_harness.line('046: a meal handed to a new owner no longer names the old owner''s family', (select cardinality(companion_family_ids)::text from public.entries where id = fe6), '0');
+
+        -- meals already holding ids that match nobody (from before this existed) are cleaned by the one-time statement in the migration
+        alter table public.entries disable trigger entries_scrub_family_ids;
+        update public.entries set companion_family_ids = array['m-hand', 'long-gone'] where id = fe1;
+        alter table public.entries enable trigger entries_scrub_family_ids;
+        update public.entries e
+           set companion_family_ids = e.companion_family_ids
+         where cardinality(e.companion_family_ids) > 0
+           and exists (select 1 from unnest(e.companion_family_ids) x
+                        where not exists (select 1 from public.family_members f where f.owner_id = e.owner_id and f.id = x));
+        v_rep := v_rep
+          || test_harness.line('046: the clean-up of old dangling ids keeps the real member and drops the other', (select array_to_string(companion_family_ids, ',') from public.entries where id = fe1), 'm-hand')
+          || test_harness.line('046: (setup) the clean-up leaves nothing dangling anywhere on this project', (
+               select count(*)::text from public.entries e where cardinality(e.companion_family_ids) > 0
+                  and exists (select 1 from unnest(e.companion_family_ids) x where not exists (select 1 from public.family_members f where f.owner_id = e.owner_id and f.id = x))), '0');
+
+        -- the one-time copy in the migration, run against lists written before the table existed (the sync is switched off to stand in for "before")
+        alter table public.profiles disable trigger profiles_sync_family;
+        update public.profiles set family_members = '[{"id":"old-1","relationship":"daughter","name":"Old One","birthday":"2010-05-05"},{"id":"old-2","name":"Old Two"},{"name":"no id"},"odd"]'::jsonb where id = f2;
+        alter table public.profiles enable trigger profiles_sync_family;
+        insert into public.family_members (owner_id, id, relationship, name, birthday, anniversary, sort_order)
+        select distinct on (p.id, el ->> 'id')
+               p.id, el ->> 'id',
+               left(nullif(btrim(case when jsonb_typeof(el -> 'relationship') = 'string' then el ->> 'relationship' end), ''), 250),
+               left(nullif(btrim(case when jsonb_typeof(el -> 'name') = 'string' then el ->> 'name' end), ''), 250),
+               case when jsonb_typeof(el -> 'birthday') = 'string' and (el ->> 'birthday') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then public.family_safe_date(el ->> 'birthday') end,
+               case when jsonb_typeof(el -> 'anniversary') = 'string' and (el ->> 'anniversary') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' then public.family_safe_date(el ->> 'anniversary') end,
+               ord::integer
+          from public.profiles p, jsonb_array_elements(case when jsonb_typeof(p.family_members) = 'array' then p.family_members else '[]'::jsonb end) with ordinality as t(el, ord)
+         where jsonb_typeof(el) = 'object' and jsonb_typeof(el -> 'id') = 'string' and char_length(el ->> 'id') between 1 and 64
+         order by p.id, el ->> 'id', ord desc
+        on conflict (owner_id, id) do nothing;
+        v_rep := v_rep
+          || test_harness.line('046: the one-time copy brings in the old lists (the sound items only)', (
+               select count(*)::text from public.family_members where owner_id = f2 and id in ('old-1', 'old-2')), '2')
+          || test_harness.line('046: ...with what they held', (
+               select relationship || ':' || name || ':' || birthday::text from public.family_members where owner_id = f2 and id = 'old-1'), 'daughter:Old One:2010-05-05');
+
+        -- nobody outside can read or write the table, or call the functions behind it
+        v_rep := v_rep
+          || test_harness.line('046: the signed in cannot read the table', test_harness.as_user(f1, 'authenticated', 'select count(*)::text from public.family_members'), 'ERR:42501')
+          || test_harness.line('046: the signed out cannot either', test_harness.as_user(null, 'anon', 'select count(*)::text from public.family_members'), 'ERR:42501')
+          || test_harness.line('046: nobody can write to it directly', test_harness.as_user(f1, 'authenticated',
+               format($q$with i as (insert into public.family_members (owner_id, id, name) values (%L, 'sneaky', 'x') returning 1) select count(*)::text from i$q$, f1)), 'ERR:42501')
+          || test_harness.line('046: the functions behind it cannot be called from outside', (
+               select bool_or(has_function_privilege(r, fn, 'execute'))::text
+                 from (values ('anon'), ('authenticated')) x(r),
+                      (values ('public.sync_family_members()'), ('public.scrub_removed_family_member()'), ('public.scrub_entry_family_ids()'), ('public.family_safe_date(text)')) y(fn)), 'false')
+          || test_harness.line('046: the table has row security on and no policy', (
+               select c.relrowsecurity::text || '/' || (select count(*) from pg_policies where schemaname = 'public' and tablename = 'family_members')::text
+                 from pg_class c where c.oid = 'public.family_members'::regclass), 'true/0');
+
+        -- erasing the person takes the family with them, with no error, whatever order the platform deletes things in
+        insert into public.entries (id, owner_id, status, food, place_name, ate_on, companion_family_ids) values
+          ('b2100000-0000-4000-8000-000000000009', f1, 'complete', 'erase dish', 'Place 046', current_date, array['m-hand']);
+        begin
+          delete from auth.users where id = f1;
+          v_got := 'ok';
+        exception when others then v_got := 'ERR:' || sqlstate || ' ' || sqlerrm; end;
+        v_rep := v_rep
+          || test_harness.line('046: erasing a person who has family members works', v_got, 'ok')
+          || test_harness.line('046: ...and no family rows of theirs remain', (select count(*)::text from public.family_members where owner_id = f1), '0');
       end;
     end if;
 
