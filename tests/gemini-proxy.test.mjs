@@ -5,14 +5,15 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import {
-  handleRequest, shapeProblem, aiPaused, MAX_BODY_BYTES, DAILY_AI_LIMIT,
+  handleRequest, shapeProblem, aiPaused, MAX_BODY_BYTES, DAILY_AI_LIMIT, GEMINI_MODEL,
+  originAllowed, corsFor, modelFor,
 } from '../supabase/functions/gemini-proxy/core.mjs';
 
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
 // ---------- a fake Supabase + Gemini around the proxy ----------
 function setup({ env = {}, used = 0, slotFails = false, gemini } = {}) {
-  const calls = { slot: [], gemini: [] };
+  const calls = { slot: [], gemini: [], geminiHeaders: [] };
   let count = used;
   const e = { GEMINI_API_KEY: 'k', SUPABASE_URL: 'https://x.supabase.co', SUPABASE_ANON_KEY: 'anon', ...env };
   const fakeFetch = async (url, init) => {
@@ -25,6 +26,7 @@ function setup({ env = {}, used = 0, slotFails = false, gemini } = {}) {
       return Response.json({ ok: true, used: count, limit });
     }
     calls.gemini.push({ url: String(url), body: JSON.parse(init.body), signal: init.signal });
+    calls.geminiHeaders.push(init.headers || {});
     if (gemini) return gemini(url, init);
     return Response.json({ candidates: [{ content: { parts: [{ text: 'hello' }] } }] });
   };
@@ -297,4 +299,90 @@ test('an unknown limit still gives a plain, honest message', () => {
   const { ai } = loadAi();
   assert.match(ai.friendlyErrorMessage({ code: 'DAILY_CAP' }), /^You've used today's AI requests\. They come back at /);
   assert.match(ai.friendlyErrorMessage({ code: 'DAILY_CAP', limit: 1 }), /^You've used today's AI request\. /);
+});
+
+// ---------- the key stays out of the address (audit 7.14) ----------
+test('the Gemini key travels in a header, never in the address', async () => {
+  const s = setup({ env: { GEMINI_API_KEY: 'sekrit-key-123' } });
+  await s.call(TEXT);
+  const sent = s.calls.gemini[0];
+  assert.doesNotMatch(sent.url, /key=|sekrit-key-123/);
+  assert.equal(sent.url, `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`);
+  assert.equal(s.calls.geminiHeaders[0]['x-goog-api-key'], 'sekrit-key-123');
+});
+
+// ---------- the model is a setting (audit 8.5) ----------
+test('GEMINI_MODEL changes the model with no code change; a bad name is ignored', async () => {
+  const set = setup({ env: { GEMINI_MODEL: 'gemini-9-flash' } });
+  await set.call(TEXT);
+  assert.match(set.calls.gemini[0].url, /\/models\/gemini-9-flash:generateContent$/);
+  for (const bad of ['../../etc', 'x?key=1', 'a/b', 'gem ini', '-lead', '', 'x'.repeat(80), 'm:generateContent#']) {
+    assert.equal(modelFor((k) => ({ GEMINI_MODEL: bad }[k])), GEMINI_MODEL, `rejected: ${bad}`);
+  }
+  assert.equal(modelFor(() => undefined), GEMINI_MODEL);
+  assert.equal(modelFor((k) => ({ GEMINI_MODEL: '  gemini-3.6-pro  ' }[k])), 'gemini-3.6-pro');
+});
+
+test('a retired main model falls back once, only when a fallback was chosen, without a second allowance', async () => {
+  const gone = () => new Response(JSON.stringify({ error: { message: 'models/gemini-old is not found for API version v1beta' } }), { status: 404 });
+  const urls = [];
+  const gemini = (url) => { urls.push(String(url)); return /gemini-old/.test(String(url)) ? gone() : Response.json({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }); };
+  const withFallback = setup({ env: { GEMINI_MODEL: 'gemini-old', GEMINI_FALLBACK_MODEL: 'gemini-new' }, gemini });
+  const out = await withFallback.call(TEXT);
+  assert.equal(out.ok, true);
+  assert.equal(urls.length, 2);
+  assert.match(urls[1], /models\/gemini-new:generateContent$/);
+  assert.equal(withFallback.used(), 1, 'one allowance for one request');
+
+  urls.length = 0;
+  const without = setup({ env: { GEMINI_MODEL: 'gemini-old' }, gemini });
+  const none = await without.call(TEXT);
+  assert.equal(none.ok, false);
+  assert.equal(none.status, 404);
+  assert.equal(urls.length, 1, 'no fallback chosen: no second call');
+});
+
+test('the fallback is not tried for other failures (a bad key, a busy service)', async () => {
+  const urls = [];
+  const gemini = (url) => { urls.push(String(url)); return new Response('{"error":{"message":"API key not valid"}}', { status: 400 }); };
+  const s = setup({ env: { GEMINI_FALLBACK_MODEL: 'gemini-new' }, gemini });
+  const out = await s.call(TEXT);
+  assert.equal(out.status, 400);
+  assert.equal(urls.length, 1);
+});
+
+// ---------- who may call it from a browser (audit 16.5) ----------
+test('only the app\'s own addresses (and a developer\'s machine) are allowed to read the answer', () => {
+  const yes = ['https://atewithme.netlify.app', 'https://atewithme.com', 'https://www.atewithme.com',
+    'https://beta--atewithme.netlify.app', 'https://deploy-preview-12--atewithme.netlify.app',
+    'http://localhost:5174', 'http://localhost', 'http://127.0.0.1:5175'];
+  const no = ['https://evil.example', 'https://atewithme.netlify.app.evil.example', 'http://atewithme.netlify.app',
+    'https://atewithme.com.evil.example', 'https://evilatewithme.com', 'https://x.evil.example--atewithme.netlify.app',
+    'https://localhost:5174', 'http://localhost.evil.example', 'https://evilatewithme.netlify.app', 'https://a.b--atewithme.netlify.app', 'http://localhost:99999999', 'null', '', undefined, null, 'https://atewithme.netlify.app/'];
+  for (const o of yes) assert.equal(originAllowed(o), true, o);
+  for (const o of no) assert.equal(originAllowed(o), false, String(o));
+  assert.equal(originAllowed('https://extra.example', 'https://extra.example, https://b.example'), true);
+  assert.equal(originAllowed('https://other.example', 'https://extra.example'), false);
+});
+
+test('the answer names the caller\'s address only when it is allowed; a stranger gets no permission header', async () => {
+  const run = async (origin) => {
+    const e = { GEMINI_API_KEY: 'k', SUPABASE_URL: 'https://x.supabase.co', SUPABASE_ANON_KEY: 'a' };
+    const fetchStub = async (url) => (String(url).includes('ai_take_slot') ? Response.json({ ok: true, used: 1, limit: 5 }) : Response.json({ candidates: [] }));
+    const headers = { authorization: 'Bearer t', 'content-type': 'application/json', ...(origin ? { origin } : {}) };
+    const res = await handleRequest(new Request('https://x.supabase.co/f', { method: 'POST', headers, body: JSON.stringify(TEXT) }), { env: (k) => e[k], fetch: fetchStub });
+    return res.headers;
+  };
+  assert.equal((await run('https://atewithme.netlify.app')).get('access-control-allow-origin'), 'https://atewithme.netlify.app');
+  assert.equal((await run('https://evil.example')).get('access-control-allow-origin'), null);
+  assert.equal((await run(undefined)).get('access-control-allow-origin'), null, 'not a browser: nothing to allow');
+  assert.equal((await run('https://evil.example')).get('vary'), 'Origin');
+  assert.notEqual((await run('https://atewithme.netlify.app')).get('access-control-allow-origin'), '*');
+});
+
+test('the preflight answer follows the same rule', async () => {
+  const pre = (origin) => handleRequest(new Request('https://x.supabase.co/f', { method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'POST' } }), { env: () => undefined, fetch });
+  assert.equal((await pre('https://atewithme.com')).headers.get('access-control-allow-origin'), 'https://atewithme.com');
+  assert.equal((await pre('https://evil.example')).headers.get('access-control-allow-origin'), null);
+  assert.equal(corsFor(new Request('https://x', { headers: { origin: 'https://evil.example' } }), () => undefined)['Access-Control-Allow-Origin'], undefined);
 });

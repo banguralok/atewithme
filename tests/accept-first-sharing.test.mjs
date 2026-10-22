@@ -15,7 +15,7 @@ const VALUE_CHECKS = code(read('supabase/migrations/030_value_checks.sql'));
 const NOTIFICATIONS = read('js/notifications.js');
 const ENTRY_VIEW = read('js/entry-view.js');
 const STORAGE = read('js/storage.js');
-const EDGE_FUNCTION = read('supabase/functions/run-scheduled-deletions/index.ts');
+const EDGE_FUNCTION = read('supabase/functions/run-scheduled-deletions/core.mjs');
 
 // ---------- the app calls the database the way the migration expects ----------
 function recordingClient() {

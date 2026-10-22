@@ -89,7 +89,7 @@ test('every outside service the code talks to is named in the policy', () => {
 test('the numbers in the pages are the numbers in the code', () => {
   const ai = Number(/export const DAILY_AI_LIMIT = (\d+);/.exec(read('supabase/functions/gemini-proxy/core.mjs'))[1]);
   for (const page of ['privacy', 'terms']) assert.match(WORDS[page], new RegExp(`currently ${ai} a day`), `${page}: AI allowance`);
-  const grace = Number(/const GRACE_PERIOD_DAYS = (\d+);/.exec(read('supabase/functions/run-scheduled-deletions/index.ts'))[1]);
+  const grace = Number(/const GRACE_PERIOD_DAYS = (\d+);/.exec(read('supabase/functions/run-scheduled-deletions/core.mjs'))[1]);
   assert.match(WORDS.privacy, new RegExp(`erased ${grace} days later`));
   assert.match(WORDS.privacy, new RegExp(`Deleting takes ${grace} days`));
   assert.match(WORDS.terms, new RegExp(`Deleting takes ${grace} days`));
@@ -119,7 +119,9 @@ test('the privacy policy covers each thing the app collects that a person might 
     ['operator has technical access', /technical access to the database and files/],
     ['no backups today', /do not currently keep separate backups/],
     ['shared entries are handed over on deletion', /handed over in full/],
-    ['invitation records are kept', /Invitation records[^.]*are kept without a link to you/],
+    ['invitations are deleted with the account', /the invitations you sent and any invitation you accepted \(with the phone number or email address in them\)/],
+    ['photos of deleted entries go', /When you delete an entry, its photos are removed from storage within a week/],
+    ['leftover photos and notifications about the person go', /photos left over from entries you had deleted earlier, and the notifications other people received about you/],
     ['no advertising', /do not show ads/],
     ['browser storage', /offline copy of some pages and files/],
     ['rights by email within 30 days', /answer within 30 days/],

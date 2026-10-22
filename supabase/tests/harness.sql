@@ -64,7 +64,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:253d3c4e5ec3c070'::text $k$;
+language sql immutable as $k$ select 'sha256:30d50d4cd16c246c'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -283,7 +283,7 @@ begin
       || test_harness.line('sweep: an ordinary person sees no runs through the admin reader', test_harness.as_user(b, 'authenticated',
            'select count(*)::text from public.admin_last_job_runs()'), '0')
       || test_harness.line('sweep: an admin sees the run through the admin reader', test_harness.as_user(z, 'authenticated',
-           $q$select count(*)::text from public.admin_last_job_runs() where triggered_by = 'cron' and started_at > now() - interval '1 minute'$q$), '1')
+           $q$select count(*)::text from public.admin_last_job_runs() where triggered_by = 'cron' and started_at = now()$q$), '1')
       || test_harness.line('sweep: the signed-out cannot call the admin reader', test_harness.as_user(null, 'anon',
            'select count(*)::text from public.admin_last_job_runs()'), 'ERR:42501')
       || test_harness.line('sweep: a signed-in person cannot call the secret check', test_harness.as_user(b, 'authenticated',
@@ -1447,6 +1447,141 @@ begin
           v_got := 'ok';
         exception when others then v_got := 'ERR:' || sqlstate; end;
         v_rep := v_rep || test_harness.line('038: an age under 13 can never be recorded', v_got, 'ERR:23514');
+      end;
+    end if;
+
+    -- ---------- erasing an account leaves nothing of the person behind (039) ----------
+    if to_regprocedure('public.orphan_photo_paths(interval, integer, boolean)') is not null then
+      declare
+        d1 constant uuid := 'a9000000-0000-4000-8000-000000000001';   -- the person who is erased
+        d2 constant uuid := 'a9000000-0000-4000-8000-000000000002';   -- the person who stays
+        d3 constant uuid := 'a9000000-0000-4000-8000-000000000003';   -- the person who claims an invitation, then leaves
+        de1 constant uuid := 'a9100000-0000-4000-8000-000000000001';  -- an entry that exists
+        de2 constant uuid := 'a9100000-0000-4000-8000-000000000002';  -- an entry that does not
+        v_got text;
+        v_list text;
+        v_n integer;
+        v_all integer;
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id) values (d1), (d2), (d3);
+        insert into public.entries (id, owner_id, food) values (de1, d1, 'Test dish');
+
+        -- 1. invitations go with either person
+        insert into public.invites (invited_by, invited_email, channel) values (d1, 'friend-one-039@example.invalid', 'email');
+        insert into public.invites (invited_by, invited_phone, channel) values (d1, '+15559390001', 'sms');
+        insert into public.invites (invited_by, invited_email, channel, claimed_by, claimed_at, status) values (d2, 'claimer-039@example.invalid', 'email', d3, now(), 'claimed');
+        insert into public.invites (invited_by, invited_phone, channel) values (d2, '+15559390002', 'sms');
+        v_rep := v_rep
+          || test_harness.line('039: before anyone leaves, four invitations exist', (select count(*)::text from public.invites where invited_by in (d1, d2)), '4')
+          || test_harness.line('039: the invitation links cascade (sender and claimer)', (
+               select string_agg(a.attname || '=' || c.confdeltype::text, ',' order by a.attname)
+                 from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
+                where c.conrelid = 'public.invites'::regclass and c.contype = 'f' and a.attname in ('invited_by', 'claimed_by')), 'claimed_by=c,invited_by=c');
+        delete from auth.users where id = d1;
+        v_rep := v_rep || test_harness.line('039: the invitations a person sent go when they go', (select count(*)::text from public.invites where invited_email = 'friend-one-039@example.invalid' or invited_phone = '+15559390001'), '0');
+        v_rep := v_rep || test_harness.line('039: ...invitations other people sent stay', (select count(*)::text from public.invites where invited_by = d2), '2');
+        delete from auth.users where id = d3;
+        v_rep := v_rep || test_harness.line('039: an invitation someone claimed goes when the claimer goes (their email is theirs)', (select count(*)::text from public.invites where invited_email = 'claimer-039@example.invalid'), '0');
+        v_rep := v_rep || test_harness.line('039: ...the sender''s unclaimed invitation stays', (select count(*)::text from public.invites where invited_phone = '+15559390002'), '1');
+
+        -- 2. a departing person's name leaves other people's inboxes (needs a fresh person)
+        insert into auth.users (id) values (d1), (d3);
+        insert into public.notifications (user_id, type, other_user_id, message) values
+          (d2, 'reaction', d1, '❤️ Departing loved your dish'),
+          (d2, 'share_request', d1, '👥 Departing wants to share a meal with you'),
+          (d2, 'entry_transferred', d1, '📖 "Dish" is now fully yours. Its owner closed their account.'),
+          (d2, 'nudge_week', null, 'A nudge with nobody in it'),
+          (d3, 'reaction', d2, '❤️ Staying loved your dish'),
+          (d1, 'reaction', d2, '❤️ Staying loved your dish (to the person who leaves)');
+        v_rep := v_rep || test_harness.line('039: before the person leaves, their inbox has things from them', (select count(*)::text from public.notifications where other_user_id = d1), '3');
+        delete from auth.users where id = d1;
+        v_rep := v_rep
+          || test_harness.line('039: what was about them is gone from other inboxes (reaction, request)', (select count(*)::text from public.notifications where user_id = d2 and type in ('reaction', 'share_request')), '0')
+          || test_harness.line('039: "this entry is now fully yours" stays, unlinked', (select count(*)::text from public.notifications where user_id = d2 and type = 'entry_transferred' and other_user_id is null), '1')
+          || test_harness.line('039: ...and a nudge with nobody in it stays', (select count(*)::text from public.notifications where user_id = d2 and type = 'nudge_week'), '1')
+          || test_harness.line('039: notifications about other people are untouched', (select count(*)::text from public.notifications where user_id = d3 and other_user_id = d2), '1')
+          || test_harness.line('039: the person''s own inbox went with them', (select count(*)::text from public.notifications where user_id = d1), '0')
+          || test_harness.line('039: the departing-person trigger runs before the delete', (
+               select (t.tgtype & 2 = 2)::text || '/' || (t.tgtype & 8 = 8)::text from pg_trigger t where t.tgname = 'a_forget_departing_person' and t.tgrelid = 'public.profiles'::regclass), 'true/true')
+          || test_harness.line('039: it cannot be called from outside', (
+               select bool_or(has_function_privilege(r, 'public.forget_departing_person()', 'execute'))::text from (values ('anon'), ('authenticated')) x(r)), 'false');
+
+        -- 2b. a person who is blocked, with a pending request to the blocker, can still be erased
+        insert into auth.users (id) values (d1);
+        insert into public.entries (id, owner_id, food) values (de2, d1, 'Requested dish');
+        perform set_config('bb.offer', '1', true);
+        insert into public.shares (entry_id, shared_by, shared_with) values (de2, d1, d2);
+        perform set_config('bb.offer', '0', true);
+        insert into public.blocks (blocker_id, blocked_id) values (d2, d1);
+        begin
+          delete from auth.users where id = d1;
+          v_got := 'ok';
+        exception when others then v_got := 'ERR:' || sqlstate || ' ' || sqlerrm; end;
+        v_rep := v_rep
+          || test_harness.line('039: a person blocked by someone they had asked can still be erased', v_got, 'ok')
+          || test_harness.line('039: ...and no request with their name is left in the blocker''s inbox', (select count(*)::text from public.notifications where user_id = d2 and message like '%wants to share a meal%'), '0');
+        delete from public.entries where id = de2;
+
+        -- 3. stored files nobody points to
+        insert into auth.users (id) values (d1);
+        insert into public.entries (id, owner_id, food) values (de1, d1, 'Kept dish') on conflict (id) do nothing;
+        insert into storage.objects (bucket_id, name, created_at) values
+          ('photos', d1 || '/' || de1 || '/live-photo.jpg',   now() - interval '9 days'),   -- the entry exists
+          ('photos', d1 || '/' || de2 || '/gone-photo.jpg',   now() - interval '9 days'),   -- the entry does not
+          ('photos', d1 || '/' || de2 || '/gone-thumb.jpg',   now() - interval '9 days'),
+          ('photos', d1 || '/' || de2 || '/fresh-photo.jpg',  now() - interval '1 hour'),   -- too new to judge
+          ('photos', d1 || '/not-a-uuid/odd.jpg',             now() - interval '9 days'),   -- not our shape
+          ('photos', 'loose-file.jpg',                        now() - interval '9 days');
+        select string_agg(path, ',' order by path) into v_list from public.orphan_photo_paths(interval '3 days', 200, false);
+        v_rep := v_rep
+          || test_harness.line('039: only files whose entry is gone and which are old enough are listed', v_list,
+               d1 || '/' || de2 || '/gone-photo.jpg,' || d1 || '/' || de2 || '/gone-thumb.jpg')
+          || test_harness.line('039: the list can be cut short', (select count(*)::text from public.orphan_photo_paths(interval '3 days', 1, false)), '1')
+          || test_harness.line('039: a silly limit still gives a sensible list', (select count(*)::text from public.orphan_photo_paths(interval '3 days', -5, false)), '1')
+          || test_harness.line('039: an absurdly short age is raised to an hour', (select count(*)::text from public.orphan_photo_paths(interval '0 seconds', 200, false)), '2')
+          || test_harness.line('039: only the daily sweep can ask', (
+               has_function_privilege('anon', 'public.orphan_photo_paths(interval, integer, boolean)', 'execute')::text || '/' ||
+               has_function_privilege('authenticated', 'public.orphan_photo_paths(interval, integer, boolean)', 'execute')::text || '/' ||
+               has_function_privilege('service_role', 'public.orphan_photo_paths(interval, integer, boolean)', 'execute')::text), 'false/false/true');
+        -- the signed-in cannot call it even with a token
+        v_rep := v_rep || test_harness.line('039: a signed-in person is refused', test_harness.as_user(d2, 'authenticated',
+               $q$select count(*)::text from public.orphan_photo_paths()$q$), 'ERR:42501');
+
+        -- the circuit breaker: a long list that looks wrong is not handed over
+        begin
+          insert into storage.objects (bucket_id, name, created_at)
+            select 'photos', d1 || '/' || ('a9200000-0000-4000-8000-' || lpad(g::text, 12, '0')) || '/x.jpg', now() - interval '9 days'
+              from generate_series(1, 150) g;
+          begin
+            select count(*) into v_n from public.orphan_photo_paths(interval '3 days', 200, false);
+            v_got := 'listed ' || v_n;
+          exception when others then v_got := 'ERR:' || sqlstate || ' ' || split_part(sqlerrm, ':', 1); end;
+          v_rep := v_rep || test_harness.line('039: far too many unclaimed files is refused, not listed', v_got, 'ERR:P0001 too_many_unclaimed_files');
+          select count(*) into v_n from public.orphan_photo_paths(interval '3 days', 1000, true);
+          v_rep := v_rep || test_harness.line('039: ...unless someone who looked at them forces it', v_n::text, '152');
+          raise exception 'UNDO_BULK';
+        exception when others then
+          if sqlerrm <> 'UNDO_BULK' then v_rep := v_rep || 'FAIL  039: the bulk files test crashed: ' || sqlerrm || E'\n'; end if;
+        end;
+
+        -- the other guard: files exist and no entry does (only three unclaimed files here, so the long-list rule cannot be what answers)
+        select count(*) into v_all from public.entries;
+        begin
+          insert into storage.objects (bucket_id, name, created_at) values ('photos', d1 || '/' || de2 || '/lonely.jpg', now() - interval '9 days');
+          delete from public.entries;
+          begin
+            select count(*) into v_n from public.orphan_photo_paths(interval '3 days', 200, false);
+            v_got := 'listed ' || v_n;
+          exception when others then v_got := 'ERR:' || sqlstate || ' ' || split_part(sqlerrm, ':', 1); end;
+          raise exception 'UNDO_EMPTY_ENTRIES';
+        exception when others then
+          if sqlerrm <> 'UNDO_EMPTY_ENTRIES' then v_got := 'ERR:' || sqlstate || ' ' || sqlerrm; end if;
+        end;
+        v_rep := v_rep
+          || test_harness.line('039: with files but no entries at all, nothing is listed (a broken database must not look like a clean-up)', v_got, 'ERR:P0001 too_many_unclaimed_files')
+          || test_harness.line('039: ...and that test did not lose any entry', (select count(*)::text from public.entries), v_all::text);
       end;
     end if;
 
