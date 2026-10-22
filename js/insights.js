@@ -57,6 +57,15 @@ function describeDeletionRuns(runs, nowMs) {
   return { text: `✅ Last automatic run: ${stamp}. ${due ? `${done} of ${due} due account(s) erased.` : 'Nothing was due.'}`, warn: false };
 }
 
+// What the AI model line at the top says, from the run log's "ai-model" lines (newest first; migration 048): nothing while the model is
+// fine, a warning from the first failure until a line says it answers again. Pure on purpose, so it is tested without a page.
+function describeAiModel(runs) {
+  const last = (runs || [])[0];
+  if (!last || last.ok !== false) return null;
+  const since = `${new Date(last.started_at).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  return `⚠️ The AI helper has a problem with its model (since ${since}). ${last.error || ''} Fix it by changing GEMINI_MODEL in Supabase › Edge Functions › gemini-proxy › Secrets (no deploy needed); this line clears itself once the model answers again.`.replace(/\s+/g, ' ').trim();
+}
+
 // Signs of abuse (migration 041): one line per flag the database raised.
 const ABUSE_KIND_LABEL = {
   share_burst: 'Many shares at once',
@@ -295,6 +304,16 @@ document.addEventListener('atewithme:ready', async () => {
     }
   }
   refreshLastRuns();
+
+  // the AI model's health, shown only when something is wrong (audit item 8.5)
+  (async () => {
+    try {
+      const { data, error } = await supabaseClient.rpc('admin_last_job_runs', { p_job: 'ai-model' });
+      const said = error ? null : describeAiModel(data || []);
+      const box = document.getElementById('ai-model-status');
+      if (box && said) { box.textContent = said; box.hidden = false; }
+    } catch (e) { /* the line is a courtesy: no line if it cannot be read */ }
+  })();
 
   function setBusy(busy) {
     runDeletionsBtn.disabled = busy;

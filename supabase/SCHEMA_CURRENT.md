@@ -1,6 +1,6 @@
 # The database as it is now
 
-*Generated 2026-10-22 from the beta stage, which is production plus migrations 038 to 047 (not yet applied to production; the
+*Generated 2026-10-22 from the beta stage, which is production plus migrations 038 to 048 (not yet applied to production; the
 difference is listed by `scripts/compare_structure.py`). Regenerate it after every migration (see "How this file is made" at the
 bottom). Audit item 4.9: there was no single current description of the data model.*
 
@@ -369,7 +369,7 @@ Triggers:
 Rules the database enforces:
 - job_runs_detail_check: CHECK ((pg_column_size(detail) < 20000))
 - job_runs_pkey: PRIMARY KEY (id)
-- job_runs_triggered_by_check: CHECK ((triggered_by = ANY (ARRAY['cron'::text, 'manual'::text])))
+- job_runs_triggered_by_check: CHECK ((triggered_by = ANY (ARRAY['cron'::text, 'manual'::text, 'app'::text]))) (migration 048: 'app' is the AI helper's server function writing a line when the AI model is gone or answers again, job 'ai-model')
 
 Indexes:
 - job_runs_job_started_idx on (job, started_at DESC)

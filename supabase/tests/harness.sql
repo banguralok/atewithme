@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:f3d8830d4b4a8677'::text $k$;
+language sql immutable as $k$ select 'sha256:388967fce8365877'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -2528,6 +2528,32 @@ begin
           || test_harness.line('047: the table has row security on and no policy', (
                select c.relrowsecurity::text || '/' || (select count(*) from pg_policies where schemaname = 'public' and tablename = 'app_settings')::text
                  from pg_class c where c.oid = 'public.app_settings'::regclass), 'true/0');
+      end;
+    end if;
+
+    -- ---------- the AI model's health lines in the run log (048, audit 8.5) ----------
+    if exists (select 1 from pg_constraint where conname = 'job_runs_triggered_by_check' and pg_get_constraintdef(oid) like '%app%') then
+      declare
+        m1 constant uuid := 'b5000000-0000-4000-8000-000000000001';   -- an admin
+        m2 constant uuid := 'b5000000-0000-4000-8000-000000000002';   -- an ordinary person
+        v_got text;
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id) values (m1), (m2);
+        insert into public.admins (user_id) values (m1);
+        insert into public.job_runs (job, triggered_by, ok, finished_at, error) values ('ai-model', 'app', false, now(), 'The model "x" was not found, and no fallback model is set, so AI requests are failing.');
+        v_rep := v_rep
+          || test_harness.line('048: the app''s own server function can write a line to the run log', (select count(*)::text from public.job_runs where job = 'ai-model' and triggered_by = 'app'), '1')
+          || test_harness.line('048: an admin reads it', test_harness.as_user(m1, 'authenticated', $q$select count(*)::text from public.admin_last_job_runs('ai-model') where triggered_by = 'app' and ok = false$q$), '1')
+          || test_harness.line('048: an ordinary person reads nothing', test_harness.as_user(m2, 'authenticated', $q$select count(*)::text from public.admin_last_job_runs('ai-model')$q$), '0')
+          || test_harness.line('048: nobody signed in can write to the run log', test_harness.as_user(m2, 'authenticated',
+               $q$with i as (insert into public.job_runs (job, triggered_by) values ('ai-model', 'app') returning 1) select count(*)::text from i$q$), 'ERR:42501');
+        begin
+          insert into public.job_runs (job, triggered_by) values ('ai-model', 'somebody else');
+          v_got := 'accepted';
+        exception when check_violation then v_got := 'refused'; end;
+        v_rep := v_rep || test_harness.line('048: an unknown kind of starter is still refused (it must be cron, manual or app)', v_got, 'refused');
       end;
     end if;
 

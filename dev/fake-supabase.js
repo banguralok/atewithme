@@ -531,6 +531,17 @@
       for (let i = 0; i < text.length; i += 1) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
       return [{ n: rows.length, digest: String(h) }];
     },
+    // The run log: the daily deletion run (nothing was due), and the AI model's health lines (migration 048). ?demo=ai-model-gone shows the warning.
+    admin_last_job_runs: (a) => {
+      const midnight = new Date(new Date().setUTCHours(0, 0, 0, 0)).toISOString();
+      if (a && a.p_job === 'ai-model') {
+        let gone = false;
+        try { gone = sessionStorage.getItem('__atewithme_demo_aimodel') === 'gone'; } catch (err) { /* */ }
+        return gone ? [{ triggered_by: 'app', dry_run: false, started_at: new Date(Date.now() - 3 * 3600000).toISOString(), finished_at: new Date(Date.now() - 3 * 3600000).toISOString(), ok: false, due: null, processed: null, failed: null,
+          error: 'The model "gemini-3.6-flash" was not found, and no fallback model is set, so AI requests are failing.' }] : [];
+      }
+      return [{ triggered_by: 'cron', dry_run: false, started_at: midnight, finished_at: midnight, ok: true, due: 0, processed: 0, failed: 0, error: null }];
+    },
     // Migration 038: what the agreement page calls.
     accept_legal_terms: (a) => {
       if (a.p_version !== LEGAL_VERSION) throw new Error('legal_version_stale');
@@ -628,6 +639,7 @@
   const MFA_KEY = '__atewithme_demo_mfa';
   let MFA = { factors: [], level: 'aal1', required: false };
   try { const saved = sessionStorage.getItem(MFA_KEY); if (saved) MFA = JSON.parse(saved); } catch (err) { /* */ }
+  try { if (demoParam === 'ai-model-gone') sessionStorage.setItem('__atewithme_demo_aimodel', 'gone'); if (demoParam === 'in') sessionStorage.removeItem('__atewithme_demo_aimodel'); } catch (err) { /* */ }
   // (a reload keeps what the person did on the page, such as passing the code step; arriving by the link starts over)
   const arrivedByReload = ((window.performance && performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {}).type === 'reload';
   if ((demoParam === 'mfa' || demoParam === 'mfa-in') && !arrivedByReload) {
