@@ -51,6 +51,12 @@ The beta server also shows a small panel at the bottom right of every page: how 
 
 For a journal heavy enough to matter, run `supabase/tests/seed_photo_loadtest.sql` on the beta stage (it refuses to run anywhere else; its undo is in the file). It gives the LOADTEST entries photo, video and file references and three trips. The files do not exist in storage, so those entries draw no pictures, but asking to sign them costs what it would for real ones. The first few entries on each page use the one real photo so you can also see pictures draw. `node scripts/measure-page-loads.mjs` does the same comparison offline against a fake server.
 
+## Checking the real API (audit 2.5, 9.9, 17.2)
+
+`node scripts/api-probe.mjs` signs three throw-away accounts in through the beta stage's real sign-in service and tries to do what a stranger or an ordinary person must not be able to do, through the REST interface, the function calls and file storage: read or change somebody else's meals, reach the system tables, call admin functions, upload into someone else's folder, store a web page as a picture. It also measures what a journal download and the new "has my journal changed" question really cost, and fires 60 journal loads at once. It refuses to run against anything but the beta project, and it only changes probe1's family list and one temporary meal (put back at the end) and one tiny file (removed at the end).
+
+The accounts are `probe1@beta-stage.invalid` (an ordinary person with 300 meals), `probe2@...` (another person with 40 meals, one shared and accepted, one offered) and `probe3@...` (an admin). Their passwords are in `dev/beta.local.json` under `"probe"` (git-ignored; the beta stage holds only throw-away data). If they are ever lost, create new ones the way the rehearsal accounts were made: a row in `auth.users` with a bcrypt hash and a matching `auth.identities` row, a row in `public.admins` for probe3, and the meals and shares above. Run it before every production deploy, after the beta test kit. `--no-timing` skips the speed and concurrency numbers.
+
 ## Order of work for a database change
 
 1. Write the migration in `supabase/migrations/`.
