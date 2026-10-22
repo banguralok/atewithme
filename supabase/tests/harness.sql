@@ -64,7 +64,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:30d50d4cd16c246c'::text $k$;
+language sql immutable as $k$ select 'sha256:e782cebf37632e1f'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -312,13 +312,12 @@ begin
       v_rep := v_rep || E'INFO  sweep: scheduler settings are present here, the missing-settings check was skipped (it would fire a real call)\n';
     end if;
 
-    -- Migration 018 meant to block NEW shares to a paused account. The share picker already
-    -- hides paused people; the database check cannot see the recipient's profile, so it does
-    -- not block. Low severity; left as is (decision 2026-10-10), so it stays a KNOWN line.
+    -- Migration 018 meant to block NEW shares to a paused account, but its check could not see the recipient's
+    -- profile and never refused anyone. Migration 040 moved the check into the recipient guard (audit 17.1).
     update public.profiles set account_paused = true where id = d;
     v_rep := v_rep
-      || test_harness.line('shares: a paused account is not blocked as a share target at the database (known gap, low severity: the picker hides them)', test_harness.as_user(a, 'authenticated',
-           format($q$with i as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from i$q$, e2, a, d)), 'ERR:42501', null, true);
+      || test_harness.line('shares: a new share to a paused account is refused at the database', test_harness.as_user(a, 'authenticated',
+           format($q$with i as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from i$q$, e2, a, d)), 'ERR:42501');
     delete from public.shares where entry_id = e2 and shared_with = d;
     update public.profiles set account_paused = false where id = d;
 
@@ -1582,6 +1581,102 @@ begin
         v_rep := v_rep
           || test_harness.line('039: with files but no entries at all, nothing is listed (a broken database must not look like a clean-up)', v_got, 'ERR:P0001 too_many_unclaimed_files')
           || test_harness.line('039: ...and that test did not lose any entry', (select count(*)::text from public.entries), v_all::text);
+      end;
+    end if;
+
+    -- ---------- a paused person takes no new share; an email invitation's link is for that email (040) ----------
+    if exists (select 1 from pg_proc where proname = 'shares_recipient_guard' and prosrc like '%recipient_unavailable%') then
+      declare
+        o1 constant uuid := 'aa000000-0000-4000-8000-000000000001';   -- the owner
+        o2 constant uuid := 'aa000000-0000-4000-8000-000000000002';   -- the invited person (confirmed email)
+        o3 constant uuid := 'aa000000-0000-4000-8000-000000000003';   -- someone else (confirmed email)
+        o4 constant uuid := 'aa000000-0000-4000-8000-000000000004';   -- the invited person, but the email is not confirmed
+        o5 constant uuid := 'aa000000-0000-4000-8000-000000000005';   -- a person who paused their account
+        o6 constant uuid := 'aa000000-0000-4000-8000-000000000006';   -- a person who stopped taking shares
+        o7 constant uuid := 'aa000000-0000-4000-8000-000000000007';   -- an ordinary person
+        oe constant uuid := 'aa100000-0000-4000-8000-000000000001';   -- the entry
+        i1 constant uuid := 'aa200000-0000-4000-8000-000000000001';   -- email invitation for o2
+        i2 constant uuid := 'aa200000-0000-4000-8000-000000000002';   -- email invitation for o4
+        i3 constant uuid := 'aa200000-0000-4000-8000-000000000003';   -- phone invitation
+        i4 constant uuid := 'aa200000-0000-4000-8000-000000000004';   -- email invitation, written in capitals with spaces
+        i5 constant uuid := 'aa200000-0000-4000-8000-000000000005';   -- email invitation, very old
+        i6 constant uuid := 'aa200000-0000-4000-8000-000000000006';   -- email invitation for a person who will only open the app
+        v_got text;
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id, email, email_confirmed_at) values
+          (o2, 'bound@e040.test', now()), (o3, 'other@e040.test', now()), (o7, 'seven@e040.test', now());
+        insert into auth.users (id, email) values (o4, 'unconfirmed@e040.test');
+        insert into auth.users (id) values (o1), (o5), (o6);
+        update public.rate_limits set per_hour = 1000, per_day = 10000 where key in ('entries', 'invites_total');
+        insert into public.entries (id, owner_id, status, food, place_name, ate_on) values (oe, o1, 'complete', 'invite dish', 'Place 040', current_date);
+        update public.profiles set account_paused = true where id = o5;
+        update public.profiles set sharing_paused = true where id = o6;
+
+        -- 17.1: a new share to someone who has paused
+        v_rep := v_rep
+          || test_harness.line('040: a share to a paused account is refused', test_harness.as_user(o1, 'authenticated',
+               format($q$with u as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from u$q$, oe, o1, o5)), 'ERR:42501')
+          || test_harness.line('040: ...so is a share to someone who stopped taking shares', test_harness.as_user(o1, 'authenticated',
+               format($q$with u as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning 1) select count(*)::text from u$q$, oe, o1, o6)), 'ERR:42501')
+          || test_harness.line('040: ...and nothing was created by the refusals', (select count(*)::text from public.shares where entry_id = oe), '0')
+          || test_harness.line('040: a share to an ordinary person still works (as an offer)', test_harness.as_user(o1, 'authenticated',
+               format($q$with u as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning status) select status from u$q$, oe, o1, o7)), 'pending');
+        delete from public.shares where entry_id = oe;
+        update public.profiles set account_paused = false where id = o5;
+        v_rep := v_rep || test_harness.line('040: once they resume, a share to them works', test_harness.as_user(o1, 'authenticated',
+               format($q$with u as (insert into public.shares (entry_id, shared_by, shared_with) values (%L, %L, %L) returning status) select status from u$q$, oe, o1, o5)), 'pending');
+        delete from public.shares where entry_id = oe;
+        -- the paused person's own existing shares are not touched by a pause (decision 2026-10-10): a share already there stays
+        insert into public.shares (entry_id, shared_by, shared_with) values (oe, o1, o3);
+        update public.profiles set account_paused = true where id = o3;
+        v_rep := v_rep || test_harness.line('040: a share that already exists survives the recipient pausing', (select count(*)::text from public.shares where entry_id = oe and shared_with = o3), '1');
+        update public.profiles set account_paused = false where id = o3;
+        delete from public.shares where entry_id = oe;
+
+        -- 7.8: invitation links (the owner's setup steps run as no one in particular; the calls above left a person's identity behind)
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into public.invites (id, invited_by, entry_id, invited_email, channel) values
+          (i1, o1, oe, 'bound@e040.test', 'email'), (i2, o1, oe, 'unconfirmed@e040.test', 'email'), (i4, o1, oe, '  Mixed.Case@E040.test ', 'email');
+        insert into public.invites (id, invited_by, entry_id, invited_phone, channel) values (i3, o1, oe, '+15559400001', 'sms');
+        insert into public.invites (id, invited_by, entry_id, invited_email, channel, created_at) values (i5, o1, oe, 'old@e040.test', 'email', now() - interval '400 days');
+        insert into public.invites (id, invited_by, entry_id, invited_email, channel) values (i6, o1, oe, 'seven@e040.test', 'email');
+        update public.invites set created_at = now() where id in (i1, i2, i3, i4);
+        update public.rate_limits set enabled = true, days = 30 where key = 'invite_expiry';   -- (an earlier block leaves it switched off)
+
+        -- (a check that reads a table must be its own statement: one statement sees the tables as they were when it began)
+        v_rep := v_rep || test_harness.line('040: someone else following an email invitation''s link is told it is for another address', test_harness.as_user(o3, 'authenticated',
+               format($q$select string_agg(coalesce(claimed_entry_id::text, 'none') || '/' || share_status, ',') from public.claim_pending_invites(%L)$q$, i1)), 'none/other_email');
+        v_rep := v_rep
+          || test_harness.line('040: ...and gets no share', (select count(*)::text from public.shares where shared_with = o3), '0')
+          || test_harness.line('040: ...and the invitation is still open for the right person', (select (claimed_by is null and status = 'pending')::text from public.invites where id = i1), 'true');
+        v_rep := v_rep || test_harness.line('040: an account whose email is not confirmed is not that address either', test_harness.as_user(o4, 'authenticated',
+               format($q$select string_agg(coalesce(claimed_entry_id::text, 'none') || '/' || share_status, ',') from public.claim_pending_invites(%L)$q$, i2)), 'none/other_email');
+        v_rep := v_rep
+          || test_harness.line('040: ...and the invitation is still open', (select (claimed_by is null)::text from public.invites where id = i2), 'true');
+        v_rep := v_rep || test_harness.line('040: the invited person following the link gets the offer', test_harness.as_user(o2, 'authenticated',
+               format($q$select string_agg(claimed_entry_id::text || '/' || share_status, ',') from public.claim_pending_invites(%L)$q$, i1)), oe || '/pending');
+        v_rep := v_rep
+          || test_harness.line('040: ...and the invitation is theirs', (select (claimed_by = o2 and status = 'claimed')::text from public.invites where id = i1), 'true')
+          || test_harness.line('040: ...and so is the share, waiting for their answer', (select status from public.shares where entry_id = oe and shared_with = o2), 'pending');
+        v_rep := v_rep || test_harness.line('040: a link followed again by the wrong person after it was claimed does nothing', test_harness.as_user(o3, 'authenticated',
+               format($q$select count(*)::text from public.claim_pending_invites(%L)$q$, i1)), '0');
+        v_rep := v_rep || test_harness.line('040: a phone invitation''s link still works for whoever follows it', test_harness.as_user(o3, 'authenticated',
+               format($q$select string_agg(claimed_entry_id::text || '/' || share_status, ',') from public.claim_pending_invites(%L)$q$, i3)), oe || '/pending');
+        v_rep := v_rep
+          || test_harness.line('040: capitals and stray spaces in the invited address do not matter', (
+               select count(*)::text from public.invites where id = i4 and lower(btrim(invited_email)) = 'mixed.case@e040.test'), '1');
+        insert into auth.users (id, email, email_confirmed_at) values ('aa000000-0000-4000-8000-000000000008', 'mixed.case@e040.test', now());
+        v_rep := v_rep || test_harness.line('040: ...the person with that address claims it by the link', test_harness.as_user('aa000000-0000-4000-8000-000000000008', 'authenticated',
+               format($q$select string_agg(claimed_entry_id::text || '/' || share_status, ',') from public.claim_pending_invites(%L)$q$, i4)), oe || '/pending');
+        v_rep := v_rep || test_harness.line('040: a link for an invitation that expired still says expired, not "other address"', test_harness.as_user(o3, 'authenticated',
+               format($q$select string_agg(coalesce(claimed_entry_id::text, 'none') || '/' || share_status, ',') from public.claim_pending_invites(%L)$q$, i5)), 'none/expired');
+        v_rep := v_rep || test_harness.line('040: the sweep that runs on opening the app still claims an invitation for the confirmed email', test_harness.as_user(o7, 'authenticated',
+               $q$select count(*)::text from public.claim_pending_invites()$q$), '1');
+        v_rep := v_rep || test_harness.line('040: an unsigned caller gets nothing', test_harness.as_user(null, 'anon',
+               format($q$select count(*)::text from public.claim_pending_invites(%L)$q$, i2)), 'ERR:42501');
       end;
     end if;
 

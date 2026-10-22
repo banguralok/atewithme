@@ -54,8 +54,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (rows.some((r) => r.share_status === 'expired')) {
       try { sessionStorage.setItem('atewithme:notice', 'invite-expired'); } catch (e) { /* the notice is a courtesy */ }
     }
-    const claimed = rows.find((r) => r.share_status !== 'expired');
-    if (!claimed || !claimed.claimed_entry_id) return fallback;
+    const claimed = rows.find((r) => r.claimed_entry_id && r.share_status !== 'expired' && r.share_status !== 'other_email');
+    // An invitation sent to an email address works for that address only (migration 040): the answer says so,
+    // unless something else was claimed (then the person is taken there and the note would only confuse).
+    if (!claimed && !rows.some((r) => r.share_status === 'expired') && rows.some((r) => r.share_status === 'other_email')) {
+      try { sessionStorage.setItem('atewithme:notice', 'invite-other-email'); } catch (e) { /* the notice is a courtesy */ }
+    }
+    if (!claimed) return fallback;
     if (claimed.share_status === 'accepted') return `entry-view.html?id=${encodeURIComponent(claimed.claimed_entry_id)}`;
     if (claimed.share_status === 'pending') return 'notifications.html';
     return fallback;
