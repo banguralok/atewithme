@@ -37,6 +37,34 @@ Every one of these is run by hand in the Supabase SQL editor; nothing runs them 
 | `021_reactions.sql` | `reactions` table (you see your own, the owner sees all on their entries), trigger that notifies the owner, `admin_sharing()` report | ✅ 2026-10-09 |
 | `022_share_notifications.sql` | Trigger on `shares`: tells the recipient "X shared Y with you"; removes it if the share is withdrawn. Run after 021 (they paste together) | ✅ 2026-10-09 |
 | `023_scaling_indexes_and_policy_speed.sql` | 16 missing indexes, `auth.uid()` evaluated once per query in every policy, faster "shared with you" rule, `bb_owns_entry()` to break a shares↔entries policy loop, `user_roles` rules split per action. **Changes speed, not behaviour** | ✅ 2026-10-09 — rehearsed on the beta stage first (journal query 13.1 ms → 0.25 ms on 12,080 entries; access matrix unchanged), then applied to production and checked there by structure only (policy, index and function fingerprints identical to the tested beta result; all table counts unchanged; advisor cleared the 23 + 15 warnings). Nothing was run as test data on production |
+| `024_ai_daily_cap.sql` | A daily allowance for AI calls, counted per person, plus a size guard on analytics events. | ✅ 2026-10-11 |
+| `025_shares_no_duplicates.sql` | One entry (or trip) can be shared with a given person only once. | ✅ 2026-10-11 |
+| `026_report_duplicate_idempotent.sql` | Reporting a possible duplicate twice no longer creates the notifications twice. | ✅ 2026-10-11 |
+| `027_invites_cannot_grant_unowned_shares.sql` | Close the invite-acceptance privilege escalation: an invite could name any entry in the system, not just one the inviter owned, and accepting it created a real share anyway. | ✅ 2026-10-16 |
+| `028_photo_storage_limits.sql` | Give the "photos" storage bucket real rules: a size limit, a list of allowed file types, and a per-person total. | ✅ 2026-10-16 |
+| `029_scheduled_deletion_sweep.sql` | Make account deletion automatic: a daily scheduled sweep, with a run log. | ✅ 2026-10-17 |
+| `030_value_checks.sql` | Give the data real shape: allowed values, length caps, sane dates. | ✅ 2026-10-17 |
+| `031_block_mute_report.sql` | Receivers get a say: hide, mute, block and report; senders get a daily limit. | ✅ 2026-10-17 |
+| `032_accept_first_sharing.sql` | Accept-first sharing: a first share from someone you have not said yes to is an offer you accept or decline, not something that simply appears. | ✅ 2026-10-17 |
+| `033_signatures_only_for_lookalikes.sql` | Duplicate detection sees only entries that LOOK LIKE one of yours. | ✅ 2026-10-17 |
+| `034_connections_only_directory.sql` | Connections only: nobody can list the people of 8w/me, and a new person is reached by a request. | ✅ 2026-10-20 |
+| `035_rate_limits.sql` | Per-person speed limits, set from the admin's Rate limits page (audit items 8.1 and 9.3). | ✅ 2026-10-20 |
+| `036_close_forged_notifications.sql` | Close the forged-notification route (found 2026-10-20 while testing the speed limits of 035). | ✅ 2026-10-20 |
+| `037_invitations_and_offers_expire.sql` | Invitations expire after 30 days, waiting shares after 60; both set from the admin's Rate limits page. | ✅ 2026-10-20 |
+| `038_age_and_terms_confirmation.sql` | Accounts are for people 18 or older, and the person says so, once, in a record we keep (audit items 3.2, 3.3 and 10.3). | ✅ 2026-10-22 |
+| `039_erasure_completeness.sql` | Erasing an account leaves nothing of the person behind (audit items 2.3, 4.2 follow-up, 4.5, 3.9 part) | ✅ 2026-10-22 |
+| `040_share_and_invite_checks.sql` | Two sharing checks the database did not make for itself (audit items 17.1 and 7.8) | ✅ 2026-10-22 |
+| `041_signup_and_abuse_guards.sql` | Disposable email addresses are refused, an admin can see abuse as it starts, page views can be pruned (audit items 9.6, 9.7, 4.7) | ✅ 2026-10-22 |
+| `042_admin_audit_log.sql` | A record of what admins do, that nobody can edit (audit items 12.4 and 7.11, first half) | ✅ 2026-10-22 |
+| `043_admin_retention_linear.sql` | The admin "Did they come back?" numbers no longer slow down as people join (audit item 8.4) | ✅ 2026-10-22 |
+| `044_sharing_lookups_scale.sql` | Finding your connections, and finding look-alike meals, no longer cost more as the whole app grows (audit item 8.4) | ✅ 2026-10-22 |
+| `045_journal_digest.sql` | A small number that says whether a person's journal changed, so pages stop downloading all of it every time (audit items 2.10, 8.8 and 5.6) | ✅ 2026-10-22 |
+| `046_family_members_table.sql` | Family members get a real table, and a meal can no longer point at a family member who does not exist (audit item 4.6) | ✅ 2026-10-22 |
+| `047_admin_second_factor.sql` | A second factor for the admin: a stolen password alone does nothing (audit items 12.2, 9.2, 7.5; part of 12.9) | ✅ 2026-10-22 |
+| `048_ai_model_status.sql` | The AI model's health can be written to the run log by the app's own server function (audit item 8.5, second layer) | ✅ 2026-10-22 |
+| `049_ai_slot_refund.sql` | An AI request that Google could not answer is not counted against the person's daily allowance (audit item 5.7, the clear part) | ✅ 2026-10-22 |
+
+**Since 2026-10-16 the record of each migration lives in three places, and this table is kept current from them:** `supabase/verified/NNN_*.json` (the beta proof and the production apply, with dates), `scripts/release_status.py` (where every migration stands right now) and section 18 of `LAUNCH_READINESS_AUDIT.md` (the dated fix log, one row per change). What changed for people at each deploy is in `RELEASE_NOTES.md`. Migrations 024 to 037 were applied to production through the Supabase connection on the dates shown; 038 to 049 were applied together on 2026-10-22 for the eleventh release (see `RELEASE_NOTES.md`). Migration 050 is proven on the beta stage and waits for production.
 
 **Release process, 2026-10-09:** changes now go beta stage → tests → production (see `supabase/RELEASING.md`). A second Supabase project, `atewithme-beta-stage`, holds a masked copy of the data; a guard blocks tests and unverified migrations on production; a pre-push gate refuses a code push while a migration is not yet on production; and CI (`.github/workflows/ci.yml`) re-runs the access tests against the beta stage on every push, rolling everything back. The GitHub production environment, approval step and branch protection are deliberately later.
 
