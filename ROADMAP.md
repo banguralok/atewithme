@@ -222,7 +222,29 @@ Colour was computed, not chosen: one orange ramp for magnitude (validated for mo
 
 **An unrelated finding, worth recording:** the Claude Code sandboxed preview browser used to verify this session's work appears to block any resource whose URL path contains the substring "password" (confirmed via direct `curl` and `node --check` — the file itself was fine). The shared module is named `js/pw-policy.js`, not `password-policy.js`, entirely to route around that — it has no bearing on real browsers or real users.
 
+### Releases since v2.10 — 2026-10-11 to 2026-10-22
+
+From 2026-10-11 each deploy is a numbered release with its own entry in `RELEASE_NOTES.md` (written for the people who use the app, and public on purpose). That file is the record of what changed and what was checked; the technical story of each change is a dated row in section 18 of `LAUNCH_READINESS_AUDIT.md`, and the proof for each migration is in `supabase/verified/`. Releases before this table (v2.0 to v2.10, and the 2026-10-10 scaling releases) are described above and in the paragraphs under "In progress".
+
+| Date | Release | What changed for people | Migrations |
+|---|---|---|---|
+| 2026-10-22 | eleventh | Adults-only sign-up with your agreement on record, help and deletion pages, safer deleting, and checks that grow with the app | 038–049 |
+| 2026-10-20 | tenth | A clear message when a photo can't be shown, invitations and unanswered shares expire, and a limit on how fast anyone can go | 035–037 |
+| 2026-10-20 | ninth | Only your connections can see you, sign-out that keeps your work, and stricter pages | 034 |
+| 2026-10-17 | eighth | You decide who can share with you, and a leak of where and when people eat is closed | 029–033 |
+| 2026-10-16 | seventh | Photo rules, a consistent "no photo" look, and clearer delete screens | 028 |
+| 2026-10-16 | sixth | Three security fixes, found in a launch-readiness review | 027 |
+| 2026-10-11 | fifth | The AI features get a daily allowance and a guard | 024 |
+| 2026-10-11 | fourth | Older photos get their small copy, and reporting a duplicate can't double up | 026 |
+| 2026-10-11 | third | Small thumbnails: card-sized pictures stop downloading full-size photos | — |
+| 2026-10-11 | second | Saving is safe to repeat, and a share can't be doubled | 025 |
+| 2026-10-11 | first | Pictures stop going missing when the server is busy | — |
+
+Migration **050** (the signed-out domain check is dropped) is proven on the beta stage and waits for production; it will be part of the next release.
+
 ## In progress
+
+> **Status, 2026-10-23.** The paragraphs below are a dated log; the oldest are from September and many describe work that has since shipped. For where things stand now, read `RELEASE_NOTES.md` (what shipped), `LAUNCH_READINESS_AUDIT.md` (what is left before a public launch, with a status board at the top of "Start here") and `APP_STORE_LAUNCH_GUIDE.md` (the store steps). The launch blocker is the sign-up email sender (audit 6.1); the domain `atewithme.com` is registered and its DNS is on Cloudflare.
 
 **UI redesign + one-screen capture, built locally 2026-10-05.** The first redesign pass (2026-10-04: warm-cream restyle, serif headlines, same nine steps) was rejected as neither futuristic nor faster to use, and replaced wholesale. Two changes, together:
 
@@ -411,6 +433,8 @@ Kept deliberately, because both artefacts are about to be shown to real people w
 **Still to do:** register the `atewithme` domain, and rename the external services — the GitHub repository, the Supabase project's display name, and the Netlify site name (see "What the rename touched" under In progress).
 
 ## Legal and compliance gaps — deliberately deferred (2026-09-10)
+
+> **Update 2026-10-23 — most of this list is now built and live.** The trigger fired on 2026-10-03; since then: a **Privacy Policy, Terms of Service and Contact page** (ATEWITHME, New Jersey; a named contact and Grievance Officer) are live and linked from every page (2026-10-22); **accounts are 18 or older**, confirmed by two boxes at sign-up and recorded, which is how the children's-data point is handled (children appear only as content an adult enters); **account deletion** works inside the app (30-day wait, then erased) and on a public page; **reporting, hiding, muting and blocking** exist for shared entries; the **AI use is disclosed** in the policy and the Terms; a **data map, breach response plan and access policy** are drafted (`supabase/ops/`). Still open: a **lawyer's read** of all of it (audit 3.8), a postal address and the US copyright agent registration, the **trademark check** on the name, the signed data-processing terms with the vendors, and the store forms. The numbered points below are the original 2026-09-10 analysis and are kept as written.
 
 The 2026-09-10 plan was to park this list while the app was shown only to adults the user knows personally, with this trigger for picking it up: *the first sign-up by someone he does not personally know.* **That trigger has now fired:** on 2026-10-03 the app was opened to the general public. Nothing below has been done except the account-deletion item, so everything else here is now a to-do for the public launch, not a deferred one.
 
