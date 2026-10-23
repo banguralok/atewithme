@@ -7,14 +7,14 @@ A food-journaling app, free for everyone: capture meals as memories — the dish
 ## What this actually is
 
 - **The web app** — plain HTML/CSS/vanilla JS, deliberately no build step, no framework, no bundler. Every page is a real `.html` file; every script is a plain `<script>` tag.
-- **The backend** — [Supabase](https://supabase.com) (Postgres, Auth, Storage, one Edge Function for AI calls). Privacy is enforced at the database layer with Row Level Security, not just in app code — an entry is visible only to its owner, or to someone it's been explicitly shared with.
+- **The backend** — [Supabase](https://supabase.com) (Postgres, Auth, Storage, and two Edge Functions: one for the AI calls, one for the daily account-erasure job). Privacy is enforced at the database layer with Row Level Security, not just in app code — an entry is visible only to its owner, or to someone it's been explicitly shared with.
 - **The native mobile app** — an in-progress Android build (iOS to follow), wrapping this exact same web app in a native shell via [Capacitor](https://capacitorjs.com) rather than a separate rewrite. See [Mobile app](#mobile-app) below.
 
 For what the app can actually do today, see **[FEATURES.md](FEATURES.md)**. For what shipped when, what's on hold, and what's proposed but not built, see **[ROADMAP.md](ROADMAP.md)**. For the why behind the what, see **[VISION.md](VISION.md)**.
 
 ## Status
 
-Deployed to Netlify from the `multiuser-edition` branch, and open to anyone who wants to sign up — no invitation needed. It is not yet on the App Store or Play Store; see `ROADMAP.md`'s "Legal and compliance gaps" and "Naming" sections for what has to happen before it is listed, and `VISION.md` for why a real published app is the destination.
+*As of 2026-10-23.* Deployed to Netlify from the `multiuser-edition` branch (the eleventh release went live on 2026-10-22; see `RELEASE_NOTES.md`). Sign-up is open to anyone aged 18 or older, but **the launch is not announced yet**: the sign-up and password-reset emails still use Supabase's built-in test sender, which delivers only to the owner's own team, so a stranger who signs up or forgets a password is locked out (audit item 6.1). The domain `atewithme.com` is registered and its DNS is on Cloudflare; connecting it to the site and setting up the email sender are in progress. The Privacy Policy, Terms, Contact, Help, account-deletion and accessibility pages are live; a lawyer has not read them yet. It is not on the App Store or Play Store; see `APP_STORE_LAUNCH_GUIDE.md` for the steps and where each stands, and `LAUNCH_READINESS_AUDIT.md` for everything still open.
 
 The original single-user, `localStorage`-only version is preserved on the `main` branch as a fallback; everything above describes `multiuser-edition`, which is where all current work happens.
 
@@ -70,9 +70,14 @@ entry.html + js/capture.js   the one-screen capture editor (replaces the old nin
                       which now just forward there, as do smart-entry.html and quick-log.html)
 css/style.css         the whole design system: cascade layers, light-dark() colour tokens
 supabase/             schema.sql + numbered migrations, run by hand in the Supabase SQL editor
-supabase/functions/   one Edge Function (Gemini AI proxy)
+supabase/functions/   two Edge Functions: gemini-proxy (the AI calls) and run-scheduled-deletions (daily account erasure); each is core.mjs (the logic, tested in Node) plus a thin index.ts
 dev/                  seeded demo-data harness (see "The demo" above): injected by the dev server, never loaded by the shipped pages
 scripts/dev-server.py the local dev server (plain Python, no dependencies)
+scripts/              also the release tools: release_status.py, record_beta_pass.py, record_prod_apply.py, compare_structure.py, api-probe.mjs (see supabase/RELEASING.md)
+tests/                unit tests (node --test tests/*.test.mjs) and tests/e2e (real-Chrome flows on the demo build)
+supabase/tests/       the database test kit (harness.sql); it runs on the beta stage only, never on production
+supabase/ops/         runbook, breach response plan, data map and access/backup policy
+.githooks/            the pre-push gate: no push to a deploy branch unless every migration is already on production
 android/              Capacitor-generated native Android project
 www/                  placeholder web root for the native build (the real content loads from a URL, see above)
 ```
@@ -82,3 +87,9 @@ www/                  placeholder web root for the native build (the real conten
 - **[FEATURES.md](FEATURES.md)** — what the app can do, and how each part works, page by page. Nothing in it is aspirational; if a mockup or pitch deck shows something not in here, it doesn't exist yet.
 - **[ROADMAP.md](ROADMAP.md)** — what shipped in which batch, what's on hold and why, what's proposed but not planned, and the running list of database migrations and whether each has actually been run.
 - **[VISION.md](VISION.md)** — the product's reason for existing, short enough to actually re-read.
+- **[RELEASE_NOTES.md](RELEASE_NOTES.md)** — one entry for every deploy, written for the people who use the app. Public on purpose.
+- **[LAUNCH_READINESS_AUDIT.md](LAUNCH_READINESS_AUDIT.md)** — the launch-readiness review: every finding, what is fixed and live, what is not, and the dated fix log (section 18). A snapshot of a living document; never edit it directly. Not served on the website.
+- **[APP_STORE_LAUNCH_GUIDE.md](APP_STORE_LAUNCH_GUIDE.md)** — how to get 8w/me onto Google Play and the App Store, in plain English, with where each step stands.
+- **[CLAUDE.md](CLAUDE.md)** — the working rules for this repository, including the release rule (branch, beta stage, tests, production).
+- **[supabase/RELEASING.md](supabase/RELEASING.md)** and **[supabase/ENVIRONMENTS.md](supabase/ENVIRONMENTS.md)** — how a database or app change reaches production, and what the two Supabase projects (production and the beta stage) are.
+- **[supabase/SCHEMA_CURRENT.md](supabase/SCHEMA_CURRENT.md)** — the data model as it is today, and **[supabase/ops/](supabase/ops/)** — runbook, breach plan, data map and access policy.

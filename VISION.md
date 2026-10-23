@@ -36,10 +36,10 @@ Not entry count. Not feature count. The real test: does someone open 8w/me on an
 
 A shared, growing archive that gets more valuable the longer someone uses it — not because of any one feature, but because of the accumulated memory itself. AI's job over time is to make that archive easier to *revisit* (surfacing the right memory at the right moment) at least as much as it makes it easier to *create*. The moat isn't the AI or the tech — it's each person's own accumulated food history, which nothing else has.
 
-**Free for all, on purpose.** 8w/me does not charge anyone and is not a business: no subscription, no paid tier, no ads, no selling of anything about anyone. The name — **8w/me**, short for *Ate With Me* — says what it is for. The domain being claimed is `atewithme`.
+**Free for all, on purpose.** 8w/me does not charge anyone and is not a business: no subscription, no paid tier, no ads, no selling of anything about anyone. The name — **8w/me**, short for *Ate With Me* — says what it is for. The domain is `atewithme.com`, registered in October 2026 and being connected to the site.
 
-**From a web app to a real published app.** 8w/me runs today as a PWA open to anyone, plus an in-progress native Android wrapper (Capacitor) that gets real native capability (contacts, SMS handoff, eventually push). The actual destination is a real app on the App Store and Play Store — which is also the moment the deferred legal/compliance and naming work (both tracked in `ROADMAP.md`) stops being optional and becomes a gate. Nothing here is a committed timeline.
+**From a web app to a real published app.** 8w/me runs today as a PWA open to anyone, plus an in-progress native Android wrapper (Capacitor) that gets real native capability (contacts, SMS handoff, eventually push). The actual destination is a real app on the App Store and Play Store — which is also the moment the legal/compliance and naming work (tracked in `ROADMAP.md` and `LAUNCH_READINESS_AUDIT.md`) has to be finished. The compliance half is now built and live (a Privacy Policy, Terms, 18-and-over sign-up, account deletion, reporting and blocking), waiting only for a lawyer's read; the name check is not done. Nothing here is a committed timeline.
 
 ---
 
-*Last substantively revised: 2026-10-03 (renamed to 8w/me; opened to the public; free for everyone). Revise this alongside any major pivot in direction — it should stay short enough to actually re-read.*
+*Last substantively revised: 2026-10-23 (the compliance work built and live; domain registered). Before that, 2026-10-03 (renamed to 8w/me; opened to the public; free for everyone). Revise this alongside any major pivot in direction — it should stay short enough to actually re-read.*
