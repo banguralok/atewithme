@@ -861,7 +861,6 @@ The list of functions a signed-in person can call is pinned by the test kit (the
 * `resolve_duplicate_by_removing_mine(...)`: remove my copy of a meal that duplicates a connected person's, optionally sharing theirs with me
 * `bb_my_access()`: am I an admin, and what role do I have
 * `bb_recommend_places(city)`: places my circle rated well in a city
-* `email_domain_allowed(email)`: is this email address from a service we accept (also callable before sign-in)
 * `admin_second_factor_state()`: for the admin's page: whether the second step is required, whether the admin has an authenticator app, and the session's level (answers only for people on the admin list, at any level)
 * `admin_set_second_factor_required(on)`: switch the requirement on or off; needs a session that has passed the second step, and an authenticator app set up before it can be turned on (migration 047)
 * `journal_digest()`: how many meals I can see and a fingerprint of all their content, so a page can tell whether its saved copy of my journal is still current (runs as me, not with special rights; migration 045)

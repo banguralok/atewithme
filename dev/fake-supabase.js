@@ -520,8 +520,6 @@
       { at: new Date(Date.now() - 3600000).toISOString(), actor: ME, actor_name: 'Alok', action: 'role.insert', subject: '5e6f7a8b', detail: { role: 'power' } },
       { at: new Date(Date.now() - 86400000).toISOString(), actor: null, actor_name: null, action: 'admin.added', subject: ME, detail: {} },
     ],
-    // Migration 041: the sign-up page asks whether an address may be used (the demo knows a few disposable services).
-    email_domain_allowed: (a) => !DEMO_DISPOSABLE.test(String((a && a.p_email) || '')),
     // Migration 045: how many meals the person can see and a fingerprint of all of them. The app downloads the journal only when this
     // changes (js/storage.js); window.__demoStats.entryRows shows how many rows a page load really downloaded.
     journal_digest: () => {

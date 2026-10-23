@@ -1,0 +1,33 @@
+-- ============================================================
+-- A stranger can no longer ask which email domains are blocked (audit item 9.6 follow-up; security advisor "public can execute a SECURITY DEFINER function")
+--
+-- Run this ONCE (beta stage first, see supabase/RELEASING.md), after 049.
+--
+-- What was found. Migration 041 added public.email_domain_allowed(email), callable by anyone without signing in, so the sign-up page could tell
+-- a person in a plain sentence, before asking the auth service, that a throwaway address is not accepted. It answers true or false for any address
+-- it is given, so a stranger could ask it about domain after domain and learn the blocked list. The list is mostly well-known disposable
+-- services, so the risk was low, but it was the one function a signed-out visitor could call that reads protected data, and an admin can add
+-- domains of their own to the list.
+--
+-- What this does. It removes that function. Nothing else changes:
+--  * the refusal itself is unchanged. The guard on the sign-up service (public.email_signup_guard, trigger b_email_domain_guard on auth.users)
+--    still refuses a new account, or a change of email, whose domain or a parent of it is listed, with the message "email_domain_not_allowed",
+--    which the sign-up page already turns into a plain sentence (js/auth.js). The function was only an early, friendlier way to ask;
+--  * public.email_domain_blocked (the check the guard uses) stays closed to the app's roles and open to the auth service only;
+--  * the list is still unreadable from outside, and an admin still manages it with the three admin functions of migration 041.
+--
+-- What is not covered. A stranger can still find out whether one domain is blocked by trying to sign up with it. That cannot be removed without
+-- giving up the feature, but it is now one attempt at a time through the auth service's own sign-in limits (and, once it is switched on, bot
+-- protection, audit 9.1), not a free question to the database.
+--
+-- Order of release. The app change (js/login.js no longer asks first) can go out before or after this migration: the page already carried on
+-- when the question failed, and a missing function is just a failed question. The migration is safe to apply first.
+--
+-- UNDO:
+--   create or replace function public.email_domain_allowed(p_email text) returns boolean
+--     language sql stable security definer set search_path = '' as $$ select not public.email_domain_blocked(p_email) $$;
+--   revoke all on function public.email_domain_allowed(text) from public;
+--   grant execute on function public.email_domain_allowed(text) to anon, authenticated;
+-- ============================================================
+
+drop function if exists public.email_domain_allowed(text);

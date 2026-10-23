@@ -230,11 +230,6 @@
   "anon": false
  },
  {
-  "name": "email_domain_allowed",
-  "args": "p_email text",
-  "anon": true
- },
- {
   "name": "journal_digest",
   "args": "",
   "anon": false

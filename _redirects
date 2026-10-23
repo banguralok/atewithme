@@ -54,8 +54,3 @@
 # the file itself -- never a separate step, and never remove this rule while the file
 # exists.
 /LAUNCH_READINESS_AUDIT.md   /index.html   404!
-
-# Two old source-tree archives, superseded by git history, with no reason to
-# be downloadable. Scanned for secrets before this rule was added: none found.
-/_bb5.tar.gz    /index.html   404!
-/_bb5b.tar.gz   /index.html   404!
