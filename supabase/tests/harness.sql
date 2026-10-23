@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:078e25e1506fec95'::text $k$;
+language sql immutable as $k$ select 'sha256:ee9792cd4733da1b'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -1738,8 +1738,9 @@ begin
           || test_harness.line('041: the seed list has well over a hundred services', (select (count(*) > 120)::text from public.blocked_email_domains), 'true')
           || test_harness.line('041: no everyday provider is on it', (select count(*)::text from public.blocked_email_domains
                 where domain in ('gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'yahoo.com', 'icloud.com', 'proton.me', 'protonmail.com', 'aol.com', 'privaterelay.appleid.com', 'duck.com', 'simplelogin.com', 'gmx.com')), '0')
-          || test_harness.line('041: the sign-up page may ask, signed out', test_harness.as_user(null, 'anon', $q$select public.email_domain_allowed('x@mailinator.com')::text || '/' || public.email_domain_allowed('x@example.org')::text$q$), 'false/true')
-          || test_harness.line('041: ...and signed in', test_harness.as_user(a2, 'authenticated', $q$select public.email_domain_allowed('x@yopmail.com')::text$q$), 'false')
+          || test_harness.line('050: nobody can ask the database whether an address is blocked (the early question was dropped: it let a stranger read the list)', (to_regprocedure('public.email_domain_allowed(text)') is null)::text, 'true')
+          || test_harness.line('050: ...a signed-out visitor asking anyway gets "no such function"', test_harness.as_user(null, 'anon', $q$select public.email_domain_allowed('x@mailinator.com')::text$q$), 'ERR:42883')
+          || test_harness.line('050: ...and so does a signed-in person', test_harness.as_user(a2, 'authenticated', $q$select public.email_domain_allowed('x@yopmail.com')::text$q$), 'ERR:42883')
           || test_harness.line('041: the underlying check is closed to the app''s roles and open to the auth service', (
                has_function_privilege('anon', 'public.email_domain_blocked(text)', 'execute')::text || '/' ||
                has_function_privilege('authenticated', 'public.email_domain_blocked(text)', 'execute')::text || '/' ||
@@ -1841,16 +1842,16 @@ begin
         -- 7.10: the special-permission surface is reviewed: a new function that signed-in or signed-out people can call
         -- makes these fail until it has been looked at and added here
         v_rep := v_rep
-          || test_harness.line('review: the signed-out can call only the sign-up address question', (
+          || test_harness.line('review: the signed-out can call no special-permission function at all (050)', (
                select coalesce(string_agg(p.proname, ',' order by p.proname collate "C"), '') from pg_proc p
-                where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef and has_function_privilege('anon', p.oid, 'execute')), 'email_domain_allowed')
+                where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef and has_function_privilege('anon', p.oid, 'execute')), '')
           || test_harness.line('review: every special-permission function pins its search path', (
                select count(*)::text from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef
                   and not coalesce(p.proconfig::text like '%search_path%', false)), '0')
           || test_harness.line('review: the special-permission functions a signed-in person can call are exactly the reviewed list', (
                select string_agg(p.proname, ',' order by p.proname collate "C") from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')),
-               'accept_legal_terms,accept_share,admin_abuse_signals,admin_block_email_domain,admin_funnel,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_rate_limit_changes,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_second_factor_state,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_set_second_factor_required,admin_sharing,admin_unblock_email_domain,admin_weekly,ai_take_slot,bb_can_see_person,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,email_domain_allowed,report_possible_duplicate,resolve_duplicate_by_removing_mine')
+               'accept_legal_terms,accept_share,admin_abuse_signals,admin_block_email_domain,admin_funnel,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_rate_limit_changes,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_second_factor_state,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_set_second_factor_required,admin_sharing,admin_unblock_email_domain,admin_weekly,ai_take_slot,bb_can_see_person,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,report_possible_duplicate,resolve_duplicate_by_removing_mine')
           || test_harness.line('review: every admin function checks that the caller is an admin', (
                select coalesce(string_agg(p.proname, ','), '') from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname like 'admin\_%'

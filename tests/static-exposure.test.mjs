@@ -43,8 +43,16 @@ test('nothing sensitive is in the intentionally public set', () => {
   assert.deepEqual(odd, []);
 });
 
-test('the two source archives and the audit are not reachable', () => {
-  for (const p of ['_bb5.tar.gz', '_bb5b.tar.gz', 'LAUNCH_READINESS_AUDIT.md', 'supabase/schema.sql', 'supabase/migrations/001_x.sql', 'dev/seed.js', 'tests/gemini-proxy.test.mjs', 'scripts/csp.mjs', 'ROADMAP.md', 'CLAUDE.md']) {
+test('the audit and the other internal files are not reachable', () => {
+  for (const p of ['LAUNCH_READINESS_AUDIT.md', 'supabase/schema.sql', 'supabase/migrations/001_x.sql', 'dev/seed.js', 'tests/gemini-proxy.test.mjs', 'scripts/csp.mjs', 'ROADMAP.md', 'CLAUDE.md']) {
     assert.ok(blocked(p), `${p} should be blocked`);
   }
+});
+
+// Two old source-tree archives (_bb5.tar.gz, _bb5b.tar.gz) once sat in the repository and were only kept off the site by a 404 rule (audit 7.2).
+// An archive or dump has no business being tracked at all: it is a copy of something that git already holds, and it is exactly the kind of file
+// that carries a secret by accident. Removed 2026-10-22; this keeps it that way.
+test('no archive, backup or database dump is tracked', () => {
+  const archives = tracked.filter((p) => /\.(tar|tgz|zip|gz|bz2|xz|7z|rar|bak|dump|sqlite3?|db)$/i.test(p) || /\.tar\.[a-z0-9]+$/i.test(p));
+  assert.deepEqual(archives, [], `remove these (git already has the history): ${archives.join(', ')}`);
 });

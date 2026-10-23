@@ -64,3 +64,24 @@ test('page views are pruned only for the service role, never below 30 days, in b
   assert.match(SQL, /revoke all on function public\.prune_page_views\(interval, integer\) from public, anon, authenticated;\s*grant execute on function public\.prune_page_views\(interval, integer\) to service_role;/);
   assert.doesNotMatch(SQL.replace(/--[^\n]*/g, ''), /cron\.schedule/, 'when to prune is the retention decision (audit 3.9), not made here');
 });
+
+// Migration 050: the early "may this address be used?" question (a function anyone could call without signing in) is gone, because it let a
+// stranger read the blocked list one domain at a time. The refusal itself is the guard on the sign-up service and is unchanged.
+const DROP = readFileSync(new URL('../supabase/migrations/050_drop_anonymous_domain_check.sql', import.meta.url), 'utf8');
+const code = DROP.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n');
+
+test('migration 050 drops the anonymous question and nothing else', () => {
+  assert.equal(code.trim(), 'drop function if exists public.email_domain_allowed(text);');
+});
+
+test('no page, script or stub asks the database whether an address is allowed', () => {
+  for (const f of ['../js/login.js', '../js/auth.js', '../js/supabase-config.js', '../dev/fake-supabase.js']) {
+    assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), 'utf8'), /email_domain_allowed/, f);
+  }
+});
+
+test('the refusal itself is still there: the guard, and the sentence the person reads', () => {
+  assert.match(SQL, /create trigger b_email_domain_guard before insert or update of email on auth\.users/);
+  assert.match(readFileSync(new URL('../js/auth.js', import.meta.url), 'utf8'), /email_domain_not_allowed[\s\S]{0,60}EMAIL_REFUSAL/);
+});
+

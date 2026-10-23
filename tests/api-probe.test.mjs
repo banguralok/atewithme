@@ -32,7 +32,7 @@ test('its list of callable functions matches the migrations (every function the 
   const missing = [...used].filter((n) => !listed.includes(n));
   assert.deepEqual(missing, [], `add these to scripts/api-probe-functions.json: ${missing.join(', ')}`);
   // and the pinned list of reviewed functions in the beta kit is covered
-  const only = ['email_domain_allowed'];
+  // since migration 050 a signed-out visitor can call no special-permission function at all: only plain helpers that read nothing
   const anon = JSON.parse(read('../scripts/api-probe-functions.json')).filter((f) => f.anon).map((f) => f.name);
-  for (const n of only) assert.ok(anon.includes(n));
+  assert.deepEqual(anon.slice().sort(), ['bb_coords_ok', 'bb_json_array_ok', 'bb_text_array_ok', 'current_legal_min_age', 'current_legal_version']);
 });

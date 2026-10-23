@@ -230,16 +230,9 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    // A disposable-mail address is refused (migration 041). Asked first so the person gets a plain sentence; any
-    // trouble asking lets the sign-up go on, because the database refuses it in the end all the same.
-    try {
-      const { data: allowed } = await supabaseClient.rpc('email_domain_allowed', { p_email: email });
-      if (allowed === false) {
-        showStatus(AteWithMeLegal.EMAIL_REFUSAL, true);
-        emailInput.focus();
-        return;
-      }
-    } catch (e) { /* the database refuses it anyway */ }
+    // A disposable-mail address is refused by the database when the account is made (migration 041); the refusal comes back as
+    // 'email_domain_not_allowed' and AteWithMeLegal.signUpRefusal turns it into a plain sentence below. There is deliberately no question
+    // asked first: it would have to be a function a signed-out stranger could call, which would let anyone read the blocked list (migration 050).
 
     loginBtn.disabled = true;
     loginBtn.textContent = 'Creating account...';

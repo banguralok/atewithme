@@ -372,32 +372,16 @@ test('the sign-up form: a refusal by the database for want of the confirmation i
   assert.equal(el('login-btn').disabled, false, 'the button works again');
 });
 
-test('the sign-up form: a disposable-mail address is turned away with a plain sentence, before the account is asked for', async () => {
+test('the sign-up form asks the database nothing about the address first (a signed-out stranger can call no such question: migration 050)', async () => {
   const asked = [];
-  const page = await loginPage({ rpc: async (name, args) => { asked.push([name, plain(args)]); return { data: name === 'email_domain_allowed' ? false : [] }; } });
+  const page = await loginPage({ rpc: async (name, args) => { asked.push([name, plain(args)]); return { data: [] }; } });
   const { el } = page;
   el('toggle-mode-btn').click();
   page.fill();
   el('legal-age').click(); el('legal-terms').click();
   el('login-btn').click(); await settle();
-  assert.equal(page.signUps.length, 0, 'no account is asked for');
-  assert.deepEqual(asked, [['email_domain_allowed', { p_email: 'new.person@example.test' }]]);
-  assert.equal(el('login-status').textContent, "That email service can't be used to sign up. Please use your regular email address.");
-  assert.ok(el('login-status').classList.contains('error'));
-  assert.equal(el('login-btn').disabled, false, 'the button still works');
-  assert.equal(page.doc.focused, 'login-email', 'the person is put back in the email box');
-});
-
-test('the sign-up form: trouble asking about the address never blocks a sign-up; only a plain false does', async () => {
-  for (const rpc of [async () => { throw new Error('offline'); }, async () => ({ data: null, error: { message: 'boom' } }), async () => ({ data: [] }), async () => ({ data: true })]) {
-    const page = await loginPage({ rpc });
-    const { el } = page;
-    el('toggle-mode-btn').click();
-    page.fill();
-    el('legal-age').click(); el('legal-terms').click();
-    el('login-btn').click(); await settle();
-    assert.equal(page.signUps.length, 1, 'the account is asked for');
-  }
+  assert.deepEqual(asked, [], 'no question about the address goes to the database before the account is asked for');
+  assert.equal(page.signUps.length, 1, 'the account is asked for straight away');
 });
 
 test('the sign-up form: if the database refuses a disposable address anyway, the person is told plainly, not "email_domain_not_allowed"', async () => {
