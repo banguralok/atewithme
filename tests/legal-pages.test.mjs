@@ -13,7 +13,7 @@ const text = (html) => html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/
   .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
 const WORDS = Object.fromEntries(Object.entries(PAGES).map(([k, v]) => [k, text(v)]));
 
-const EMAIL = 'bangur.alok@gmail.com';
+const EMAIL = 'hello@atewithme.com';
 const OFFICER = 'Alok Bangur';
 const COMPANY = 'ATEWITHME';
 const DATE = 'October 21, 2026';
@@ -54,7 +54,7 @@ test('the company, the person and the email are the same on every page, and are 
     assert.deepEqual([...found], [EMAIL], `${name}: no other email address is shown`);
   }
   assert.match(WORDS.contact, /Contact person and Grievance Officer: Alok Bangur/);
-  assert.match(WORDS.privacy, /our Grievance Officer, Alok Bangur, at bangur\.alok@gmail\.com/);
+  assert.match(WORDS.privacy, /our Grievance Officer, Alok Bangur, at hello@atewithme\.com/);
 });
 
 test('the minimum age is 18 on the terms, the policy, the sign-up form and the sign-in page, and nowhere says 13 as a permission', () => {
