@@ -1,6 +1,36 @@
 # Release notes — 8w/me
 
-Newest first. One entry for every deploy to https://atewithme.netlify.app (the Android app loads the same site, so it updates at the same moment). These are written for the people who use 8w/me; the technical record is in `ROADMAP.md`, and the older releases (v1.0 to v2.10) are in its version-history section. Entries are named by date.
+Newest first. One entry for every deploy to https://atewithme.com (the older atewithme.netlify.app address serves the same site, and the Android app loads it too, so it updates at the same moment). These are written for the people who use 8w/me; the technical record is in `ROADMAP.md`, and the older releases (v1.0 to v2.10) are in its version-history section. Entries are named by date.
+
+---
+
+## 2026-10-27 (twelfth release) — atewithme.com, sign-up and password-reset emails that reach everyone, and a contact address that is not a personal inbox
+
+### What changed for you
+- **8w/me now has its own address, https://atewithme.com.** The older atewithme.netlify.app address opens the same app.
+- **Sign-up confirmation and password-reset emails now reach anyone,** from noreply@atewithme.com. Before today they reached only the owner's own team, so a new person could not confirm an account and nobody could reset a forgotten password. The reset link opens the "Set a New Password" page.
+- **The contact address is hello@atewithme.com** on the Privacy Policy, the Terms, the Contact page, the "Delete your account" page and the security contact file. This is wording only: the Terms' "Last updated" date and version did not change, so nobody is asked to agree again.
+- **The sign-up page no longer asks the database whether an address may be used before it tries.** A throw-away address is still refused, with the same sentence, by the sign-up service itself.
+- Everything else looks and works as before.
+
+### Under the hood
+- Email: the domain's records are on Cloudflare, outgoing mail goes through Resend with the domain verified (SPF, DKIM and a DMARC record that only monitors for now), and mail sent to any address at the domain is forwarded to one inbox. These were settings changes made on 2026-10-27, not part of the code deploy.
+- Two old site archives were removed from the code repository (the live site already refused to serve them), and a test now fails if an archive or a database dump is ever added again.
+
+### Database
+- **Migration 050**, tried on the beta stage first and applied to production on 2026-10-27, before this app change. It removes one function (`email_domain_allowed`) that anyone could call without signing in to ask whether an email domain is blocked. Production's rules, functions, triggers and grants matched the beta stage afterwards, and the counts of people, entries, shares, invitations, notifications and trips were unchanged.
+
+### Known gaps, not changed in this release
+- No backups yet (free plan), no bot protection on sign-up, and an administrator still uses the same login as the owner's journal.
+- The email sending limits are not yet set for a busy day: the free sending plan allows 100 emails a day.
+- A real sign-up confirmation email has not yet been tried by a person; the password-reset email has.
+
+### How it was checked
+- 806 access checks pass on the beta stage (0 fail); putting the removed function back in four different ways was caught each time. 607 automated tests pass.
+- A password-reset email was sent to a real inbox on the beta stage and again on production: it arrived from noreply@atewithme.com and its link opened the "Set a New Password" page.
+
+### If something looks wrong
+- Restore the previous app version from Netlify (Deploys, pick the earlier one, Publish deploy). Migration 050's undo (it recreates the function) is in its header; the old app version works with or without the function.
 
 ---
 
