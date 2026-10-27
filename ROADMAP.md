@@ -63,8 +63,9 @@ Every one of these is run by hand in the Supabase SQL editor; nothing runs them 
 | `047_admin_second_factor.sql` | A second factor for the admin: a stolen password alone does nothing (audit items 12.2, 9.2, 7.5; part of 12.9) | ✅ 2026-10-22 |
 | `048_ai_model_status.sql` | The AI model's health can be written to the run log by the app's own server function (audit item 8.5, second layer) | ✅ 2026-10-22 |
 | `049_ai_slot_refund.sql` | An AI request that Google could not answer is not counted against the person's daily allowance (audit item 5.7, the clear part) | ✅ 2026-10-22 |
+| `050_drop_anonymous_domain_check.sql` | A signed-out visitor can no longer ask which email domains are blocked (follow-up to audit item 9.6) | ✅ 2026-10-27 |
 
-**Since 2026-10-16 the record of each migration lives in three places, and this table is kept current from them:** `supabase/verified/NNN_*.json` (the beta proof and the production apply, with dates), `scripts/release_status.py` (where every migration stands right now) and section 18 of `LAUNCH_READINESS_AUDIT.md` (the dated fix log, one row per change). What changed for people at each deploy is in `RELEASE_NOTES.md`. Migrations 024 to 037 were applied to production through the Supabase connection on the dates shown; 038 to 049 were applied together on 2026-10-22 for the eleventh release (see `RELEASE_NOTES.md`). Migration 050 is proven on the beta stage and waits for production.
+**Since 2026-10-16 the record of each migration lives in three places, and this table is kept current from them:** `supabase/verified/NNN_*.json` (the beta proof and the production apply, with dates), `scripts/release_status.py` (where every migration stands right now) and section 18 of `LAUNCH_READINESS_AUDIT.md` (the dated fix log, one row per change). What changed for people at each deploy is in `RELEASE_NOTES.md`. Migrations 024 to 037 were applied to production through the Supabase connection on the dates shown; 038 to 049 were applied together on 2026-10-22 for the eleventh release, and 050 on 2026-10-27 for the twelfth (see `RELEASE_NOTES.md`).
 
 **Release process, 2026-10-09:** changes now go beta stage → tests → production (see `supabase/RELEASING.md`). A second Supabase project, `atewithme-beta-stage`, holds a masked copy of the data; a guard blocks tests and unverified migrations on production; a pre-push gate refuses a code push while a migration is not yet on production; and CI (`.github/workflows/ci.yml`) re-runs the access tests against the beta stage on every push, rolling everything back. The GitHub production environment, approval step and branch protection are deliberately later.
 
@@ -222,12 +223,13 @@ Colour was computed, not chosen: one orange ramp for magnitude (validated for mo
 
 **An unrelated finding, worth recording:** the Claude Code sandboxed preview browser used to verify this session's work appears to block any resource whose URL path contains the substring "password" (confirmed via direct `curl` and `node --check` — the file itself was fine). The shared module is named `js/pw-policy.js`, not `password-policy.js`, entirely to route around that — it has no bearing on real browsers or real users.
 
-### Releases since v2.10 — 2026-10-11 to 2026-10-22
+### Releases since v2.10 — 2026-10-11 to 2026-10-27
 
 From 2026-10-11 each deploy is a numbered release with its own entry in `RELEASE_NOTES.md` (written for the people who use the app, and public on purpose). That file is the record of what changed and what was checked; the technical story of each change is a dated row in section 18 of `LAUNCH_READINESS_AUDIT.md`, and the proof for each migration is in `supabase/verified/`. Releases before this table (v2.0 to v2.10, and the 2026-10-10 scaling releases) are described above and in the paragraphs under "In progress".
 
 | Date | Release | What changed for people | Migrations |
 |---|---|---|---|
+| 2026-10-27 | twelfth | atewithme.com, sign-up and password-reset emails that reach everyone, and a contact address that is not a personal inbox | 050 |
 | 2026-10-22 | eleventh | Adults-only sign-up with your agreement on record, help and deletion pages, safer deleting, and checks that grow with the app | 038–049 |
 | 2026-10-20 | tenth | A clear message when a photo can't be shown, invitations and unanswered shares expire, and a limit on how fast anyone can go | 035–037 |
 | 2026-10-20 | ninth | Only your connections can see you, sign-out that keeps your work, and stricter pages | 034 |
@@ -240,11 +242,9 @@ From 2026-10-11 each deploy is a numbered release with its own entry in `RELEASE
 | 2026-10-11 | second | Saving is safe to repeat, and a share can't be doubled | 025 |
 | 2026-10-11 | first | Pictures stop going missing when the server is busy | — |
 
-Migration **050** (the signed-out domain check is dropped) is proven on the beta stage and waits for production; it will be part of the next release.
-
 ## In progress
 
-> **Status, 2026-10-23.** The paragraphs below are a dated log; the oldest are from September and many describe work that has since shipped. For where things stand now, read `RELEASE_NOTES.md` (what shipped), `LAUNCH_READINESS_AUDIT.md` (what is left before a public launch, with a status board at the top of "Start here") and `APP_STORE_LAUNCH_GUIDE.md` (the store steps). The launch blocker is the sign-up email sender (audit 6.1); the domain `atewithme.com` is registered and its DNS is on Cloudflare.
+> **Status, 2026-10-27.** The paragraphs below are a dated log; the oldest are from September and many describe work that has since shipped. For where things stand now, read `RELEASE_NOTES.md` (what shipped), `LAUNCH_READINESS_AUDIT.md` (what is left before a public launch, with a status board at the top of "Start here") and `APP_STORE_LAUNCH_GUIDE.md` (the store steps). The sign-up email sender went live on 2026-10-27 (audit 6.1) and the app is served at https://atewithme.com; what still stands between now and a public launch is on the audit's status board.
 
 **UI redesign + one-screen capture, built locally 2026-10-05.** The first redesign pass (2026-10-04: warm-cream restyle, serif headlines, same nine steps) was rejected as neither futuristic nor faster to use, and replaced wholesale. Two changes, together:
 
