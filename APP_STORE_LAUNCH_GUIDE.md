@@ -24,7 +24,7 @@ Two different stores, two different sets of rules:
 | iPhone "shell" app | ❌ Not started yet (needs a Mac). |
 | Final app name | ✅ **8w/me** ("Ate With Me"). ❌ The conflict search in both stores and the trademark check have not been done (Step 0). |
 | Domain | ✅ `atewithme.com` registered at Hostinger on 2026-10-07 (paid through 2029-10-07). ✅ Its DNS now runs on Cloudflare (2026-10-22). ❌ Not yet pointed at the website, and no email addresses on it yet. |
-| Sign-up and password-reset email | ❌ **The launch blocker.** Until a real email sender is set up (Resend is chosen; waiting on the domain steps above), only addresses on your own Supabase team receive these emails, so an app reviewer or a stranger can be locked out (audit 6.1). |
+| Sign-up and password-reset email | ✅ **Live 2026-10-27.** Mail is sent from noreply@atewithme.com through Resend; a password-reset email reached an inbox and opened the new-password page. Still to try: a real sign-up confirmation, and to set the email limits and Resend's plan before a busy day (audit 6.1, 8.2). |
 | Google Play developer account | ❌ Not created, as far as this file knows (not checkable from here). |
 | Apple developer account | ❌ Not created, as far as this file knows (not checkable from here). |
 | Privacy policy, Terms, Contact page | ✅ Live since 2026-10-22 (`privacy.html`, `terms.html`, `contact.html`, linked from every page). ❌ No lawyer has read them yet (audit 3.8), and the contact address is still a personal one until addresses on `atewithme.com` exist. |
@@ -115,7 +115,7 @@ Because 8w/me stores children's names, birthdays, and photos (added when an adul
 
 1. ☑ Register the domain (`atewithme.com`, 2026-10-07) and move its DNS to Cloudflare (2026-10-22).
 2. ☑ Write the privacy policy, Terms and Contact page; add account deletion inside the app and on a public page; add the 18+ sign-up boxes; add report, hide, mute and block (all live by 2026-10-22).
-3. ☐ Point the domain at the website, set up the email sender (Resend) and the `@atewithme.com` addresses, then change the contact address in the legal pages. **This unblocks everything below.**
+3. ☑ Point the domain at the website, set up the email sender (Resend) and the `@atewithme.com` addresses (a catch-all forwards to one inbox), and change the contact address in the legal pages (all live 2026-10-27). Still to do: send one test message to hello@atewithme.com to confirm it arrives, and consider a paid sending plan before Nov 14.
 4. ☐ Check the 8w/me name for conflicts in both stores (Step 0).
 5. ☐ Have a lawyer read the policies (audit 3.8); add a postal address to the Contact page.
 6. ☐ Create the Google Play Console account ($25) — early, because of the closed-test waiting period.

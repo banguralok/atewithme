@@ -4,7 +4,7 @@
 
 This document has two parts: a **Feature List** (what the app can do, at a glance) and a **Functionality List** (how each part actually works, page by page). See `ROADMAP.md` for what shipped when, what's on hold, and what's proposed but not built yet; see `VISION.md` for the why behind the what.
 
-> **Status, 2026-10-23:** everything in the *Since 2026-10-09* list just below is live on the site (the eleventh release, 2026-10-22; what changed for people at each deploy is in `RELEASE_NOTES.md`). The page-by-page sections further down were written before most of it; where one of them now says something different, this list and the updated *Sharing*, *Accounts* and *Admin* sections win.
+> **Status, 2026-10-27:** everything in the *Since 2026-10-09* list just below is live on the site (up to the twelfth release, 2026-10-27; what changed for people at each deploy is in `RELEASE_NOTES.md`). The page-by-page sections further down were written before most of it; where one of them now says something different, this list and the updated *Sharing*, *Accounts* and *Admin* sections win.
 >
 > **Since 2026-10-09**
 > - **Sharing is by connection and consent.** Nobody can list the people on 8w/me; you see yourself and your connections (people you share with, someone waiting for your answer, people you blocked or muted). A first share from someone you have not accepted is a *request* in the bell (their name, never the dish): **Accept**, **Always accept**, **Decline** or **Block**. On a shared entry you can **Hide** it, **Mute** the sender, **Block** them or **Report** it. Unanswered invitations expire after 30 days and unanswered shares after 60; new people you can start sharing with are limited to 20 a day.

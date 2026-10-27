@@ -3,13 +3,13 @@
 Written 2026-10-09. Launch target: 3 days out. Lives under `supabase/` on purpose: `_redirects` returns 404 for
 `/supabase/*`, so the policy and table details below are not served by Netlify.
 
-> ## LAUNCH BLOCKER (recorded 2026-10-11): A1, sign-up email
+> ## LAUNCH BLOCKER (recorded 2026-10-11): A1, sign-up email — DONE 2026-10-27
 > **Do not open sign-up to the public until A1 is done.** The app sends sign-up confirmation, password-reset and (hidden for now)
 > magic-link emails through Supabase's built-in test sender, which only delivers to addresses on your own Supabase team and has a
 > tiny hourly send limit. A stranger who signs up, or forgets a password, would never get the email and would be locked out.
-> Everything else the plan called a blocker is now live (A2 AI limits, A3 database speed, A4 paging, A5 thumbnails); A1 is the one
-> that remains, together with the owner's A6 (backups/Pro) decision.
-> - **Status (updated 2026-10-23): in progress.** D2 is answered: the owner has `atewithme.com` (registered at Hostinger 2026-10-07) and chose **Resend**. The domain's DNS has moved to Cloudflare (active 2026-10-22). Next: connect the domain to Netlify, verify the domain in Resend (DKIM, SPF, DMARC records in Cloudflare), set up Cloudflare Email Routing for the `@atewithme.com` addresses, then the Supabase SMTP settings (beta project first) and the redirect URLs. Resend's free tier allows 100 emails a day, which a busy launch day could hit.
+> Everything else the plan called a blocker is now live (A2 AI limits, A3 database speed, A4 paging, A5 thumbnails); A1 (the sign-up
+> email) went live on 2026-10-27; the owner's A6 (backups/Pro) decision remains.
+> - **Status (updated 2026-10-27): done.** `atewithme.com` is on Cloudflare and served by Netlify; Resend is verified (DKIM, the send and rsend CNAMEs, DMARC monitor-only); a Cloudflare Email Routing catch-all forwards the domain's addresses to one inbox; Supabase custom SMTP is saved on beta and production, with the redirect lists, the Site URL and Confirm email set; a password-reset email was proven on both. Still open from A1: a real sign-up confirmation tried by a person, the email and sign-in limits chosen on purpose, and the sending plan (Resend's free tier allows 100 emails a day, which a busy launch day could hit; audit 8.2).
 > - **Owner:** you (dashboard work); I verify afterwards from the auth logs.
 > - **Steps:** pick the provider; verify the sender (DNS records if a domain); Supabase dashboard, Authentication, Emails, SMTP Settings: enable custom SMTP with the provider's host, port, user and password; Authentication, Rate Limits: raise the email and sign-in limits to match the provider; then test from an address that is NOT on the team: sign-up, password reset and magic link must each arrive within a minute and not land in spam.
 > - **Done when:** all three emails reach an outside address. This is the first line of the go/no-go checklist below.
