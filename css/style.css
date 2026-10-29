@@ -790,7 +790,7 @@
 
   /* ---------- glass surfaces ---------- */
   .glass, .wizard-card, .stat-block, .chart-card, .story-section, .idea-panel, .rec-tier, .menu-results,
-  .family-form, .quick-capture-preview, .empty-state, .dedupe-group-card, .insights-table-wrap {
+  .quick-capture-preview, .empty-state, .dedupe-group-card, .insights-table-wrap {
     background: var(--surface);
     border: 1px solid var(--line);
     border-radius: var(--r-lg);
@@ -877,11 +877,11 @@
   .story-photo-caption { font-size: .85rem; color: var(--text-3); font-style: italic; margin-block-start: 6px; }
 
   .video-list { display: flex; flex-direction: column; gap: 10px; margin-block-start: 10px; }
-  .video-row, .file-preview, .family-card {
+  .video-row, .file-preview {
     display: flex; align-items: center; gap: 12px;
     padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--well);
   }
-  .video-row-icon, .file-preview-icon, .family-card-icon {
+  .video-row-icon, .file-preview-icon {
     inline-size: 38px; block-size: 38px; flex: none; display: grid; place-items: center;
     border-radius: 11px; background: var(--surface-hi); font-size: 1.15rem;
   }
@@ -1008,14 +1008,11 @@
   .shared-by-badge { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
   .role-admin-badge { color: var(--accent); background: var(--accent-soft); border-color: transparent; font-size: .68rem; margin-inline-start: 6px; text-transform: uppercase; letter-spacing: .06em; }
 
-  /* ---------- profile: family + dates ---------- */
+  /* ---------- profile: dates ---------- */
   .date-pair-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-block-start: 10px; }
   @media (max-width: 640px) { .date-pair-row { grid-template-columns: 1fr; } }
-  .family-list { display: flex; flex-direction: column; gap: 10px; margin-block-start: 10px; }
-  .family-card-info { flex: 1; min-inline-size: 0; }
-  .family-card-name { font-weight: 600; font-size: .95rem; color: var(--text); }
-  .family-card-meta { font-size: .82rem; color: var(--text-3); margin-block-start: 2px; }
-  .family-form { margin-block-start: 16px; padding: 18px; border-style: dashed; border-radius: var(--r-md); box-shadow: none; }
+  .month-day-row { display: flex; gap: 8px; }
+  .month-day-row select { flex: 1; min-inline-size: 0; }
 
   /* ---------- menu lookup ---------- */
   .menu-results { padding: 16px 18px; margin-block-start: 12px; border-radius: var(--r-md); }

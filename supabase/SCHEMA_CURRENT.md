@@ -1,6 +1,6 @@
 # The database as it is now
 
-*Generated 2026-10-22 from the beta stage, which is production plus migrations 038 to 049 (not yet applied to production; the
+*Generated 2026-10-22 from the beta stage, which was then production plus migrations 038 to 049 (applied to production on 2026-10-22; the
 difference is listed by `scripts/compare_structure.py`). Regenerate it after every migration (see "How this file is made" at the
 bottom). Audit item 4.9: there was no single current description of the data model.*
 
@@ -11,7 +11,8 @@ database, not in the app. A "protected function" runs with the database's own ri
 
 ## How the pieces fit
 
-* A person is an `auth.users` row; `profiles` holds their name, avatar, birthday, home address, family members, settings and
+* A person is an `auth.users` row; `profiles` holds their name, avatar, the month and day of a birthday and an anniversary (stored
+  with the placeholder year 2000; the database forces it, migration 051), settings and
   whether they are paused or have asked to be deleted (a 30-day countdown). `profile_directory` is the name-and-avatar copy others may
   see (only connections can).
 * Their journal is `entries` (one row per meal; photos and videos are lists of file paths inside the row, the files are in storage),
@@ -202,6 +203,8 @@ Triggers:
 | country | text |  |  |
 | companion_detail | text |  |  |
 
+*Since migration 051, `companion_family_ids` is always empty (a meal cannot point at a saved family member); the names typed on a meal stay in `companion_names`.*
+
 Rules the database enforces:
 - entries_ate_on_chk: CHECK (((ate_on IS NULL) OR ((ate_on >= '1900-01-01'::date) AND (ate_on <= (CURRENT_DATE + 2)))))
 - entries_companion_family_chk: CHECK (bb_text_array_ok(companion_family_ids, 30, 64))
@@ -282,31 +285,14 @@ Who can read or change rows (row security policies):
 Triggers:
 - rate_limit_events (BEFORE INSERT → rate_limit_guard('events', 'user_id', 'id'))
 
-### `family_members` (row security on, no policy: closed to the app; only the triggers below write it)
+### Removed in migration 051 (2026-10-29): the family table
 
-The database's own copy of each person's family list. The app keeps reading and writing the list inside `profiles.family_members`;
-saving the profile copies it here (migration 046). Deleting the person deletes these rows. A removed member's id is taken out of the
-person's meals, and a meal can only name members of its own owner.
-
-| column | type | | default |
-|---|---|---|---|
-| owner_id | uuid | required |  |
-| id | text | required |  |
-| relationship | text |  |  |
-| name | text |  |  |
-| birthday | date |  |  |
-| anniversary | date |  |  |
-| sort_order | integer | required | 0 |
-
-Rules the database enforces:
-- family_members_pkey: PRIMARY KEY (owner_id, id)
-- family_members_owner_id_fkey: FOREIGN KEY (owner_id) REFERENCES profiles(id) ON DELETE CASCADE
-- id 1 to 64 characters; relationship and name at most 250
-
-Triggers:
-- on `profiles` (AFTER INSERT OR UPDATE OF family_members → sync_family_members)
-- on `family_members` (AFTER DELETE → scrub_removed_family_member)
-- on `entries` (BEFORE INSERT OR UPDATE OF companion_family_ids, owner_id → scrub_entry_family_ids)
+The `family_members` table of migration 046, its three functions and its triggers are gone. The app no longer asks for a home address,
+for family members' names or dates, or for the year of a birthday or anniversary. `profiles.home_address`, `profiles.home_coords`,
+`profiles.family_members` and `entries.companion_family_ids` still exist as columns but are always empty: the triggers
+`profiles_minimise_details` (BEFORE INSERT OR UPDATE on `profiles` → `minimise_profile_details`) and `entries_minimise_details` (BEFORE
+INSERT OR UPDATE OF companion_family_ids on `entries` → `minimise_entry_details`) keep them empty, and keep `birthday` and `anniversary` at
+the placeholder year 2000 (month and day are kept). A later migration drops the columns.
 
 ### `invites` (row security on)
 
@@ -517,6 +503,8 @@ Who can read or change rows (row security policies):
 | contacts_access_enabled | boolean | required | true |
 | ai_photo_analysis_enabled | boolean | required | true |
 | deletion_requested_at | timestamp with time zone |  |  |
+
+*Since migration 051, `birthday` and `anniversary` always hold the placeholder year 2000 (the month and day are the information), and `home_address`, `home_coords` and `family_members` are always empty. A later migration drops those three columns.*
 
 Rules the database enforces:
 - profiles_anniversary_chk: CHECK (((anniversary IS NULL) OR ((anniversary >= '1900-01-01'::date) AND (anniversary <= (CURRENT_DATE + 366)))))
@@ -909,7 +897,7 @@ The list of functions a signed-in person can call is pinned by the test kit (the
 * `sync_profile_directory`: keep the directory copy of name and avatar
 * `forget_departing_person`: when a person is erased, remove notifications that carry their name from other people's inboxes
 * `audit_admin_change / audit_log_append_only`: write one audit row per admin action; refuse any edit or delete of the log
-* `sync_family_members()`, `scrub_removed_family_member()`, `scrub_entry_family_ids()`: keep `family_members` in step with the profile's list and keep meals from naming family that is not there (migration 046)
+* `minimise_profile_details()`, `minimise_entry_details()`: keep a birthday and an anniversary at month and day only (year 2000), keep the home address, its position and the family list empty, and keep a meal from pointing at a saved family member (migration 051; they replaced the family-table functions of 046)
 
 ## Storage
 

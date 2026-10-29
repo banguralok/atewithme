@@ -123,7 +123,7 @@ async function mountFoodGraph(all, meId) {
   let view = null;
   view = AteWithMeGraphView.mount(root, {
     entries: all, meId, meName: profile.name, meAvatar: profile.avatar,
-    family: profile.familyMembers || [], names, outShares, sharedAt, lastVisit,
+    names, outShares, sharedAt, lastVisit,
     wish: addGraphWish,
     onModel: (model) => {
       section.hidden = false;

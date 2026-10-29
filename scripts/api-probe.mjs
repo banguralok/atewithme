@@ -11,7 +11,7 @@
 // and the three probe accounts on the beta stage: probe1 an ordinary person with 300 meals, probe2 another person with 40 meals (one
 // accepted share to probe1, one offer waiting), probe3 an admin. It REFUSES to run against anything but the beta project.
 //
-// What it changes on beta: probe1's family list and one temporary meal (put back at the end), and one tiny photo file (removed at the
+// What it changes on beta: probe1's birthday and anniversary (cleared at the end) and one temporary meal (put back at the end), and one tiny photo file (removed at the
 // end where the storage rules allow it). Nothing else, and nothing anywhere near production.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -77,7 +77,7 @@ check('a made-up token is refused', forged.status === 401, forged.status);
 
 // --- put things back to a known state ---
 await rest(p1.token, `entries?food=like.probe-temp*`, { method: 'DELETE' });
-await rest(p1.token, `profiles?id=eq.${p1.id}`, { method: 'PATCH', body: { family_members: [] }, headers: { Prefer: 'return=minimal' } });
+await rest(p1.token, `profiles?id=eq.${p1.id}`, { method: 'PATCH', body: { birthday: null, anniversary: null }, headers: { Prefer: 'return=minimal' } });
 
 // ========== signed out ==========
 console.log('--- signed out (only the public key) ---');
@@ -131,16 +131,16 @@ check('they can read only their own profile row', rows(profs).length === 1 && ro
 const dir = await rest(p1.token, 'profile_directory?select=id');
 const dirIds = new Set(rows(dir).map((d) => d.id));
 check('the directory shows them only themselves and people they are connected to (the sharer), not everyone', dirIds.has(p1.id) && dirIds.has(p2.id) && !dirIds.has(p3.id), [...dirIds].length);
-const closed = ['admin_audit_log', 'rate_counters', 'blocked_email_domains', 'family_members', 'admins', 'user_roles', 'ai_usage', 'job_runs', 'legal_acceptances'];
+const closed = ['admin_audit_log', 'rate_counters', 'blocked_email_domains', 'admins', 'user_roles', 'ai_usage', 'job_runs', 'legal_acceptances'];
 const openTables = [];
 for (const t of closed) {
   const r = await rest(p1.token, `${t}?select=*&limit=5`);
   const ownOnly = (t === 'legal_acceptances' || t === 'ai_usage') && rows(r).every((x) => x.user_id === p1.id);
   if (!(nothing(r) || ownOnly)) openTables.push(`${t}:${r.status}`);
 }
-check('the tables kept for the system (audit log, counters, blocked domains, family copy, admin lists, run log) show an ordinary person nothing', openTables.length === 0, openTables.join(', '));
-const sneaky = await rest(p1.token, 'family_members', { method: 'POST', body: { owner_id: p1.id, id: 'sneaky', name: 'x' }, headers: { Prefer: 'return=minimal' } });
-check('nobody can write the family table directly', denied(sneaky), sneaky.status);
+check('the tables kept for the system (audit log, counters, blocked domains, admin lists, run log) show an ordinary person nothing', openTables.length === 0, openTables.join(', '));
+const gone = await rest(p1.token, 'family_members?select=*&limit=1');
+check('the family table of migration 046 no longer exists', gone.status === 404, gone.status);
 
 // admin functions
 const adminOpen = [];
@@ -171,17 +171,18 @@ check('changing one of their meals changes the digest', rows(d2)[0].digest !== r
 const dSigned = await rpc(null, 'journal_digest');
 check('a signed-out visitor cannot ask for a digest', denied(dSigned), dSigned.status);
 
-// family members (046), through the real API
-const fam = [{ id: 'probe-f1', relationship: 'son', name: 'Probe Son', birthday: '2010-01-02' }, { id: 'probe-f2', relationship: 'friend', name: 'Probe Friend' }];
-const setFam = await rest(p1.token, `profiles?id=eq.${p1.id}`, { method: 'PATCH', body: { family_members: fam }, headers: { Prefer: 'return=minimal' } });
-check('saving the family list on the profile works', setFam.status === 204 || setFam.status === 200, setFam.status);
-const withIds = await rest(p1.token, 'entries', { method: 'POST', body: { owner_id: p1.id, food: 'probe-temp family', status: 'complete', companion_family_ids: ['probe-f1', 'nobody', 'probe-f2'] }, headers: { Prefer: 'return=representation' } });
-check('a meal keeps the family members that exist and drops the one that does not', rows(withIds)[0] && rows(withIds)[0].companion_family_ids.join() === 'probe-f1,probe-f2', JSON.stringify(withIds.json));
+// personal details (051), through the real API: only a month and a day are kept, never a home address or a family list
+const setDetails = await rest(p1.token, `profiles?id=eq.${p1.id}`, { method: 'PATCH', body: { birthday: '1985-03-14', anniversary: '1984-02-29', home_address: '1 Probe Street', home_coords: { lat: 1, lon: 2 }, family_members: [{ id: 'probe-f1', relationship: 'son', name: 'Probe Son' }] }, headers: { Prefer: 'return=minimal' } });
+check('saving a full birthday, a home address and a family list is accepted (and quietly trimmed)', setDetails.status === 204 || setDetails.status === 200, setDetails.status);
+const keptDetails = await rest(p1.token, `profiles?select=birthday,anniversary,home_address,home_coords,family_members&id=eq.${p1.id}`);
+const kd = rows(keptDetails)[0] || {};
+check('...the birthday and the anniversary keep the month and day but not the year', kd.birthday === '2000-03-14' && kd.anniversary === '2000-02-29', JSON.stringify(kd));
+check('...no home address or position is kept', kd.home_address === null && kd.home_coords === null, JSON.stringify(kd));
+check('...no family member is kept', Array.isArray(kd.family_members) && kd.family_members.length === 0, JSON.stringify(kd));
+const withIds = await rest(p1.token, 'entries', { method: 'POST', body: { owner_id: p1.id, food: 'probe-temp family', status: 'complete', companion_family_ids: ['probe-f1'], companion_names: 'Probe Friend' }, headers: { Prefer: 'return=representation' } });
+check('a meal cannot point at a saved family member, but keeps the names typed on it', rows(withIds)[0] && rows(withIds)[0].companion_family_ids.length === 0 && rows(withIds)[0].companion_names === 'Probe Friend', JSON.stringify(withIds.json));
 const tempId = rows(withIds)[0] && rows(withIds)[0].id;
-await rest(p1.token, `profiles?id=eq.${p1.id}`, { method: 'PATCH', body: { family_members: [fam[1]] }, headers: { Prefer: 'return=minimal' } });
-const afterRemoval = await rest(p1.token, `entries?select=companion_family_ids,updated_at&id=eq.${tempId}`);
-check('removing a family member takes their id out of the meal', rows(afterRemoval)[0] && rows(afterRemoval)[0].companion_family_ids.join() === 'probe-f2', JSON.stringify(afterRemoval.json));
-await rest(p1.token, `profiles?id=eq.${p1.id}`, { method: 'PATCH', body: { family_members: [] }, headers: { Prefer: 'return=minimal' } });
+await rest(p1.token, `profiles?id=eq.${p1.id}`, { method: 'PATCH', body: { birthday: null, anniversary: null }, headers: { Prefer: 'return=minimal' } });
 await rest(p1.token, `entries?id=eq.${tempId}`, { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
 await rest(p1.token, `entries?id=eq.${ownId}`, { method: 'PATCH', body: { rating: mineRows.find((e) => e.id === ownId).rating }, headers: { Prefer: 'return=minimal' } });
 
@@ -220,8 +221,6 @@ const adminEntries = await rest(p3.token, 'entries?select=id&limit=5');
 check('an admin still cannot read anybody\'s meals (the admin screens show counts, not entries)', rows(adminEntries).length === 0, rows(adminEntries).length);
 const adminUpd = await rest(p3.token, `entries?id=eq.${victimId}`, { method: 'PATCH', body: { food: 'admin edit' }, headers: { Prefer: 'return=representation' } });
 check('an admin cannot change a meal either', rows(adminUpd).length === 0, JSON.stringify(adminUpd.json));
-const adminFamily = await rest(p3.token, 'family_members?select=*&limit=3');
-check('an admin cannot read the family table', nothing(adminFamily), adminFamily.status);
 
 // ========== the admin's second factor, with real codes (migration 047) ==========
 // probe3 sets up an authenticator app with the real service, switches the requirement on, and shows that a fresh password-only sign-in

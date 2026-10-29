@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:ee9792cd4733da1b'::text $k$;
+language sql immutable as $k$ select 'sha256:eb9276f3145140f9'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -582,7 +582,7 @@ begin
       ('a trip name of 201 characters is refused',      $q$insert into public.trips (owner_id, name) values (auth.uid(), repeat('x', 201))$q$, 'ERR:23514'),
       ('a profile name of 101 characters is refused',   $q$update public.profiles set name = repeat('x', 101) where id = auth.uid()$q$, 'ERR:23514'),
       ('a profile name of 100 characters is accepted',  $q$update public.profiles set name = repeat('x', 100) where id = auth.uid()$q$, '1'),
-      ('a birthday before 1900 is refused',             $q$update public.profiles set birthday = date '1800-01-01' where id = auth.uid()$q$, 'ERR:23514'),
+      ('a birthday before 1900 is saved without its year, not refused (051)', $q$update public.profiles set birthday = date '1800-01-01' where id = auth.uid()$q$, '1'),
       ('a wishlist title of 201 characters is refused', $q$insert into public.wishlist (owner_id, title) values (auth.uid(), repeat('x', 201))$q$, 'ERR:23514'),
       ('an ordinary wishlist item is accepted',         $q$insert into public.wishlist (owner_id, title) values (auth.uid(), 'Thai Basil')$q$, '1'),
       ('a place note of 5001 characters is refused',    $q$insert into public.place_notes (owner_id, place_name, note) values (auth.uid(), 'P', repeat('x', 5001))$q$, 'ERR:23514'),
@@ -2600,6 +2600,88 @@ begin
           || test_harness.line('049: nor can the signed out', test_harness.as_user(null, 'anon', format($q$select public.ai_give_back_slot(%L, %L)::text$q$, g1, v_today)), 'ERR:42501')
           || test_harness.line('049: only the server''s own key can', has_function_privilege('service_role', 'public.ai_give_back_slot(uuid, date)', 'execute')::text || '/' ||
                has_function_privilege('authenticated', 'public.ai_give_back_slot(uuid, date)', 'execute')::text || '/' || has_function_privilege('anon', 'public.ai_give_back_slot(uuid, date)', 'execute')::text, 'true/false/false');
+      end;
+    end if;
+
+    -- ---------- the app collects less: no home address, no family list, no year of birth (051, audit 3.10) ----------
+    -- The database keeps the rule whatever app version a person has open: a birthday or anniversary keeps its month and day and gets the
+    -- placeholder year 2000, the home address, its position and the family list are never kept, and a meal can no longer point at a saved
+    -- family member. The family table of 046 is gone.
+    if to_regprocedure('public.minimise_profile_details()') is not null then
+      declare
+        q1  constant uuid := 'b7000000-0000-4000-8000-000000000001';
+        q2  constant uuid := 'b7000000-0000-4000-8000-000000000002';
+        qe1 constant uuid := 'e8000000-0000-4000-8000-000000000001';
+        qe2 constant uuid := 'e8000000-0000-4000-8000-000000000002';
+        v_got text;
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id) values (q1), (q2);
+        update public.profiles set name = 'Q One' where id = q1;
+        v_got := test_harness.as_user(q1, 'authenticated', $q$with u as (update public.profiles set birthday = date '1985-03-14', anniversary = date '1984-02-29',
+            home_address = '12 Maple Street, Edison, NJ', home_coords = '{"lat":40.5,"lon":-74.3}'::jsonb,
+            family_members = '[{"id":"m-1","relationship":"son","name":"Ayaan","birthday":"2004-09-19"}]'::jsonb where id = auth.uid() returning 1) select count(*)::text from u$q$);
+        v_rep := v_rep
+          || test_harness.line('051: a profile saved with a full birthday, a home address and a family list is accepted', v_got, '1')
+          || test_harness.line('051: ...the birthday keeps its month and day and loses its year', (select birthday::text from public.profiles where id = q1), '2000-03-14')
+          || test_harness.line('051: ...so does the anniversary (29 February still fits)', (select anniversary::text from public.profiles where id = q1), '2000-02-29')
+          || test_harness.line('051: ...the home address is not kept', (select coalesce(home_address, 'none') from public.profiles where id = q1), 'none')
+          || test_harness.line('051: ...nor its position', (select coalesce(home_coords::text, 'none') from public.profiles where id = q1), 'none')
+          || test_harness.line('051: ...nor any family member', (select family_members::text from public.profiles where id = q1), '[]')
+          || test_harness.line('051: ...and the rest of the profile is saved as before', (select name from public.profiles where id = q1), 'Q One')
+          || test_harness.line('051: someone else''s profile is not touched', (select coalesce(birthday::text, 'none') || '/' || coalesce(home_address, 'none') from public.profiles where id = q2), 'none/none');
+        v_got := test_harness.as_user(q1, 'authenticated', $q$with u as (update public.profiles set birthday = null, anniversary = null where id = auth.uid() returning 1) select count(*)::text from u$q$);
+        v_rep := v_rep || test_harness.line('051: a person can still clear a birthday', coalesce((select birthday::text from public.profiles where id = q1), 'none'), 'none');
+
+        insert into public.entries (id, owner_id, status, food, place_name, ate_on, companion_family_ids, companion_names, updated_at)
+          values (qe1, q1, 'complete', 'dish 051', 'Place 051', current_date, array['m-1', 'm-2'], 'Priya', '2026-03-01T00:00:00Z');
+        v_rep := v_rep
+          || test_harness.line('051: a meal cannot point at a saved family member', (select cardinality(companion_family_ids)::text from public.entries where id = qe1), '0')
+          || test_harness.line('051: ...but the names typed on the meal are kept', (select companion_names from public.entries where id = qe1), 'Priya');
+        v_got := test_harness.as_user(q1, 'authenticated', $q$with u as (update public.entries set companion_family_ids = array['m-3'] where owner_id = auth.uid() and food = 'dish 051' returning 1) select count(*)::text from u$q$);
+        v_rep := v_rep
+          || test_harness.line('051: the owner can still edit the meal', v_got, '1')
+          || test_harness.line('051: ...also when the owner tries to add a family member later', (select cardinality(companion_family_ids)::text from public.entries where id = qe1), '0')
+          || test_harness.line('051: ...and the names are still there', (select companion_names from public.entries where id = qe1), 'Priya');
+
+        v_rep := v_rep
+          || test_harness.line('051: the family table of 046 is gone', (to_regclass('public.family_members') is null)::text, 'true')
+          || test_harness.line('051: ...with the functions behind it', (to_regprocedure('public.sync_family_members()') is null and to_regprocedure('public.scrub_removed_family_member()') is null
+               and to_regprocedure('public.scrub_entry_family_ids()') is null and to_regprocedure('public.family_safe_date(text)') is null)::text, 'true')
+          || test_harness.line('051: the two rules are row triggers that run before the write', (select string_agg(tgname || ':' || tgtype::text, ',' order by tgname)
+               from pg_trigger where tgname in ('profiles_minimise_details', 'entries_minimise_details') and not tgisinternal), 'entries_minimise_details:23,profiles_minimise_details:23')
+          || test_harness.line('051: nobody outside can call the two functions', (has_function_privilege('authenticated', 'public.minimise_profile_details()', 'execute')
+               or has_function_privilege('anon', 'public.minimise_profile_details()', 'execute') or has_function_privilege('authenticated', 'public.minimise_entry_details()', 'execute')
+               or has_function_privilege('anon', 'public.minimise_entry_details()', 'execute'))::text, 'false');
+
+        -- what is already stored: build old-style data with the two rules switched off, then run the migration's one-time cleanup word for word
+        alter table public.profiles disable trigger profiles_minimise_details;
+        alter table public.entries disable trigger entries_minimise_details;
+        update public.profiles set birthday = date '1985-03-14', anniversary = date '1990-01-02', home_address = '1 Old Road', home_coords = '{"lat":1,"lon":2}'::jsonb,
+               family_members = '[{"id":"m","relationship":"son","name":"A"}]'::jsonb where id = q2;
+        insert into public.entries (id, owner_id, status, food, place_name, ate_on, companion_family_ids, updated_at)
+          values (qe2, q2, 'complete', 'dish 051b', 'Place 051', current_date, array['m'], '2026-03-01T00:00:00Z');
+        alter table public.profiles enable trigger profiles_minimise_details;
+        alter table public.entries enable trigger entries_minimise_details;
+        v_rep := v_rep
+          || test_harness.line('051: old-style data: a full birthday, an address and a family list are there before the cleanup', (select (extract(year from birthday) = 1985 and home_address is not null and family_members <> '[]'::jsonb)::text from public.profiles where id = q2), 'true');
+        update public.profiles
+           set home_address = null, home_coords = null, family_members = '[]'::jsonb
+         where home_address is not null or home_coords is not null or family_members <> '[]'::jsonb
+            or (birthday is not null and extract(year from birthday) <> 2000)
+            or (anniversary is not null and extract(year from anniversary) <> 2000);
+
+        update public.entries
+           set companion_family_ids = '{}'
+         where cardinality(companion_family_ids) > 0;
+        v_rep := v_rep
+          || test_harness.line('051: the cleanup keeps the month and day of a birthday and an anniversary', (select birthday::text || '/' || anniversary::text from public.profiles where id = q2), '2000-03-14/2000-01-02')
+          || test_harness.line('051: ...removes the address, its position and the family list', (select coalesce(home_address, 'none') || '/' || coalesce(home_coords::text, 'none') || '/' || family_members::text from public.profiles where id = q2), 'none/none/[]')
+          || test_harness.line('051: ...and the family ids in meals', (select cardinality(companion_family_ids)::text from public.entries where id = qe2), '0')
+          || test_harness.line('051: ...without changing when a meal was last edited', (select to_char(updated_at at time zone 'utc', 'YYYY-MM-DD') from public.entries where id = qe2), '2026-03-01')
+          || test_harness.line('051: ...and a second run changes nothing', (select count(*)::text from public.profiles where home_address is not null or home_coords is not null
+               or family_members <> '[]'::jsonb or (birthday is not null and extract(year from birthday) <> 2000) or (anniversary is not null and extract(year from anniversary) <> 2000)), '0');
       end;
     end if;
 

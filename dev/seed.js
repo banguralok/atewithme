@@ -106,6 +106,9 @@
 
   const entries = [];
   let n = 0;
+  // Meals that were with "Ayaan" in the demo. They used to carry a saved family member's id; the app no longer keeps
+  // family members, so the demo remembers them here (and the random sequence stays the same).
+  const AYAAN_MEALS = new Set();
 
   function makeEntry(owner, date, place, opts) {
     opts = opts || {};
@@ -113,7 +116,7 @@
     const time = opts.time || pick(TIMES);
     const reason = occasionFor(date);
     n += 1;
-    return {
+    const row = {
       id: `seed-${n}`,
       owner_id: owner,
       food: opts.food || pick(DISHES[cuisine] || DISHES['indian-home']),
@@ -132,7 +135,7 @@
       city: place.city,
       country: place.country,
       companion_types: reason ? ['family'] : [pick(['family', 'solo', 'friends'])],
-      companion_family_ids: chance(0.5) ? ['f1'] : [],
+      with_ayaan: chance(0.5),
       companion_names: chance(0.4) ? pick(['Priya', 'Ayaan', 'Dev', 'The Mehtas']) : null,
       made_by: place.type === 'home' ? 'me' : 'restaurant',
       made_by_name: place.type === 'someone-else' ? 'Mum' : null,
@@ -161,6 +164,9 @@
       created_at: new Date(`${date}T19:00:00Z`).toISOString(),
       updated_at: new Date(`${date}T19:00:00Z`).toISOString(),
     };
+    if (row.with_ayaan) AYAAN_MEALS.add(row.id);
+    delete row.with_ayaan;
+    return row;
   }
 
   // ---- three years of ordinary eating, for the owner ----
@@ -256,7 +262,7 @@
     if (connected.some((h) => h.id === e.owner_id) && chance(0.72)) addShare(e.id, e.owner_id, ME, e.ate_on);
     if (e.owner_id === ME) {
       if (e.reason || e.companion_names === 'Priya') addShare(e.id, ME, idOf('Priya'), e.ate_on);
-      if ((e.companion_family_ids || []).includes('f1') && chance(0.45)) addShare(e.id, ME, idOf('Ayaan'), e.ate_on);
+      if (AYAAN_MEALS.has(e.id) && chance(0.45)) addShare(e.id, ME, idOf('Ayaan'), e.ate_on);
     }
   });
 

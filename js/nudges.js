@@ -1,7 +1,7 @@
 // "Ideas for you" — the system suggesting something without being asked.
 //
 // Every idea must carry a REASON, and the reason has to be one a person would
-// accept out loud: "Priya recommended this and Ayaan's birthday is Friday" is
+// accept out loud: "Priya recommended this and your birthday is Friday" is
 // a reason; "you might like this" is a slot machine. If no rule fires, the
 // section says nothing rather than padding itself — a suggestion nobody asked
 // for has to earn its place every single time, and the fastest way to make an

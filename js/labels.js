@@ -3,40 +3,13 @@ function setChipSelected(chip, isSelected) {
   chip.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
 }
 
-const FAMILY_RELATIONSHIP_LABELS = {
-  mom: '👩 Mom',
-  dad: '👨 Dad',
-  spouse: '💑 Spouse / Partner',
-  brother: '👦 Brother',
-  sister: '👧 Sister',
-  son: '👶 Son',
-  daughter: '👶 Daughter',
-  grandparent: '👴 Grandparent',
-};
-
-function familyRelationshipLabel(value) {
-  if (!value) return '';
-  return FAMILY_RELATIONSHIP_LABELS[value] || `✏️ ${value}`;
-}
-
-function familyMemberDisplayName(member) {
-  if (!member) return '';
-  if (member.name) return member.name;
-  return familyRelationshipLabel(member.relationship).replace(/^[^ ]+ /, '');
-}
-
 function monthDayOf(dateStr) {
   return dateStr && dateStr.length >= 10 ? dateStr.slice(5, 10) : null;
 }
 
-// Checks whether a given YYYY-MM-DD date matches a saved birthday/anniversary
-// (own or a family member's), ignoring year. Returns null if nothing matches.
-function monthDayLabel(dateStr) {
-  if (!dateStr) return '';
-  const date = parseDateInputValue(dateStr);
-  return date.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
-}
-
+// Checks whether a given YYYY-MM-DD date matches the person's saved birthday or anniversary,
+// ignoring the year. Returns null if nothing matches. (Only their own: the app does not keep
+// family members' names or dates.)
 function findMatchingOccasion(dateStr) {
   const profile = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
   const target = monthDayOf(dateStr);
@@ -49,17 +22,6 @@ function findMatchingOccasion(dateStr) {
     return { reason: 'anniversary', label: 'your anniversary' };
   }
 
-  const members = profile.familyMembers || [];
-  for (const m of members) {
-    if (monthDayOf(m.birthday) === target) {
-      return { reason: 'birthday', label: `${familyMemberDisplayName(m)}'s birthday` };
-    }
-  }
-  for (const m of members) {
-    if (monthDayOf(m.anniversary) === target) {
-      return { reason: 'anniversary', label: `${familyMemberDisplayName(m)}'s anniversary` };
-    }
-  }
   return null;
 }
 
@@ -192,23 +154,6 @@ function replaceCompanionNameToken(namesStr, oldNames, newName) {
 // same job whether the description came from Smart Entry's text box or a
 // typed chat message, so the pure mapping helpers (no page-specific
 // capturedPlace/photo state) live here once instead of twice.
-function matchFamilyIds(mentionedFamily, familyMembers) {
-  if (!mentionedFamily || !mentionedFamily.length) return [];
-  const ids = new Set();
-  mentionedFamily.forEach((mention) => {
-    const needle = (mention || '').trim().toLowerCase();
-    if (!needle) return;
-    const match = familyMembers.find((m) => {
-      const name = (m.name || '').toLowerCase();
-      const rel = (m.relationship || '').toLowerCase();
-      return (name && (name === needle || needle.includes(name) || name.includes(needle)))
-        || (rel && (rel === needle || needle.includes(rel) || rel.includes(needle)));
-    });
-    if (match) ids.add(match.id);
-  });
-  return Array.from(ids);
-}
-
 function resolveOrOther(value, otherValue) {
   if (!value) return null;
   if (value === 'other') return otherValue ? otherValue.trim() : null;
@@ -324,22 +269,11 @@ function companionTypeLabel(value) {
   return COMPANION_TYPE_LABELS[value] || `✏️ ${value}`;
 }
 
-function resolveFamilyMemberNames(familyIds) {
-  if (!familyIds || familyIds.length === 0) return [];
-  const profile = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
-  const members = (profile && profile.familyMembers) || [];
-  return familyIds
-    .map((id) => members.find((m) => m.id === id))
-    .filter(Boolean)
-    .map((m) => familyMemberDisplayName(m));
-}
-
 function companionSummaryLabel(entry) {
   const types = entry.companionTypes || (entry.companionType ? [entry.companionType] : []);
   if (types.length === 0) return '';
   const base = types.map((t) => companionTypeLabel(t)).join(' + ');
-  const familyNames = resolveFamilyMemberNames(entry.companionFamilyIds);
-  const extras = [...familyNames, entry.companionDetail, entry.companionNames]
+  const extras = [entry.companionDetail, entry.companionNames]
     .filter(Boolean)
     .join(', ');
   return extras ? `${base} (${extras})` : base;

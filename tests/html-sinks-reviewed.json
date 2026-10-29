@@ -1,8 +1,9 @@
 {
   "capture.js#locate#btn.innerHTML": {
-    "reason": "Puts back the button's own markup that the same function saved a moment earlier (const x = btn.innerHTML).",
+    "reason": "Puts back the button's own markup that the same function saved a moment earlier (const x = btn.innerHTML). Re-read 2026-10-29 after the home-address branch was removed from the function; unchanged.",
     "hashes": [
-      "cf0a99ec0d4f"
+      "cf0a99ec0d4f",
+      "9cf9317367c3"
     ]
   },
   "dedupe.js#(callback)#counts[n]": {

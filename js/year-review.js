@@ -56,14 +56,11 @@ const AteWithMeYear = (() => {
   }
 
   function companionNamesOf(entry) {
-    const names = (typeof resolveFamilyMemberNames === 'function')
-      ? resolveFamilyMemberNames(entry.companionFamilyIds)
-      : [];
     const freeText = (entry.companionNames || '')
       .split(/[,&]| and /i)
       .map((s) => s.trim())
       .filter(Boolean);
-    return names.concat(freeText);
+    return freeText;
   }
 
   // The year's photo strip: the first six meals that have a photo.

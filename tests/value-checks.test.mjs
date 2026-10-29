@@ -228,7 +228,7 @@ const FORMS = [
   ['js/capture.js', 'm-other', 'entries.made_by'], ['js/capture.js', 'm-name', 'entries.made_by_name'], ['js/capture.js', 'y-other', 'entries.reason'],
   ['js/capture.js', 'd-cuisine-other', 'entries.cuisine'], ['js/capture.js', 'd-ingredients', 'entries.ingredients_text'], ['js/capture.js', 'd-drinks', 'entries.drinks'],
   ['js/capture.js', 'd-link', 'entries.ingredients_link'], ['js/capture.js', 'v-other', 'entries.liked_other'], ['js/capture.js', 'v-text', 'entries.reflection'],
-  ['profile.html', 'profile-name', 'profiles.name'], ['profile.html', 'profile-home-address', 'profiles.home_address'],
+  ['profile.html', 'profile-name', 'profiles.name'],
   ['trips.html', 'new-trip-name', 'trips.name'], ['trips.html', 'new-trip-city', 'trips.city'],
   ['wishlist.html', 'wish-title', 'wishlist.title'], ['wishlist.html', 'wish-place', 'wishlist.place_name'], ['wishlist.html', 'wish-city', 'wishlist.city'],
   ['wishlist.html', 'wish-by', 'wishlist.recommended_by'], ['wishlist.html', 'wish-note', 'wishlist.note'],
@@ -244,7 +244,7 @@ test('every free-text box stops at the same limit the database enforces', () => 
 });
 
 test('the date pickers cannot go outside the range the database accepts', () => {
-  for (const [file, id] of [['profile.html', 'profile-birthday'], ['profile.html', 'profile-anniversary'], ['trips.html', 'new-trip-starts'], ['trips.html', 'new-trip-ends'], ['js/capture.js', 'y-date']]) {
+  for (const [file, id] of [['trips.html', 'new-trip-starts'], ['trips.html', 'new-trip-ends'], ['js/capture.js', 'y-date']]) {
     assert.match(read(file), new RegExp(`<input[^>]*\\bid="${id}"[^>]*\\bmin="1900-01-01"`), `${file} #${id}`);
   }
   assert.match(read('js/capture.js'), /id="w-date"[^>]*min="1900-01-01"/);
