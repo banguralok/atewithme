@@ -55,6 +55,10 @@ git config core.hooksPath .githooks                    # once per clone, enables
 
 A change is not "tested" for regression beyond what is in this table. New behaviour should arrive with its test in the same change.
 
+## Parked changes
+
+A change the owner decides not to ship yet is **parked**, not left in the tree: its work moves to a `parked/<name>` branch, its migration file and proof leave `supabase/migrations/` and `supabase/verified/` on the deployed branch, it is listed in `supabase/PARKED.txt`, and the beta stage is put back equal to production (so every other change is proven against what production really is). `scripts/release_status.py` shows parked changes and refuses a push of a deployed branch that carries a parked migration (`tests/parked-changes.test.mjs`). To un-park, see the notes at the top of `supabase/PARKED.txt` and `CLAUDE.md`.
+
 ## Release notes
 
 Every deploy gets an entry at the top of `RELEASE_NOTES.md`, written in the same commit as the change (newest first, named by date). The push gate refuses a push to `multiuser-edition` or `main` that changes the app or the database without touching that file.
