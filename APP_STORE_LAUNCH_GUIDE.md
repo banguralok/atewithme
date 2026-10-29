@@ -115,7 +115,7 @@ Because 8w/me stores children's names, birthdays, and photos (added when an adul
 
 1. ☑ Register the domain (`atewithme.com`, 2026-10-07) and move its DNS to Cloudflare (2026-10-22).
 2. ☑ Write the privacy policy, Terms and Contact page; add account deletion inside the app and on a public page; add the 18+ sign-up boxes; add report, hide, mute and block (all live by 2026-10-22).
-3. ☑ Point the domain at the website, set up the email sender (Resend) and the `@atewithme.com` addresses (a catch-all forwards to one inbox), and change the contact address in the legal pages (all live 2026-10-27). Still to do: send one test message to hello@atewithme.com to confirm it arrives, and consider a paid sending plan before Nov 14.
+3. ☑ Point the domain at the website, set up the email sender (Resend) and the `@atewithme.com` addresses (a catch-all forwards to one inbox), and change the contact address in the legal pages (all live 2026-10-27; a test message to hello@atewithme.com arrived on 2026-10-28). Still to do: consider a paid sending plan before Nov 14.
 4. ☐ Check the 8w/me name for conflicts in both stores (Step 0).
 5. ☐ Have a lawyer read the policies (audit 3.8); add a postal address to the Contact page.
 6. ☐ Create the Google Play Console account ($25) — early, because of the closed-test waiting period.
