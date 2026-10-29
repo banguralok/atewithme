@@ -39,12 +39,29 @@ for mig in lib.tracked_migrations():
         state = 'on production'
     rows.append((name, state))
 
+# Changes the owner has parked (supabase/PARKED.txt) must not be on a deployed branch.
+parked_rows = []
+parked_file = os.path.join(lib.ROOT, 'supabase', 'PARKED.txt')
+if os.path.isfile(parked_file):
+    with open(parked_file, encoding='utf-8') as fh:
+        for line in fh:
+            line = line.strip()
+            if not line or line.startswith('#'):
+                continue
+            parts = [x.strip() for x in line.split('|')]
+            parked_rows.append(parts)
+            if os.path.isfile(os.path.join(lib.MIGRATIONS, parts[0] + '.sql')):
+                problems.append(f'{parts[0]}: parked by the owner (supabase/PARKED.txt, branch {parts[1] if len(parts) > 1 else "?"}); '
+                                'it must not be on a branch that is deployed')
+
 width = max([len(n) for n, _ in rows], default=10)
 print(f'Baseline: migrations 1-{lib.BASELINE_MAX} predate the release trail.')
 for name, state in rows:
     print(f'  {name.ljust(width)}  {state}')
 if not rows:
     print('  (no tracked migrations)')
+for parts in parked_rows:
+    print(f'  PARKED, not in this branch: {parts[0]} (work kept on branch {parts[1] if len(parts) > 1 else "?"}, parked {parts[2] if len(parts) > 2 else "?"})')
 
 changed = [p for p in problems if 'changed after' in p]
 if args.fail_on_changed and changed and not args.require_complete:
