@@ -38,10 +38,6 @@ const AteWithMeGraph = (() => {
     { name: 'Universe', min: 800 },
   ];
 
-  const RELATION_LABEL = {
-    mom: 'Mom', dad: 'Dad', spouse: 'Partner', brother: 'Brother', sister: 'Sister',
-    son: 'Son', daughter: 'Daughter', grandparent: 'Grandparent',
-  };
   const GROUP_LABEL = {
     family: 'Family', friends: 'Friends', 'someone-special': 'Someone special',
     'classmates-coworkers': 'Coworkers & classmates', 'big-group': 'A big group', other: 'Others',
@@ -103,15 +99,15 @@ const AteWithMeGraph = (() => {
 
   // ---------- build ----------
 
-  // ctx: { meId, meName, meAvatar, family, names: Map(userId → {name, avatar}),
+  // ctx: { meId, meName, meAvatar, names: Map(userId → {name, avatar}),
   //        outShares: Map(entryId → [userId]), scope: 'all'|'mine'|'shared',
   //        compact: bool, now: Date }
   function build(allEntries, rawCtx) {
-    const ctx = { ...rawCtx, names: rawCtx.names || new Map(), outShares: rawCtx.outShares || new Map(), family: rawCtx.family || [], sharedAt: rawCtx.sharedAt || new Map() };
+    const ctx = { ...rawCtx, names: rawCtx.names || new Map(), outShares: rawCtx.outShares || new Map(), sharedAt: rawCtx.sharedAt || new Map() };
     const now = ctx.now || new Date();
     const scope = ctx.scope || 'all';
     const caps = ctx.compact ? CAPS.compact : CAPS.full;
-    const { names, outShares, family } = ctx;
+    const { names, outShares } = ctx;
 
     const isMine = (e) => !e.ownerId || e.ownerId === ctx.meId;
     const entries = (allEntries || []).filter((e) => {
@@ -176,13 +172,6 @@ const AteWithMeGraph = (() => {
       if (mine) {
         // Named company first; a group like "Friends" only stands in when nobody was named.
         let named = 0;
-        (e.companionFamilyIds || []).forEach((fid) => {
-          const m = family.find((f) => f.id === fid);
-          if (!m) return;
-          const label = m.name || RELATION_LABEL[m.relationship] || m.relationship || '';
-          const it = namedPersonItem(label, 'together', RELATION_LABEL[m.relationship] || '');
-          if (it) { add(it); named++; }
-        });
         splitNames(e.companionNames).forEach((nm) => {
           const it = namedPersonItem(nm, 'together');
           if (it) { add(it); named++; }

@@ -1,7 +1,7 @@
 <!--
   profile.html
   "Your Profile": name and avatar, privacy toggles (sharing, contacts access, AI photo
-  analysis), special dates, family, home location, setting a password, and account
+  analysis), special dates (month and day only), setting a password, and account
   controls to pause or request deletion. Logic in profile.js and the page's own script.
 -->
 <!DOCTYPE html>
@@ -125,75 +125,22 @@
 
     <div class="field-group">
       <label class="field-label">Special dates</label>
-      <span class="field-sublabel">Optional — we'll quietly notice when a meal falls on one of these.</span>
+      <span class="field-sublabel">Optional. Only the month and the day, never the year. We'll quietly notice when a meal falls on one of these. 8w/me does not ask for your address or for the names of your family: to put a spouse, a child or anyone else in a meal, add them on that meal, like any other person.</span>
       <div class="date-pair-row">
         <div>
-          <span class="field-sublabel" style="margin-top:0;">🎂 Your birthday</span>
-          <input type="date" id="profile-birthday" class="text-input" min="1900-01-01" max="2100-12-31" aria-label="Your birthday">
+          <span class="field-sublabel" style="margin-top:0;" id="birthday-label">🎂 Your birthday</span>
+          <div class="month-day-row" role="group" aria-labelledby="birthday-label">
+            <select id="profile-birthday-month" class="text-input" aria-label="Birthday month"></select>
+            <select id="profile-birthday-day" class="text-input" aria-label="Birthday day"></select>
+          </div>
         </div>
         <div>
-          <span class="field-sublabel" style="margin-top:0;">💍 Your anniversary</span>
-          <input type="date" id="profile-anniversary" class="text-input" min="1900-01-01" max="2100-12-31" aria-label="Your anniversary">
-        </div>
-      </div>
-    </div>
-
-    <div class="field-group">
-      <label class="field-label">Family</label>
-      <span class="field-sublabel">
-        Add family members so "Who You Ate With" can offer them as quick taps instead of typing names every time.
-      </span>
-
-      <div id="family-list" class="family-list"></div>
-
-      <button type="button" class="file-upload-btn" id="add-family-btn" style="margin-top: 10px;">➕ Add a Family Member</button>
-
-      <div id="family-form" class="family-form" style="display: none;">
-        <label class="field-label" style="font-size: 0.95rem;">Relationship</label>
-        <div class="chip-grid" id="relationship-chips">
-          <button type="button" class="chip" aria-pressed="false" data-value="mom">👩 Mom</button>
-          <button type="button" class="chip" aria-pressed="false" data-value="dad">👨 Dad</button>
-          <button type="button" class="chip" aria-pressed="false" data-value="spouse">💑 Spouse / Partner</button>
-          <button type="button" class="chip" aria-pressed="false" data-value="brother">👦 Brother</button>
-          <button type="button" class="chip" aria-pressed="false" data-value="sister">👧 Sister</button>
-          <button type="button" class="chip" aria-pressed="false" data-value="son">👶 Son</button>
-          <button type="button" class="chip" aria-pressed="false" data-value="daughter">👶 Daughter</button>
-          <button type="button" class="chip" aria-pressed="false" data-value="grandparent">👴 Grandparent</button>
-          <button type="button" class="chip" aria-pressed="false" data-value="other">✏️ Other</button>
-        </div>
-        <div class="field-group" id="relationship-other-wrap" style="margin-top: 12px; display: none;">
-          <input aria-label="Relationship" type="text" id="relationship-other" class="text-input" maxlength="100" placeholder="e.g. Uncle, Cousin..." autocomplete="off">
-        </div>
-        <div class="field-group" style="margin-top: 14px;">
-          <span class="field-sublabel" style="margin-top:0;">Name (optional)</span>
-          <input aria-label="Family member's name" type="text" id="family-name" class="text-input" maxlength="100" placeholder="e.g. Priya" autocomplete="off">
-        </div>
-        <div class="date-pair-row">
-          <div>
-            <span class="field-sublabel" style="margin-top:0;">🎂 Birthday</span>
-            <input aria-label="Family member's birthday" type="date" id="family-birthday" class="text-input" min="1900-01-01" max="2100-12-31">
-          </div>
-          <div>
-            <span class="field-sublabel" style="margin-top:0;">💍 Anniversary</span>
-            <input aria-label="Family member's anniversary" type="date" id="family-anniversary" class="text-input" min="1900-01-01" max="2100-12-31">
+          <span class="field-sublabel" style="margin-top:0;" id="anniversary-label">💍 Your anniversary</span>
+          <div class="month-day-row" role="group" aria-labelledby="anniversary-label">
+            <select id="profile-anniversary-month" class="text-input" aria-label="Anniversary month"></select>
+            <select id="profile-anniversary-day" class="text-input" aria-label="Anniversary day"></select>
           </div>
         </div>
-        <div class="wizard-actions-right" style="margin-top: 14px; justify-content: flex-end; display: flex;">
-          <button type="button" class="btn btn-back" id="cancel-family-btn">Cancel</button>
-          <button type="button" class="btn btn-primary" id="save-family-btn">Add</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="field-group">
-      <label class="field-label">Where's home?</label>
-      <span class="field-sublabel">
-        This helps 8w/me quietly tell "eating at home" apart from "eating out" — used only for Quick Log's smart guesses.
-      </span>
-      <input aria-label="Home address" type="text" id="profile-home-address" class="text-input" maxlength="300" placeholder="e.g. 12 Maple Street, Edison, NJ" autocomplete="off">
-      <div class="geo-row">
-        <button type="button" class="btn-geo" id="use-home-geo-btn">📍 Set From My Current Location</button>
-        <span class="geo-status" id="home-geo-status"></span>
       </div>
     </div>
 

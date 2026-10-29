@@ -28,12 +28,8 @@
   const TABLES = {
     profiles: [{
       id: ME, name: 'Alok', avatar: '😋',
-      birthday: '1975-09-12', anniversary: '2001-02-14',
-      home_address: 'Edison, New Jersey', home_coords: null,
-      family_members: [
-        { id: 'f1', relationship: 'son', name: 'Ayaan', birthday: '2004-09-19', anniversary: null },
-        { id: 'f2', relationship: 'spouse', name: 'Priya', birthday: '1978-06-02', anniversary: '2001-02-14' },
-      ],
+      birthday: '2000-09-12', anniversary: '2000-02-14',   // a month and a day only; 2000 is the placeholder year
+      home_address: null, home_coords: null, family_members: [],
       ranking_order: [], created_at: '2024-01-01T00:00:00Z', updated_at: new Date().toISOString(),
     }],
     admins: [{ user_id: ME }],

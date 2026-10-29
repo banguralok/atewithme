@@ -64,6 +64,7 @@ Every one of these is run by hand in the Supabase SQL editor; nothing runs them 
 | `048_ai_model_status.sql` | The AI model's health can be written to the run log by the app's own server function (audit item 8.5, second layer) | ✅ 2026-10-22 |
 | `049_ai_slot_refund.sql` | An AI request that Google could not answer is not counted against the person's daily allowance (audit item 5.7, the clear part) | ✅ 2026-10-22 |
 | `050_drop_anonymous_domain_check.sql` | A signed-out visitor can no longer ask which email domains are blocked (follow-up to audit item 9.6) | ✅ 2026-10-27 |
+| `051_stop_collecting_personal_details.sql` | The app stops collecting a home address, family members' names and dates, and the year of a birthday or anniversary; what was saved is removed (audit items 3.10, 3.3, 3.11, 4.6) | 🧪 proven on beta 2026-10-29 (795 pass); waits for your "apply" and "deploy" |
 
 **Since 2026-10-16 the record of each migration lives in three places, and this table is kept current from them:** `supabase/verified/NNN_*.json` (the beta proof and the production apply, with dates), `scripts/release_status.py` (where every migration stands right now) and section 18 of `LAUNCH_READINESS_AUDIT.md` (the dated fix log, one row per change). What changed for people at each deploy is in `RELEASE_NOTES.md`. Migrations 024 to 037 were applied to production through the Supabase connection on the dates shown; 038 to 049 were applied together on 2026-10-22 for the eleventh release, and 050 on 2026-10-27 for the twelfth (see `RELEASE_NOTES.md`).
 

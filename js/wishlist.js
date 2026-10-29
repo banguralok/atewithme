@@ -34,18 +34,12 @@ document.addEventListener('atewithme:ready', async () => {
   let kind = 'place';
   let wishes = [];
 
-  // The people you might credit: your family roster always, plus the names of your connections (the
-  // directory holds nobody else, migration 034). The browser's own suggestion list narrows them as you
-  // type, so there is nothing to search. Free text still works — this is a convenience, not a restriction.
+  // The people you might credit: the names of your connections (the directory holds nobody else, migration 034).
+  // The browser's own suggestion list narrows them as you type, so there is nothing to search. Free text still
+  // works — this is a convenience, not a restriction.
   function fillPeopleSuggestions() {
-    const profile = AteWithMeProfile.get();
-    const familyNames = [];
-    ((profile && profile.familyMembers) || []).forEach((m) => {
-      const name = familyMemberDisplayName(m);
-      if (name && !familyNames.includes(name)) familyNames.push(name);
-    });
     const show = (extraNames) => {
-      const names = new Set(familyNames);
+      const names = new Set();
       extraNames.forEach((n) => { if (n) names.add(n); });
       peopleList.innerHTML = Array.from(names)
         .map((n) => `<option value="${escapeHtml(n)}"></option>`).join('');

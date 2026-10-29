@@ -102,21 +102,10 @@ function distanceMeters(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-// Infers place type / maker / cuisine from a reverse-geocode result and the
-// user's saved home location (if any). Never guesses "home" from OSM data
-// alone — home only comes from proximity to the profile's saved coords.
+// Infers place type / maker / cuisine from a reverse-geocode result. The app keeps no home
+// address, so it never guesses "home": a person picks "Home" as the place type themselves.
 function inferPlaceContext(geocodeData, coords) {
-  const context = { placeType: null, madeBy: null, cuisine: null, isHome: false };
-
-  const profile = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
-  if (profile && profile.homeCoords && coords) {
-    const dist = distanceMeters(coords.lat, coords.lon, profile.homeCoords.lat, profile.homeCoords.lon);
-    if (dist < 150) {
-      context.placeType = 'home';
-      context.isHome = true;
-      return context;
-    }
-  }
+  const context = { placeType: null, madeBy: null, cuisine: null };
 
   const address = geocodeData.address || {};
   const kind = address.amenity || geocodeData.type;

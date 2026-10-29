@@ -1,5 +1,6 @@
 // Migration 046 copies every existing family list into a real table, once, and the beta test kit runs that same statement against
 // old-style lists. This keeps the two the same text, so the kit tests what the migration actually does.
+// (Migration 051 later removed the table and the family list; this file still guards 046's text, which stays in the history.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -26,13 +27,6 @@ test('the migration never lets a client reach the table or the functions behind 
     assert.ok(migration.includes(`revoke all on function public.${fn} from public, anon, authenticated`), fn);
   }
   assert.ok(!/create policy/i.test(migration), 'no policy: nothing reaches the table through row security either');
-});
-
-test('the app still reads and writes the profile list as before (the table is the database\'s own copy)', () => {
-  const profile = read('../js/profile.js');
-  assert.match(profile, /familyMembers: data\.family_members \|\| \[\]/);
-  assert.match(profile, /family_members: \(profile\.familyMembers \|\| \[\]\)\.slice\(0, 30\)/);
-  assert.ok(!/from\('family_members'\)/.test(profile + read('../js/profile-page.js') + read('../js/storage.js')), 'the app does not touch the table');
 });
 
 test('every database function that runs with special rights here pins its search path', () => {

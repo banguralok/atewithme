@@ -107,8 +107,8 @@ test('the numbers in the pages are the numbers in the code', () => {
 test('the privacy policy covers each thing the app collects that a person might not expect', () => {
   const must = [
     ['usage events linked to the account', /Usage events:[^.]*linked to your account/],
-    ['home address', /home address/],
-    ['family members', /family members/],
+    ['birthday and anniversary: month and day only', /month and day of your birthday and of your anniversary \(we never ask for the year\)/],
+    ['no home address and no family names asked for', /We do not ask for your home address, and we do not ask for the names or dates of your spouse, children or other family/],
     ['invitation phone or email', /phone number or email address you (typed|picked|invited)/],
     ['coordinates sent to OpenStreetMap', /coordinates are sent to OpenStreetMap/],
     ['photos are stripped of camera data', /removes the hidden data a camera adds/],

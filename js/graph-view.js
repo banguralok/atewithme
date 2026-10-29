@@ -335,7 +335,7 @@ const AteWithMeGraphView = (() => {
 
     function ctxFor() {
       return {
-        meId: opts.meId, meName: opts.meName, meAvatar: opts.meAvatar, family: opts.family,
+        meId: opts.meId, meName: opts.meName, meAvatar: opts.meAvatar,
         names: opts.names, outShares: opts.outShares, sharedAt: opts.sharedAt,
         scope: S.scope, compact: S.W < 560, now: new Date(), lastVisit: opts.lastVisit || null,
       };
