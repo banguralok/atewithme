@@ -45,6 +45,16 @@ Open http://localhost:5175/login.html. Every page shows an orange "BETA STAGE" b
 
 You need a login created in the beta project's dashboard (Authentication → Users → Add user, tick "Auto Confirm User"); the masked accounts have no passwords. A fresh login has an empty journal: add a few entries and share one with a second beta login to exercise sharing and reactions. The AI features (smart entry, ask your journal) will not work there because the beta stage has no Gemini function or key.
 
+## The hosted beta site (audit items 2.4, 14.2)
+
+The same website as the live one, built from the git branch `beta` by Netlify, at **https://beta--atewithme.netlify.app**. It talks to the beta-stage project only, so the exact code that is about to ship can be tried by a real browser (and a real phone) on masked data first. No second domain is needed: Netlify gives every enabled branch its own address.
+
+- **What differs from the live site:** only the project address and public key in `js/supabase-config.js`, a small red "BETA - test data, not the real app" label, and `netlify.toml` regenerated so the browser may reach the beta project and refuses the live one. `scripts/make-beta-branch.mjs` does exactly this and refuses to run anywhere but the `beta` branch; `tests/beta-site.test.mjs` fails if the beta project ever shows up in a live branch.
+- **Rebuilding it:** `scripts/update-beta.sh [branch]` rebuilds the local `beta` branch from `multiuser-edition` (or any branch you want to try) and commits the swap; it never pushes. Then `git push --force-with-lease origin beta`. `beta` is a generated branch: it is thrown away and rebuilt each time, and it is never merged into a live branch. Each push is one Netlify deploy of the free plan's monthly allowance, so batch them.
+- **One-time setup (owner, Netlify):** Site configuration, Build & deploy, Branches and deploy contexts, Branch deploys: "Let me add individual branches", add `beta`. **And in the beta Supabase project:** Authentication, URL Configuration, add `https://beta--atewithme.netlify.app/**` to the redirect list (the Site URL stays as it is).
+- **Logins:** the masked people have no passwords. Create a test login in the beta project (Authentication, Users, Add user, tick "Auto Confirm User") or sign up with an address you control (the beta project sends through the same email sender, so the live-site limits apply).
+- **Limits:** the beta project has no Gemini key of its own yet (audit 14.6), so the AI features answer "not available" there; photos and files are beta-project storage and hold only what is uploaded there.
+
 ### Measuring what a page costs (live code against this branch)
 
 The beta server also shows a small panel at the bottom right of every page: how many entries, people and signed photo links that page fetched, in how many requests, and how long until the data arrived. "show table" keeps a row per page as you click through; "copy table" puts it on the clipboard. The **switch** in the panel serves the LIVE scripts (the `multiuser-edition` branch, read from git; set `AWM_LIVE_REF` to compare against another ref) instead of this branch's, on the same origin, so you stay signed in and compare the same page on the same data. Both the panel (`dev/beta-probe.js`) and the switch exist only in the dev server; nothing of them is in the shipped pages.
