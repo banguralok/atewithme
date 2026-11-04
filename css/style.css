@@ -2336,3 +2336,19 @@
   .admin-2fa-qr { display: block; inline-size: 180px; block-size: 180px; margin-block: 8px; border-radius: var(--r-xs); background: #fff; padding: 6px; }
   .admin-2fa code { word-break: break-all; font-family: var(--font-mono, monospace); }
   .second-factor-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-block-start: 6px; }
+
+  /* "Find meals in my photos" (photo-finds.html, Android app only): one card per meal, with the photos found for it. */
+  .pf-steps { margin: 12px 0 16px; padding-inline-start: 20px; color: var(--text-2); font-size: .92rem; line-height: 1.55; }
+  .pf-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-block-start: 14px; }
+  .pf-meal { margin-block-start: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--well); }
+  .pf-meal[data-skipped="true"] { opacity: .55; }
+  .pf-meal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-block-end: 8px; }
+  .pf-meal-when { font-weight: 600; color: var(--text); font-size: .95rem; }
+  .pf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+  .pf-pick { position: relative; display: block; aspect-ratio: 1; border-radius: var(--r-xs); overflow: hidden; border: 2px solid transparent; cursor: pointer; }
+  .pf-pick input { position: absolute; inset-block-start: 6px; inset-inline-start: 6px; inline-size: 20px; block-size: 20px; margin: 0; z-index: 1; }
+  .pf-pick img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
+  .pf-pick:has(input:checked) { border-color: var(--accent); }
+  .pf-pick:has(input:not(:checked)) img { opacity: .45; }
+  .pf-bar { block-size: 6px; border-radius: 3px; background: var(--well); overflow: hidden; margin-block-start: 12px; }
+  .pf-bar > span { display: block; block-size: 100%; inline-size: 0; background: var(--accent); transition: inline-size .2s; }

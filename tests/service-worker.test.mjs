@@ -15,7 +15,7 @@ function boot({ online = true, stored = {} } = {}) {
   const handlers = {};
   const caches = new Map();                                    // name -> Map(url -> response)
   const bucket = (name) => { if (!caches.has(name)) caches.set(name, new Map()); return caches.get(name); };
-  for (const [url, body] of Object.entries(stored)) bucket('atewithme-v7').set(`https://x.test${url}`, { body });
+  for (const [url, body] of Object.entries(stored)) bucket('atewithme-v8').set(`https://x.test${url}`, { body });
   const cacheApi = {
     open: async (name) => ({
       addAll: async (urls) => { for (const u of urls) bucket(name).set(new URL(u, 'https://x.test/').href, { body: `shell:${u}` }); },
@@ -54,18 +54,18 @@ test('installing keeps the whole list in one cache, and takes over at once', asy
   let waited;
   w.handlers.install({ waitUntil: (p) => { waited = p; } });
   await waited;
-  const kept = [...w.bucket('atewithme-v7').keys()].map((u) => u.replace('https://x.test/', ''));
+  const kept = [...w.bucket('atewithme-v8').keys()].map((u) => u.replace('https://x.test/', ''));
   assert.ok(kept.includes('entries.html') && kept.includes('js/auth.js') && kept.includes('js/vendor/supabase-js-2.118.0.js'));
   assert.equal(w.self.skipped, true);
 });
 
 test('activating deletes older caches and keeps the current one', async () => {
   const w = boot();
-  w.bucket('atewithme-v5').set('a', {}); w.bucket('atewithme-v6').set('b', {}); w.bucket('atewithme-v7').set('c', {});
+  w.bucket('atewithme-v5').set('a', {}); w.bucket('atewithme-v6').set('b', {}); w.bucket('atewithme-v8').set('c', {});
   let waited;
   w.handlers.activate({ waitUntil: (p) => { waited = p; } });
   await waited;
-  assert.deepEqual([...w.caches.keys()], ['atewithme-v7']);
+  assert.deepEqual([...w.caches.keys()], ['atewithme-v8']);
   assert.equal(w.self.claimed, true);
 });
 
@@ -74,7 +74,7 @@ test('online: the network answers and the answer is kept; offline: the kept copy
   const res = await on.fetchEvent('/entries.html');
   assert.equal(res.body, 'net:/entries.html');
   await Promise.resolve();
-  assert.equal(on.bucket('atewithme-v7').get('https://x.test/entries.html').body, 'net:/entries.html', 'the answer was remembered');
+  assert.equal(on.bucket('atewithme-v8').get('https://x.test/entries.html').body, 'net:/entries.html', 'the answer was remembered');
   const off = boot({ online: false, stored: { '/entries.html': 'kept entries' } });
   assert.equal((await off.fetchEvent('/entries.html')).body, 'kept entries');
 });
@@ -120,6 +120,6 @@ test('the saved list is complete: every signed-in page and every script and styl
   for (const f of ADMIN) assert.ok(!shell.includes(f), `${f} is for admins only and is saved when they first open it`);
 });
 
-test('the cache name changes whenever the list does (v7 is the first with the complete list)', () => {
-  assert.match(SW, /const CACHE_NAME = 'atewithme-v7';/);
+test('the cache name changes whenever the list does (v8 adds the photo-finds page; v7 was the first with the complete list)', () => {
+  assert.match(SW, /const CACHE_NAME = 'atewithme-v8';/);
 });
