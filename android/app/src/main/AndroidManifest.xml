@@ -38,4 +38,13 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Finding food photos in the photo library (js/food-photos.js, FoodPhotosPlugin). Asked for only when the
+         person taps the button, after the app has said why. Android 13+ has its own photo permission; Android 14+
+         lets a person share only some photos (READ_MEDIA_VISUAL_USER_SELECTED); older Android uses the storage one.
+         ACCESS_MEDIA_LOCATION lets the app read where a photo was taken, which fills in the place of a draft. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
 </manifest>

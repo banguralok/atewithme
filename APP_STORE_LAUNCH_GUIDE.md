@@ -20,7 +20,7 @@ Two different stores, two different sets of rules:
 
 | | Status |
 |---|---|
-| Android "shell" app | ✅ Built, installed on a real test phone in September, works without needing your laptop on. ❌ Not a release build yet: no signing key (audit 9.12), no store listing, not submitted anywhere. |
+| Android "shell" app | ✅ Built, installed on a real test phone in September, works without needing your laptop on. ✅ 2026-11-03: it now loads `https://atewithme.com`, and has the "find meals in my photos" feature (looks through the phone's photos for food, on the phone only; audit row 18.70), built but not yet tried on a phone. ❌ Not a release build yet: no signing key (audit 9.12), no store listing, not submitted anywhere. |
 | iPhone "shell" app | ❌ Not started yet (needs a Mac). |
 | Final app name | ✅ **8w/me** ("Ate With Me"). ❌ The conflict search in both stores and the trademark check have not been done (Step 0). |
 | Domain | ✅ `atewithme.com` registered at Hostinger on 2026-10-07 (paid through 2029-10-07). ✅ Its DNS now runs on Cloudflare (2026-10-22). ❌ Not yet pointed at the website, and no email addresses on it yet. |
@@ -88,7 +88,7 @@ Because 8w/me stores children's names, birthdays, and photos (added when an adul
 
 ## Step 3: The Android-specific steps
 
-1. **Point the app at its final address, then build.** The shell loads the website from the address written into `capacitor.config.json`, and that address is copied *into* the app file when it is built — an installed app keeps the old one. It says `https://atewithme.netlify.app` today. Once `atewithme.com` is connected to the website, change it to `https://atewithme.com` **before** building the release file, so the store version never depends on the temporary address.
+1. **Point the app at its final address, then build.** The shell loads the website from the address written into `capacitor.config.json`, and that address is copied *into* the app file when it is built — an installed app keeps the old one. It said `https://atewithme.netlify.app` until 2026-11-03; it now says `https://atewithme.com`, so the store version does not depend on the temporary address (an installed app keeps the address it was built with, so rebuild after any change).
 2. **Finish the native shell.** A few native-only features (using your phone's real contacts and sending real texts) still need to be connected — this is normal app-development work, not a store requirement, but it also helps with Apple's "just a website" rule (Step 4).
 3. **Create the signing key and build the final, signed app file** (called an "AAB"). The signing key is what proves every future update is really yours. **Lose it and you can never update the app**, so it is stored in two places the owner controls, never in the repository (audit 9.12). Building is a one-command step once the key exists.
 4. **Create the app's listing** in the Google Play Console — paste in the trading-card pieces from Step 2 and fill in the Data safety form.
