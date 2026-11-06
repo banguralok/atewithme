@@ -1,4 +1,4 @@
-// Finding meals in the phone's photo library (the Android app only).
+// Finding meals in the phone's photo library (the Android and iPhone apps only).
 //
 // How it works, in one paragraph: the Android app has a small native part (android/.../FoodPhotosPlugin.java) that looks
 // through recent photos ON THE PHONE with an on-device model (Google ML Kit image labelling, bundled in the app) and
@@ -7,8 +7,8 @@
 // native part, the rules that group photos into meals, and the small card on the journal page that offers the feature.
 // Photos are uploaded only after the person picks them on js/photo-finds.js's page, through the same path as any photo.
 //
-// Outside the Android app (a website visit, the installed web app, the iPhone app) isSupported() is false and nothing in
-// here does anything.
+// Outside the phone apps (a website visit, the installed web app) isSupported() is false and nothing in here does anything.
+// The native part is FoodPhotosPlugin.java on Android (ML Kit) and ios/App/App/FoodPhotosPlugin.swift on iPhone (Apple's Vision).
 const AteWithMeFoodPhotos = (() => {
   const CARD_HIDDEN_DAYS = 14;
   const CARD_KEY = 'atewithme:photo-finds-card-hidden-until';
@@ -26,7 +26,7 @@ const AteWithMeFoodPhotos = (() => {
       const cap = window.Capacitor;
       if (typeof capacitorExports !== 'undefined' && capacitorExports.registerPlugin
         && cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()
-        && typeof cap.getPlatform === 'function' && cap.getPlatform() === 'android') {
+        && typeof cap.getPlatform === 'function' && (cap.getPlatform() === 'android' || cap.getPlatform() === 'ios')) {
         plugin = capacitorExports.registerPlugin('FoodPhotos');
       }
     } catch (err) {
@@ -36,6 +36,13 @@ const AteWithMeFoodPhotos = (() => {
   }
 
   function isSupported() { return !!native(); }
+
+  // Where the person changes the photo access later, in the words of their phone.
+  function settingsHint() {
+    const cap = window.Capacitor;
+    const ios = !!(cap && typeof cap.getPlatform === 'function' && cap.getPlatform() === 'ios');
+    return ios ? 'in the iPhone Settings app, under 8w/me, Photos' : 'in Android settings, under Apps, 8w/me, Permissions';
+  }
 
   // ---------- the native side ----------
   async function getStatus() { return native().getStatus(); }
@@ -72,7 +79,7 @@ const AteWithMeFoodPhotos = (() => {
   function loadState(userId) {
     try {
       const raw = JSON.parse(localStorage.getItem(STATE_KEY + userId) || 'null');
-      if (raw && Array.isArray(raw.ids)) return { ids: raw.ids.filter((x) => Number.isFinite(x)), scannedUpToMs: Number(raw.scannedUpToMs) || 0 };
+      if (raw && Array.isArray(raw.ids)) return { ids: raw.ids.filter((x) => Number.isFinite(x) || (typeof x === 'string' && x)), scannedUpToMs: Number(raw.scannedUpToMs) || 0 };
     } catch (err) { /* private window or blocked storage: start fresh */ }
     return { ids: [], scannedUpToMs: 0 };
   }
@@ -186,7 +193,7 @@ const AteWithMeFoodPhotos = (() => {
   }
 
   return {
-    isSupported, getStatus, requestAccess, cancel, scan, photoFile, scanOptions, loadState, saveState,
+    isSupported, settingsHint, getStatus, requestAccess, cancel, scan, photoFile, scanOptions, loadState, saveState,
     groupIntoMeals, mealTypeFor, timeOfDayFor, placeOf, dataUrlToFile,
     limits: { MAX_PER_MEAL },
   };

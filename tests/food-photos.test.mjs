@@ -11,6 +11,7 @@ const FOOD_JS = read('js/food-photos.js');
 const PAGE_JS = read('js/photo-finds.js');
 const PLUGIN = read('android/app/src/main/java/com/alokbangur/atewithme/FoodPhotosPlugin.java');
 const MANIFEST = read('android/app/src/main/AndroidManifest.xml');
+const SWIFT = read('ios/App/App/FoodPhotosPlugin.swift');
 const MAIN = read('android/app/src/main/java/com/alokbangur/atewithme/MainActivity.java');
 
 function load({ storage = {}, window = {} } = {}) {
@@ -81,11 +82,20 @@ test('meal type and time of day are always words the database accepts', () => {
   assert.equal(FP.mealTypeFor(new Date(2026, 10, 1, 19, 0)), 'dinner');
 });
 
-test('outside the Android app nothing is offered', () => {
+test('outside the phone apps nothing is offered', () => {
   assert.equal(load().FP.isSupported(), false);
   assert.equal(load({ window: { Capacitor: { isNativePlatform: () => false, getPlatform: () => 'web' } } }).FP.isSupported(), false);
-  // the iPhone app has no such plugin yet: the page must not pretend
-  assert.equal(load({ window: { Capacitor: { isNativePlatform: () => true, getPlatform: () => 'ios' } } }).FP.isSupported(), false);
+  // a platform with no such plugin must not pretend
+  assert.equal(load({ window: { Capacitor: { isNativePlatform: () => true, getPlatform: () => 'electron' } } }).FP.isSupported(), false);
+});
+
+test('inside the iPhone app the feature is offered, and photo ids there are text', () => {
+  const ios = { Capacitor: { isNativePlatform: () => true, getPlatform: () => 'ios' } };
+  const { FP, storage } = load({ window: ios });
+  assert.match(FP.settingsHint(), /iPhone Settings app/);
+  assert.match(load().FP.settingsHint(), /Android settings/);
+  FP.saveState('u9', { ids: ['ABC/L0/001', 5], scannedUpToMs: 1 });
+  assert.deepEqual(plain(FP.loadState('u9').ids), ['ABC/L0/001', 5]);
 });
 
 test('what was dealt with is kept per person, and broken storage means a fresh start, not an error', () => {
@@ -119,6 +129,18 @@ test('the promise: the looking never leaves the phone and uses no AI service', (
   }
   assert.match(PAGE_JS, /AteWithMeStorage\.saveEntry/);
   assert.match(PAGE_JS, /getStatus[\s\S]*requestAccess/, 'the page explains first, and only then asks Android');
+});
+
+test('the promise holds on the iPhone too: Apple\'s on-device classifier, no network, no AI service', () => {
+  assert.doesNotMatch(SWIFT, /URLSession|URLRequest|WKWebView|NWConnection|CFNetwork|Firebase|CoreML.*cloud|gemini/i);
+  assert.match(SWIFT, /VNClassifyImageRequest/, 'it uses the on-device classifier');
+  assert.match(SWIFT, /isNetworkAccessAllowed = false/, 'looking never reaches out to iCloud');
+  assert.match(SWIFT, /jsName = "FoodPhotos"/);
+  for (const m of ['getStatus', 'requestAccess', 'cancel', 'scan', 'getPhoto']) assert.match(SWIFT, new RegExp(`name: "${m}"`), `${m} is exposed`);
+  assert.match(read('ios/App/App/MainViewController.swift'), /registerPluginInstance\(FoodPhotosPlugin\(\)\)/);
+  const plist = read('ios/App/App/Info.plist');
+  assert.match(plist, /NSPhotoLibraryUsageDescription/);
+  assert.doesNotMatch(plist, /NSCameraUsageDescription|NSLocationWhenInUseUsageDescription|NSContactsUsageDescription/);
 });
 
 test('the permission is asked for only when the person taps, never on load', () => {

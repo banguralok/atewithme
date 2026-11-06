@@ -1,6 +1,6 @@
 <!--
   photo-finds.html
-  "Find meals in my photos" (Android app only): explains what will happen, asks Android for access to the photo library, looks for
+  "Find meals in my photos" (Android and iPhone apps only): explains what will happen, asks Android for access to the photo library, looks for
   photos of food ON THE PHONE (no AI service, nothing uploaded), groups them into meals and, for the meals the person picks, starts a
   draft with the photos, the date and the place. Logic in photo-finds.js and food-photos.js; the native side is
   android/app/src/main/java/com/alokbangur/atewithme/FoodPhotosPlugin.java.
@@ -34,17 +34,17 @@
     <h1>📸 Find meals in my photos</h1>
 
     <div id="pf-unsupported" hidden>
-      <p class="wizard-help">This works in the 8w/me Android app, where it can look through the photos on your phone. On the website you can add photos to any entry yourself.</p>
+      <p class="wizard-help">This works in the 8w/me app on Android and iPhone, where it can look through the photos on your phone. On the website you can add photos to any entry yourself.</p>
       <div class="pf-actions"><a class="btn btn-back" href="entries.html">Back to my journal</a></div>
     </div>
 
     <div id="pf-intro" hidden>
       <p class="wizard-help">8w/me can look through the photos on this phone for pictures of food and start a draft for each meal, so you only add the details.</p>
       <ol class="pf-steps">
-        <li>Android will ask whether 8w/me may see your photos. You can say no, or share only some photos.</li>
+        <li>Your phone will ask whether 8w/me may see your photos. You can say no, or share only some photos.</li>
         <li>The looking happens <strong>on your phone</strong>. Nothing is sent anywhere while it looks, and no AI service is used.</li>
         <li>You see what it found and tick the meals you want. Only those photos are added, and only to your own journal.</li>
-        <li>If your photos have a date and a place, the draft uses them. You can turn the permission off in Android settings at any time.</li>
+        <li>If your photos have a date and a place, the draft uses them. You can turn the permission off in your phone's settings at any time.</li>
       </ol>
       <p class="upload-status" id="pf-intro-note" role="status"></p>
       <div class="pf-actions">
