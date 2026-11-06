@@ -245,6 +245,7 @@ function standIn() {
   const doc = {
     listeners: {},
     addEventListener(type, fn) { (doc.listeners[type] ||= []).push(fn); },
+    querySelectorAll() { return []; },   // no provider buttons on this stand-in page (the Google buttons are tested in tests/social-login.test.mjs)
     getElementById(id) {
       if (!els.has(id)) {
         const el = {

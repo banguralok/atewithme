@@ -35,6 +35,7 @@ import re
 import subprocess
 import sys
 import tomllib
+import urllib.parse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -133,6 +134,19 @@ class DevHandler(http.server.SimpleHTTPRequestHandler):
     def send_head(self):
         if not (DEMO or BETA):
             return super().send_head()
+
+        # --demo: stands in for the provider's answer when the apps sign in with Google. The phone's browser is sent here and, like
+        # Supabase after Google, redirected on to the app's own link. Only that link is allowed as the target.
+        if DEMO and self.path.split('?')[0] == '/__demo-oauth':
+            target = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('to', [''])[0]
+            if not target.startswith('com.alokbangur.atewithme://login-callback'):
+                self.send_error(400, 'not the app link')
+                return None
+            self.send_response(302)
+            self.send_header('Location', target)
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return None
 
         if BETA and self.path.split('?')[0] == '/js/supabase-config.js':
             # The real file with only the project URL and key swapped, so the beta runs exactly the
