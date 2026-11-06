@@ -4,6 +4,35 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-11-06 (thirteenth release) — Android app: find meals in your photos (the website looks and works as before)
+
+### What changed for you
+- **On the website and the installed web app, nothing you will notice.** The new page and the card on the journal page only appear inside the Android app.
+- **In the Android app (test builds only; it is not in the Play Store yet), a new "Find meals in my photos" card** on the journal page. Android asks for access to your photos only when you tap the button, and you can share all of them, only some, or none. 8w/me looks through your recent photos on your phone, groups the ones that look like food into meals, and shows them to you. Only the photos you tick are added, each meal as a draft with the date, the time of day, the meal type and, if the photo has one, the place. Photos you leave unticked are not offered again.
+- **Nothing is sent anywhere while it looks,** and no AI service is used for it. The recognition model is part of the app and works with no internet.
+- **The Privacy Policy has one more sentence about this.** It is wording only: the "Last updated" date and the version did not change, so nobody is asked to agree again.
+- **The Android app now opens https://atewithme.com** (it used to open the older atewithme.netlify.app address; both show the same site).
+
+### Under the hood
+- The offline file list moved to version 8 (the new page and its two scripts), and the page-security rules were regenerated for the new page.
+- Tools for a hosted test copy of the site were added to the repository. They are not used and change nothing on the live site.
+
+### Database
+- None. No migration in this release.
+
+### Known gaps, not changed in this release
+- The photo feature has not yet been tried on a real phone, and how well it spots food in real photos is not measured.
+- Google Play may ask for the system photo picker instead of the broad photo permission; that fallback is not built.
+- The iPhone app does not exist yet. Nothing else in the Android app changed.
+
+### How it was checked
+- 633 automated tests pass (1 skipped, 0 fail), including 13 new ones that check the photo rules and that the looking has no network or AI code. The Android test build compiles.
+
+### If something looks wrong
+- Restore the previous app version from Netlify (Deploys, pick the earlier one, Publish deploy). No database change needs undoing.
+
+---
+
 ## 2026-10-27 (twelfth release) — atewithme.com, sign-up and password-reset emails that reach everyone, and a contact address that is not a personal inbox
 
 ### What changed for you
