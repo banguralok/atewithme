@@ -90,8 +90,10 @@ test('outside the phone apps nothing is offered', () => {
 });
 
 test('inside the iPhone app the feature is offered, and photo ids there are text', () => {
-  const ios = { Capacitor: { isNativePlatform: () => true, getPlatform: () => 'ios' } };
-  const { FP, storage } = load({ window: ios });
+  const ios = { Capacitor: { isNativePlatform: () => true, getPlatform: () => 'ios', Plugins: { FoodPhotos: { scan() {} } } } };
+  const { FP } = load({ window: ios });
+  assert.equal(FP.isSupported(), true, 'found through Capacitor.Plugins, which is where the iPhone bridge puts it');
+  assert.equal(load({ window: { Capacitor: { isNativePlatform: () => true, getPlatform: () => 'ios', Plugins: {} } } }).FP.isSupported(), false, 'no plugin, no feature');
   assert.match(FP.settingsHint(), /iPhone Settings app/);
   assert.match(load().FP.settingsHint(), /Android settings/);
   FP.saveState('u9', { ids: ['ABC/L0/001', 5], scannedUpToMs: 1 });
@@ -138,6 +140,7 @@ test('the promise holds on the iPhone too: Apple\'s on-device classifier, no net
   assert.match(SWIFT, /jsName = "FoodPhotos"/);
   for (const m of ['getStatus', 'requestAccess', 'cancel', 'scan', 'getPhoto']) assert.match(SWIFT, new RegExp(`name: "${m}"`), `${m} is exposed`);
   assert.match(read('ios/App/App/MainViewController.swift'), /registerPluginInstance\(FoodPhotosPlugin\(\)\)/);
+  assert.match(read('ios/App/App/SceneDelegate.swift'), /rootViewController = MainViewController\(\)/, 'the app starts our screen, or the plugin is never registered');
   const plist = read('ios/App/App/Info.plist');
   assert.match(plist, /NSPhotoLibraryUsageDescription/);
   assert.doesNotMatch(plist, /NSCameraUsageDescription|NSLocationWhenInUseUsageDescription|NSContactsUsageDescription/);

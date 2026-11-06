@@ -24,10 +24,14 @@ const AteWithMeFoodPhotos = (() => {
     plugin = null;
     try {
       const cap = window.Capacitor;
-      if (typeof capacitorExports !== 'undefined' && capacitorExports.registerPlugin
-        && cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()
-        && typeof cap.getPlatform === 'function' && (cap.getPlatform() === 'android' || cap.getPlatform() === 'ios')) {
-        plugin = capacitorExports.registerPlugin('FoodPhotos');
+      const phone = cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()
+        && typeof cap.getPlatform === 'function' && (cap.getPlatform() === 'android' || cap.getPlatform() === 'ios');
+      if (phone) {
+        // Android's bridge defines capacitorExports (the same way js/vendor/capacitor-splash-screen.js reaches its plugin);
+        // the iPhone's bridge has no such name and lists the app's plugins under Capacitor.Plugins instead.
+        if (typeof capacitorExports !== 'undefined' && capacitorExports.registerPlugin) plugin = capacitorExports.registerPlugin('FoodPhotos');
+        else if (typeof cap.registerPlugin === 'function') plugin = cap.registerPlugin('FoodPhotos');
+        else if (cap.Plugins && cap.Plugins.FoodPhotos) plugin = cap.Plugins.FoodPhotos;
       }
     } catch (err) {
       plugin = null;
