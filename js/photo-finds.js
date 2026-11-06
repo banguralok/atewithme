@@ -39,7 +39,7 @@ document.addEventListener('atewithme:ready', async () => {
       return;
     }
     if (status.access === 'none') {
-      note.textContent = 'No problem. Nothing was read. You can allow it later in Android settings, under Apps, 8w/me, Permissions, Photos and videos.';
+      note.textContent = 'No problem. Nothing was read. You can allow it later ' + FP.settingsHint() + '.';
       return;
     }
     runScan();
@@ -86,7 +86,7 @@ document.addEventListener('atewithme:ready', async () => {
     const rest = FP.groupIntoMeals(result.photos || []).length - groups.length;
     if (!groups.length) {
       $('pf-done-text').textContent = result.access === 'partial'
-        ? 'No new food photos among the photos you shared with 8w/me. To let it look at more, change the photo access in Android settings, under Apps, 8w/me, Permissions.'
+        ? 'No new food photos among the photos you shared with 8w/me. To let it look at more, change the photo access ' + FP.settingsHint() + '.'
         : 'No new photos of food found. Photos you already dealt with are not offered again.';
       $('pf-again').hidden = true;
       show('pf-done');
@@ -94,7 +94,7 @@ document.addEventListener('atewithme:ready', async () => {
     }
     $('pf-results-text').textContent = `Found ${groups.length} ${groups.length === 1 ? 'meal' : 'meals'}. Tick the photos you want; each meal becomes a draft you can finish later.`;
     const notes = [];
-    if (result.access === 'partial') notes.push('You shared only some photos with 8w/me, so this may not be everything. You can share more in Android settings.');
+    if (result.access === 'partial') notes.push('You shared only some photos with 8w/me, so this may not be everything. You can share more ' + FP.settingsHint() + '.');
     if (rest > 0) notes.push(`${rest} more ${rest === 1 ? 'meal was' : 'meals were'} found; start these first, then look for more.`);
     if (!result.complete) notes.push('There are more photos to look through; look again after this.');
     $('pf-results-note').textContent = notes.join(' ');
