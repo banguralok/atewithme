@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:ee9792cd4733da1b'::text $k$;
+language sql immutable as $k$ select 'sha256:5f7c9ac91f19ae5d'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -1466,6 +1466,74 @@ begin
           v_got := 'ok';
         exception when others then v_got := 'ERR:' || sqlstate; end;
         v_rep := v_rep || test_harness.line('038: an age under 13 can never be recorded', v_got, 'ERR:23514');
+      end;
+    end if;
+
+    -- ---------- signing in with Google or Apple can make an account; the age and terms are asked right after (052) ----------
+    -- Same method as 038: the guard is exercised by switching the setting on. The real role is proved separately on the
+    -- beta stage (a sign-up through the auth service, and, once Google is set up there, a real Google sign-in).
+    if to_regprocedure('public.legal_signup_social_providers()') is not null then
+      declare
+        s1 constant uuid := 'ad000000-0000-4000-8000-000000000001';
+        s2 constant uuid := 'ad000000-0000-4000-8000-000000000002';
+        s3 constant uuid := 'ad000000-0000-4000-8000-000000000003';
+        s4 constant uuid := 'ad000000-0000-4000-8000-000000000004';
+        v_ver  text;
+        v_got  text;
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        v_ver := public.current_legal_version();
+        v_rep := v_rep
+          || test_harness.line('052: the providers an account may be made through are Google and Apple', array_to_string(public.legal_signup_social_providers(), ','), 'google,apple')
+          || test_harness.line('052: the auth service can call that list (the guard runs as its role)',
+               has_function_privilege('supabase_auth_admin', 'public.legal_signup_social_providers()', 'execute')::text, 'true')
+          || test_harness.line('052: ...and the guard still cannot be called from outside', (
+               select bool_or(has_function_privilege(r, 'public.legal_signup_guard()', 'execute'))::text from (values ('anon'), ('authenticated')) x(r)), 'false');
+
+        perform set_config('atewithme.enforce_legal_signup', 'on', true);
+        begin insert into auth.users (id, raw_app_meta_data) values (s1, '{"provider": "google", "providers": ["google"]}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate || ' ' || sqlerrm; end;
+        v_rep := v_rep || test_harness.line('052: an account made through Google goes through with no answer in the request', v_got, 'ok');
+        begin insert into auth.users (id, raw_app_meta_data) values (s2, '{"provider": "apple", "providers": ["apple"]}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate || ' ' || sqlerrm; end;
+        v_rep := v_rep || test_harness.line('052: ...and so does one made through Apple', v_got, 'ok');
+        begin insert into auth.users (id, raw_app_meta_data) values (s3, '{"provider": "email", "providers": ["email"]}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('052: an email account with no answer is still refused', v_got, 'ERR:P0001');
+        begin insert into auth.users (id, raw_app_meta_data) values (s3, '{"provider": "facebook", "providers": ["facebook"]}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('052: a provider that is not on the list is refused (Facebook until it is added on purpose)', v_got, 'ERR:P0001');
+        begin insert into auth.users (id, raw_app_meta_data) values (s3, '{"provider": "github", "providers": ["github"]}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('052: ...nor is any other', v_got, 'ERR:P0001');
+        begin insert into auth.users (id, raw_app_meta_data) values (s3, '{"provider": "Google"}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('052: the name must match exactly', v_got, 'ERR:P0001');
+        begin insert into auth.users (id, raw_app_meta_data) values (s3, '{"providers": ["google"]}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('052: a list of providers without the provider itself is refused', v_got, 'ERR:P0001');
+        -- the provider cannot be claimed in what the person sends (that lands in user_metadata, which the guard does not read)
+        begin insert into auth.users (id, raw_app_meta_data, raw_user_meta_data) values (s3, '{"provider": "email"}', '{"provider": "google"}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('052: claiming Google in the person''s own data does not help', v_got, 'ERR:P0001');
+        begin insert into auth.users (id, raw_user_meta_data) values (s3, '{"provider": "google", "iss": "https://accounts.google.com"}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('052: ...nor does looking like Google''s profile data', v_got, 'ERR:P0001');
+        begin insert into auth.users (id, raw_app_meta_data, raw_user_meta_data) values (s3, '{"provider": "email"}', '{"age_confirmed": false}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('052: an email account that says under 18 is still refused', v_got, 'ERR:P0001');
+        begin insert into auth.users (id, raw_app_meta_data, raw_user_meta_data) values (s4, '{"provider": "email"}', jsonb_build_object('age_confirmed', true, 'legal_version', v_ver)); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        v_rep := v_rep || test_harness.line('052: an email account that confirms 18 and the current version still goes through', v_got, 'ok');
+        v_rep := v_rep
+          || test_harness.line('052: the refused attempts left nothing behind', (select count(*)::text from auth.users where id in (s1, s2, s3, s4)), '3');
+        v_rep := v_rep
+          || test_harness.line('052: a Google account has its profile as every account does', (select count(*)::text from public.profiles where id = s1), '1')
+          || test_harness.line('052: ...and no record of agreeing yet (the agreement page asks)', (select count(*)::text from public.legal_acceptances where user_id = s1), '0');
+        perform set_config('atewithme.enforce_legal_signup', 'off', true);
+
+        -- the agreement page works for such an account exactly as for any other
+        v_rep := v_rep
+          || test_harness.line('052: the Google account agrees on the agreement page', test_harness.as_user(s1, 'authenticated',
+               format($q$select public.accept_legal_terms(%L, true, true)::text$q$, v_ver)), '');
+        v_rep := v_rep
+          || test_harness.line('052: ...and is recorded as that page, age 18, the current version', (
+               select source || '/' || min_age || '/' || version from public.legal_acceptances where user_id = s1), 'agree_page/18/' || v_ver)
+          || test_harness.line('052: ...while the other Google account still has none', (select count(*)::text from public.legal_acceptances where user_id = s2), '0')
+          || test_harness.line('052: an unticked box is refused for a Google account too', test_harness.as_user(s2, 'authenticated',
+               format($q$select public.accept_legal_terms(%L, false, true)::text$q$, v_ver)), 'ERR:22023');
+        delete from auth.users where id in (s1, s2, s4);
+        v_rep := v_rep || test_harness.line('052: deleting the account deletes the record', (select count(*)::text from public.legal_acceptances where user_id = s1), '0');
       end;
     end if;
 
