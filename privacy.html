@@ -70,7 +70,7 @@
   <h2 id="collect">2. What we collect</h2>
   <h3>What you give us</h3>
   <ul>
-    <li><strong>Account:</strong> your email address and a password. We never see your password in readable form; our sign-in provider keeps only a one-way scrambled version of it.</li>
+    <li><strong>Account:</strong> your email address and a password. We never see your password in readable form; our sign-in provider keeps only a one-way scrambled version of it. If you choose “Continue with Google” instead, there is no password: Google tells us your email address, the name on your Google account and a link to its profile picture. We keep them with your account and do not show the name or the picture in the app.</li>
     <li><strong>Profile:</strong> a display name and an avatar emoji. Only if you choose to add them: your birthday and anniversary, your home address and its position on the map, and family members (name, relationship, birthday, anniversary).</li>
     <li><strong>Journal entries:</strong> what you ate and when; where (the place name and its position on the map); who you were with (names you type or pick); who made it; the occasion; ingredients, recipe links or files; drinks; what you liked; your rating and reflection; photos with captions; video links.</li>
     <li><strong>Other things you save:</strong> trips, “want to try” items, notes about places, reactions on other people’s entries, and the order of your favourites.</li>
@@ -128,6 +128,7 @@
     <li><strong>Supabase</strong> (supabase.com): our database, sign-in and file storage. It holds everything you save, on Amazon Web Services in the United States (Ohio).</li>
     <li><strong>Netlify</strong> (netlify.com): delivers the website and app files. It sees your IP address and which pages and files you request, and measures how fast pages load.</li>
     <li><strong>Google</strong> (Gemini API and its search tool): receives what you send to an AI feature, and only then. See <a href="#ai">section 6</a>.</li>
+    <li><strong>Google</strong> (Sign in with Google), only if you choose it: checks who you are and tells us your email address, name and profile picture link. Google learns that you signed in to 8w/me, as it does for any site you use it with. We send it nothing else.</li>
     <li><strong>OpenStreetMap Foundation</strong> (Nominatim place lookup): receives the map position you ask about, and your IP address. Map data is © OpenStreetMap contributors.</li>
     <li><strong>jsDelivr</strong> (a content delivery network): delivers one open-source code library, the photo converter on the new-entry page (the Supabase client that every page needs is served from our own site, not from jsDelivr). It sees your IP address and browser type.</li>
     <li><strong>Email delivery:</strong> sign-up and password emails are sent through Supabase’s built-in mail sender today. If we move to a dedicated email service, we will name it here.</li>

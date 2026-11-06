@@ -2352,3 +2352,15 @@
   .pf-pick:has(input:not(:checked)) img { opacity: .45; }
   .pf-bar { block-size: 6px; border-radius: 3px; background: var(--well); overflow: hidden; margin-block-start: 12px; }
   .pf-bar > span { display: block; block-size: 100%; inline-size: 0; background: var(--accent); transition: inline-size .2s; }
+
+/* "Continue with Google" on the sign-in page (js/social-login.js) */
+.social-signin { display: grid; gap: 12px; margin-block-end: 20px; }
+.social-signin[hidden], .social-btn[hidden] { display: none; }
+.social-btn { display: flex; align-items: center; justify-content: center; gap: 12px; inline-size: 100%; min-block-size: 52px; padding: 0 20px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface-solid); color: var(--text); font: inherit; font-weight: 600; font-size: 1rem; cursor: pointer; }
+.social-btn:hover { background: var(--surface-hi); }
+.social-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.social-btn[disabled] { opacity: .6; cursor: progress; }
+.social-btn svg { flex: none; inline-size: 20px; block-size: 20px; }
+.social-note { margin: 0; text-align: center; }
+.social-or { display: flex; align-items: center; gap: 12px; margin: 4px 0 0; color: var(--text); opacity: .7; font-size: .9rem; }
+.social-or::before, .social-or::after { content: ""; flex: 1; border-block-start: 1px solid var(--line); }

@@ -630,6 +630,8 @@
   // ?demo=agree: as someone who has not agreed to the Terms yet (every page sends them to agree.html);
   // ?demo=agreed: as someone who has.
   if (demoParam === 'agree') { TABLES.legal_acceptances = []; persist(); try { sessionStorage.removeItem('atewithme:legal-ok:' + ME); } catch (err) { /* */ } }
+  // ?demo=oauth-denied: the person closes Google's window (the sign-in page then says it was cancelled); ?demo=in clears it.
+  try { if (demoParam === 'oauth-denied') sessionStorage.setItem('__atewithme_demo_oauth', 'denied'); if (demoParam === 'in') sessionStorage.removeItem('__atewithme_demo_oauth'); } catch (err) { /* */ }
   if (demoParam === 'agreed') { TABLES.legal_acceptances = [{ user_id: ME, version: LEGAL_VERSION, min_age: 18, source: 'agree_page', accepted_at: new Date().toISOString() }]; persist(); }
   // Two-step sign-in (audit item 12.2). The demo person starts with no authenticator app, at the first level. ?demo=mfa starts signed out
   // with one set up and the admin requirement on (the sign-in page then asks for a code); ?demo=mfa-in starts signed in at the first
@@ -724,6 +726,33 @@
             try { sessionStorage.removeItem('__atewithme_demo_out'); sessionStorage.setItem('__atewithme_demo_signin', signInAt); } catch (err) { /* */ }
             session = makeSession();
             return Promise.resolve({ data: { user: session.user, session }, error: null });
+          },
+          // Continue with Google (js/social-login.js, migration 052). The demo answers with a brand-new account that has not agreed
+          // to the Terms yet, so the page that asks (agree.html) is what comes next. What was asked is kept in window.__demoOAuth.
+          signInWithOAuth: (args) => {
+            window.__demoOAuth = args;
+            const opts = (args && args.options) || {};
+            let denied = false;
+            try { denied = sessionStorage.getItem('__atewithme_demo_oauth') === 'denied'; } catch (err) { /* */ }
+            const back = `${opts.redirectTo}${denied ? '?error=access_denied&error_description=The+user+denied+access' : '?code=demo-code'}`;
+            if (!opts.skipBrowserRedirect) window.location.assign(back);
+            // In the apps the page is not navigated: the phone's browser is opened on an address that (like Supabase after Google)
+            // redirects to the app's own link, which is served by scripts/dev-server.py --demo.
+            const url = opts.skipBrowserRedirect ? `${window.location.origin}/__demo-oauth?to=${encodeURIComponent(back)}` : back;
+            return Promise.resolve({ data: { provider: args && args.provider, url }, error: null });
+          },
+          exchangeCodeForSession: (code) => {
+            if (code !== 'demo-code') return Promise.resolve({ data: { session: null, user: null }, error: { message: 'invalid flow state', status: 400 } });
+            signInAt = new Date().toISOString();
+            try { sessionStorage.removeItem('__atewithme_demo_out'); sessionStorage.setItem('__atewithme_demo_signin', signInAt); sessionStorage.removeItem('atewithme:legal-ok:' + ME); } catch (err) { /* */ }
+            session = makeSession();
+            TABLES.legal_acceptances = [];
+            persist();
+            return Promise.resolve({ data: { session: Object.assign({ refresh_token: 'demo' }, session), user: session.user }, error: null });
+          },
+          setSession: () => {
+            try { sessionStorage.removeItem('__atewithme_demo_out'); } catch (err) { /* */ }
+            return Promise.resolve({ data: { session, user: session && session.user }, error: null });
           },
           onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
           updateUser: () => Promise.resolve({ data: {}, error: null }),

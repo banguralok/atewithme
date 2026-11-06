@@ -24,7 +24,9 @@ document.addEventListener('DOMContentLoaded', () => {
   AteWithMePwToggle.attach(passwordConfirmInput);
 
   let mode = 'password';
-  const inviteId = new URLSearchParams(window.location.search).get('invite');
+  let inviteId = new URLSearchParams(window.location.search).get('invite');
+  // Where to go after a sign-in that left the page and came back (Google): the address no longer says, so it is remembered (js/social-login.js).
+  let returnRedirect = null;
 
   // The "redirect" URL param is attacker-controlled (anyone can craft a link
   // with any value here), so it must never be handed to window.location.href
@@ -150,11 +152,68 @@ document.addEventListener('DOMContentLoaded', () => {
       onDone: async () => {
         if (typeof AteWithMeIdleTimeout !== 'undefined') AteWithMeIdleTimeout.markActive();
         const params = new URLSearchParams(window.location.search);
-        window.location.href = await resolveRedirect(safeRedirectTarget(params.get('redirect')));
+        window.location.href = await resolveRedirect(safeRedirectTarget(returnRedirect || params.get('redirect')));
       },
       cancelText: 'Use a different account',
       onCancel: async () => { await supabaseClient.auth.signOut(); window.location.href = 'login.html'; },
     });
+  }
+
+  // ---------- Continue with Google (js/social-login.js) ----------
+  // The provider has checked the address, so there is nothing to confirm by email. The age and Terms are asked right after, on
+  // agree.html, which every signed-in page sends a person to until they have agreed. A brand-new account then goes to set up its profile,
+  // as one made with the email form does.
+  const socialWrap = document.getElementById('social-signin');
+  const socialButtons = Array.from(document.querySelectorAll('[data-social-provider]'));
+  function setSocialBusy(busy) { socialButtons.forEach((b) => { b.disabled = busy; }); }
+
+  async function afterSocialSignIn(result) {
+    if (result.ignored) return;
+    setSocialBusy(false);
+    if (!result.ok) { showStatus(result.reason, !result.cancelled); return; }
+    returnRedirect = result.context.redirect;
+    if (result.context.invite) inviteId = result.context.invite;
+    showStatus('Signing you in…', false);
+    if (typeof AteWithMeIdleTimeout !== 'undefined') AteWithMeIdleTimeout.markActive();
+    if (await AteWithMeSecondFactor.needsCode()) { showCodeStep(); return; }
+    const target = await resolveRedirect(safeRedirectTarget(returnRedirect));
+    let destination = target;
+    try {
+      const { data: profile } = await supabaseClient.from('profiles').select('name').eq('id', result.session.user.id).maybeSingle();
+      if (!profile || !profile.name) destination = `profile.html?welcome=1&next=${encodeURIComponent(target)}`;
+    } catch (err) { /* the ordinary page is fine */ }
+    window.location.href = destination;
+  }
+
+  if (socialWrap && socialButtons.length) {
+    socialButtons.forEach((button) => {
+      const provider = button.getAttribute('data-social-provider');
+      if (!AteWithMeSocial.isEnabled(provider)) return;
+      button.hidden = false;
+      socialWrap.hidden = false;
+      button.addEventListener('click', async () => {
+        setSocialBusy(true);
+        showStatus('', false);
+        const params = new URLSearchParams(window.location.search);
+        const started = await AteWithMeSocial.start(provider, { redirect: params.get('redirect'), invite: inviteId });
+        if (!started.ok) { showStatus(started.reason, true); }
+        // On the website the page is leaving now; in the apps the phone's browser has opened over it. Either way the buttons come back
+        // (a person can close that browser, or press Back).
+        if (!started.ok || AteWithMeSocial.isNativeApp()) setSocialBusy(false);
+      });
+    });
+    // Back to this page from the browser's history: the buttons work again.
+    window.addEventListener('pageshow', (event) => { if (event.persisted) setSocialBusy(false); });
+    // The website: the provider sent the person back here with a code in the address.
+    const comingBack = AteWithMeSocial.pendingWebCallback();
+    if (comingBack) {
+      AteWithMeSocial.cleanAddress();
+      setSocialBusy(true);
+      showStatus('Signing you in…', false);
+      AteWithMeSocial.complete(comingBack).then(afterSocialSignIn);
+    }
+    // The apps: the phone's browser hands the app a link of its own when the person is done.
+    AteWithMeSocial.listenForAppLink(afterSocialSignIn);
   }
 
   supabaseClient.auth.getSession().then(async ({ data }) => {

@@ -292,6 +292,35 @@ test('an entry with one photo shows no cover controls (it looks as before)', { s
   assert.equal(await b.count('#mp-grid .photo-order'), 0);
 });
 
+test('Continue with Google: a new account goes to the age and Terms page, then into the journal; closing Google\'s window says so calmly', { skip }, async () => {
+  await resetDemo();
+  await b.goto(`${server.base}/login.html?demo=out`);
+  await b.waitFor(`document.querySelector('[data-social-provider="google"]') && !document.querySelector('[data-social-provider="google"]').hidden`, 'the Google button');
+  assert.equal(await b.eval(`!!document.querySelector('[data-social-provider="apple"]')`), false, 'no Apple button until it is set up');
+  await b.click('[data-social-provider="google"]');
+  // the demo's Google answers at once: back on the sign-in page with a code, then the page that asks for the age and the Terms
+  await b.waitFor(`/agree\\.html/.test(location.pathname)`, 'the age and Terms page');
+  assert.equal(await b.eval(`localStorage.getItem('atewithme:oauth-return')`), null, 'the waiting record is used up');
+  assert.equal(await b.eval(`Object.keys(localStorage).filter((k) => k.startsWith('atewithme-oauth')).length`), 0, 'the second client kept nothing');
+  await b.click('#agree-btn');
+  assert.match(await b.text('#agree-status'), /tick both boxes/i, 'nothing is agreed to by default');
+  await b.click('#legal-age');
+  await b.click('#legal-terms');
+  await b.click('#agree-btn');
+  await b.waitFor(`/entries\\.html/.test(location.pathname)`, 'the journal');
+  // closing Google's window
+  await b.goto(`${server.base}/login.html?demo=oauth-denied`);
+  await b.goto(`${server.base}/login.html?demo=out`);
+  await b.waitFor(`document.querySelector('[data-social-provider="google"]') && !document.querySelector('[data-social-provider="google"]').hidden`, 'the Google button');
+  await b.click('[data-social-provider="google"]');
+  await b.waitFor(`/cancelled/.test(document.getElementById('login-status').innerText)`, 'the calm message');
+  assert.equal(await b.eval(`document.getElementById('login-status').classList.contains('error')`), false, 'not shown as an error');
+  assert.equal(await b.eval(`location.search`), '', 'the code is gone from the address');
+  assert.equal(await b.eval(`document.querySelector('[data-social-provider="google"]').disabled`), false, 'the button works again');
+  await b.goto(`${server.base}/login.html?demo=in`);
+  noErrors();
+});
+
 test('sign-in with an authenticator app set up asks for the code after the password, and only a right code lets the person in', { skip }, async () => {
   await resetDemo();
   await b.goto(`${server.base}/login.html?demo=mfa`);

@@ -9,6 +9,7 @@ it before pasting anything into a store form**: the rows marked "decide" are jud
 | Data | Where it is kept | Why | Linked to the person | Who else sees it |
 |---|---|---|---|---|
 | Email address, password (a one-way hash), sign-in times | Supabase Auth | sign-in, password reset | yes | Supabase (host); the email sender once one is set up |
+| With "Continue with Google": the email address, name and profile-picture link Google sends (kept in the sign-in record; the app does not show the name or picture), and the sign-in times. No password. Apple will be the same when it is switched on (audit 6.6, row 18.73) | Supabase Auth | sign-in | yes | Supabase (host); Google, which learns that the person signed in to 8w/me |
 | Name, avatar emoji, birthday, anniversary, home address and its map position, family members (names, relationship, birthday), settings | `profiles` (the family list is also copied to `family_members`, which the app cannot reach; deleting a family member removes their id from the person's meals, and a meal handed to a new owner loses the old owner's family ids) | the app's own features (home-versus-restaurant, occasion reminders, who was there) | yes | Only the person. Name and avatar are copied to the directory that connections can see |
 | Meals: dish, place name, address, map position, date and time, who was there (names typed or picked), who made it, occasion, ingredients and recipe link or file, drinks, rating, reflection, photos with captions, video links | `entries` and the `photos` storage bucket | the product | yes | Only the owner, until shared; then each person the owner shared it with and who accepted |
 | Trips, want-to-try items, place notes | `trips`, `wishlist`, `place_notes` | the product | yes | Only the owner (a trip can be shared like an entry) |
@@ -51,6 +52,7 @@ in the background, anything from other apps. No ads and no analytics service fro
 |---|---|---|---|
 | Supabase (on Amazon Web Services, United States, Ohio) | the database, sign-in, photo storage, the server functions | US | the main host; all data above |
 | Netlify | serves the web pages and the Android app's pages | US/CDN | sees IP addresses and requests in its logs |
+| Google (Sign in with Google), only for people who choose it | the sign-in itself: Google checks the person and sends us the email address, name and profile-picture link; it learns that they signed in to 8w/me | US | wording in the Privacy Policy added with row 18.73; the apps open Google in the phone's own browser |
 | Google (Gemini API) | the text, optional photo, family names and relationships sent when an AI button is pressed | US | free-plan terms may let Google use what it receives to improve its products and have it reviewed; **decide**: pay for the plan whose terms do not (audit 5.2), then update the Privacy Policy sentence |
 | OpenStreetMap (Nominatim) | the position of a place being looked up, and the IP address | UK/EU/US servers | free public service with a usage policy that the app now follows |
 | jsDelivr | the HEIC photo converter on the new-entry page only | CDN | sees the IP address |
