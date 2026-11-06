@@ -4,6 +4,35 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-11-06 (fourteenth release) — "Find meals in my photos" is ready for the iPhone app too (the website looks and works as before)
+
+### What changed for you
+- **On the website and the installed web app, nothing you will notice.** The "Find meals in my photos" page and card only appear inside the phone apps.
+- **The same feature, now also for the iPhone app (test builds only; there is no App Store version yet).** Your iPhone asks for access to your photos only when you tap the button, and you can share all of them, only some, or none. 8w/me looks through your recent photos on your phone with the food recognition built into iOS, groups the ones that look like food into meals, and shows them to you. Only the photos you tick are added, each meal as a draft with the date, the time of day, the meal type and, if the photo has one, the place.
+- **Nothing is sent anywhere while it looks,** and no AI service is used for it. Photos that live only in iCloud are skipped while looking.
+- **The page now speaks to both phones:** where to change the photo access later is named in the words of your phone (the iPhone Settings app, or Android settings).
+- **The Privacy Policy says iPhone as well as Android** in the one sentence about this. It is wording only: the "Last updated" date and the version did not change, so nobody is asked to agree again.
+
+### Under the hood
+- The iPhone project was added to the repository. It is not published anywhere and changes nothing on the live site.
+- The page remembers which photos it has dealt with using text ids on iPhone (numbers on Android).
+
+### Database
+- None. No migration in this release.
+
+### Known gaps, not changed in this release
+- The iPhone version has been built for the simulator only: it has not been tried on a phone, and how well it spots food in real photos is not measured. The same holds for the Android version.
+- The iPhone app has no icon of its own yet, is not signed, and is not in TestFlight or the App Store.
+- Google Play may ask for the system photo picker instead of the broad photo permission; that fallback is not built.
+
+### How it was checked
+- 635 automated tests pass (1 skipped, 0 fail), including new ones that check the iPhone code has no network or AI code, uses the food recognition on the phone and is registered. The iPhone app compiles for the simulator.
+
+### If something looks wrong
+- Restore the previous app version from Netlify (Deploys, pick the earlier one, Publish deploy). No database change needs undoing.
+
+---
+
 ## 2026-11-06 (thirteenth release) — Android app: find meals in your photos (the website looks and works as before)
 
 ### What changed for you
