@@ -4,6 +4,41 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-11-07 (fifteenth release) — Updated Terms (you will be asked to agree once), where 8w/me is offered, and Sign in with Google (built, not switched on yet)
+
+### What changed for you
+- **You will be asked to agree to the Terms again, once.** The Terms and the Privacy Policy were updated (they are dated November 7, 2026). The next time you open 8w/me you will see “Before you continue”: tick that you are 18 or older and that you agree, and carry on. Nothing in your journal changes.
+- **What the update says.** 8w/me is offered in some countries only, and you confirm you are not in a place under United States sanctions. Where the age of adulthood is higher than 18, you must be at least that age. The Privacy Policy now names the authority you can complain to in the United Kingdom and Switzerland, and covers Canada, Australia, Singapore, Malaysia and the United Arab Emirates.
+- **Where 8w/me is offered for now:** the United States, Canada, the United Kingdom, Australia, Switzerland, India, Singapore, Malaysia and the United Arab Emirates. From anywhere else the home page and the app show a short “not available in your country yet” page. The Terms, the Privacy Policy, the Contact page and the page about deleting your account stay open to everyone, and you can always write to us to export or delete your data. Your country is worked out from your internet address, so a VPN can change what you see.
+- **Sign in with Google is built, but not switched on yet.** You will not see a button until it is. When it is on, you tap “Continue with Google”, Google checks who you are, and you answer the same “Before you continue” question. No password and no confirmation email.
+- **The iPhone app: “Find meals in my photos” now starts properly.** The website is unchanged.
+
+### Under the hood
+- A small check at the edge of the website sends visitors from countries we are not offered in to one plain page. If it cannot tell where a visitor is, or anything in it goes wrong, the visitor is let in; there is an off switch.
+- Sign in with Google uses the phone’s own browser in the apps and a one-time code with a proof key, so a link caught by other software is useless to it. The button appears only when the project has Google switched on.
+- The iPhone and Android apps carry two small extra Capacitor plugins and a link of their own for coming back from Google.
+
+### Database
+- Migration 052, applied to production on 2026-11-07 before the app: lets an account made through Google (or Apple, later) pass the sign-up check; the person confirms their age and the Terms right after.
+- Migration 053, applied to production on 2026-11-07, just before the app: moves the Terms version to November 7, 2026. For about a minute between this step and the app going live, creating a new account by email could have failed; trying again worked.
+
+### Known gaps, not changed in this release
+- Sign in with Google is not switched on in production yet (it needs a Google client and two settings in Supabase). Apple sign-in is not built, and needs the Apple developer account.
+- The country check goes by internet address, so it can be got around, and it covers the website and the apps’ pages, not the database itself. The app stores’ country lists are set separately in each store.
+- The iPhone and Android apps have been tried in the simulator and built, not on a phone, and nothing has run against a real Google sign-in yet.
+- The database does not yet stop an account that has never agreed from saving things (the app always asks first). A lawyer’s read of the Terms and the Privacy Policy is still to come.
+
+### How it was checked
+- 668 automated tests pass (1 skipped, 0 fail), including 33 new ones for the country check, Google sign-in and the Terms version, and 25 browser walk-throughs. Each of the new checks was shown to fail when the code it guards is deliberately broken.
+- The country check was run in Netlify’s own local runtime with the country set to China (the app pages show the “not available” page; Terms, Privacy and Contact open) and to India (everything opens).
+- The beta database passed 828 access checks after both migrations, and a real sign-up on the beta stage was refused with an old Terms version and accepted with the new one. The Google sign-in flow was walked through in the iPhone simulator with a stand-in for Google.
+
+### If something looks wrong
+- A person who should be let in sees the “not available” page: in Netlify’s site settings set the environment variable COUNTRY_GATE to off and redeploy, or restore the previous deploy (Deploys, pick the earlier one, Publish deploy).
+- To go back to the old Terms version: restore the previous deploy and run the undo step at the top of migration 053 (it puts the old date back).
+
+---
+
 ## 2026-11-06 (fourteenth release) — "Find meals in my photos" is ready for the iPhone app too (the website looks and works as before)
 
 ### What changed for you
