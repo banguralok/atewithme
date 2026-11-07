@@ -27,6 +27,7 @@
 # Project plumbing that is in the repo but is not part of the website: the
 # release scripts, git/Claude hooks, and the repo's working instructions.
 /scripts/*     /index.html   404!
+/netlify/*     /index.html   404!
 /.githooks/*   /index.html   404!
 /.claude/*     /index.html   404!
 /CLAUDE.md     /index.html   404!

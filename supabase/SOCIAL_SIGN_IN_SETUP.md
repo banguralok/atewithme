@@ -43,6 +43,9 @@ In the Google Cloud console (the project that owns your Gemini key is fine, or m
 3. Confirm **Allow new users to sign up** is on (it is) and that **Confirm email** is still on (do not change it: it protects
    the email form).
 
+The button on the sign-in page appears **by itself** once Google is switched on in a project: the page asks the project which
+providers are on, so nothing half set up is ever shown. Until you finish step B in production, people there see no Google button.
+
 ## C. Try it
 
 - Beta, from your Mac: `python3 scripts/dev-server.py 5175 --beta`, open `http://localhost:5175/login.html`, tap **Continue with
