@@ -189,8 +189,6 @@ document.addEventListener('DOMContentLoaded', () => {
     socialButtons.forEach((button) => {
       const provider = button.getAttribute('data-social-provider');
       if (!AteWithMeSocial.isEnabled(provider)) return;
-      button.hidden = false;
-      socialWrap.hidden = false;
       button.addEventListener('click', async () => {
         setSocialBusy(true);
         showStatus('', false);
@@ -201,6 +199,10 @@ document.addEventListener('DOMContentLoaded', () => {
         // (a person can close that browser, or press Back).
         if (!started.ok || AteWithMeSocial.isNativeApp()) setSocialBusy(false);
       });
+    });
+    // A button is shown only for a provider the project has switched on, so nothing half set up is ever offered.
+    AteWithMeSocial.availableProviders().then((on) => {
+      socialButtons.forEach((button) => { if (on.includes(button.getAttribute('data-social-provider'))) { button.hidden = false; socialWrap.hidden = false; } });
     });
     // Back to this page from the browser's history: the buttons work again.
     window.addEventListener('pageshow', (event) => { if (event.persisted) setSocialBusy(false); });

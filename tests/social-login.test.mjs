@@ -27,9 +27,9 @@ function memoryStore(initial = {}) {
 }
 
 // A page, the two clients and (optionally) a phone. `exchange` answers exchangeCodeForSession.
-function load({ platform = null, plugins = {}, location = 'https://atewithme.com/login.html', exchange, signIn, storage = {}, noBrowser = false } = {}) {
+function load({ platform = null, plugins = {}, location = 'https://atewithme.com/login.html', exchange, signIn, storage = {}, noBrowser = false, settings } = {}) {
   const store = memoryStore(storage);
-  const calls = { createClient: [], signIn: [], exchange: [], setSession: [], browserOpen: [], browserClose: [], listeners: [], replaceState: [] };
+  const calls = { createClient: [], signIn: [], exchange: [], setSession: [], browserOpen: [], browserClose: [], listeners: [], replaceState: [], fetch: [] };
   const url = new URL(location);
   const win = {
     localStorage: store,
@@ -56,6 +56,7 @@ function load({ platform = null, plugins = {}, location = 'https://atewithme.com
   const ctx = vm.createContext({
     window: win, URL, URLSearchParams, Date: class extends Date { static now() { return NOW; } }, JSON, Number, Promise, Object, Array, String, Error, setTimeout,
     SUPABASE_URL: 'https://x.supabase.co', SUPABASE_ANON_KEY: 'anon',
+    fetch: async (url, init) => { calls.fetch.push({ url: String(url), init }); if (settings instanceof Error) throw settings; return settings === undefined ? { ok: true, json: async () => ({ external: { google: true } }) } : settings; },
     supabase: { createClient: (u, k, o) => { calls.createClient.push({ u, k, o }); return { auth: oauthAuth }; } },
     supabaseClient: { auth: { setSession: async (t) => { calls.setSession.push(t); return { data: { session: { ...t, user: { id: 'u1' } } }, error: null }; } } },
   });
@@ -319,8 +320,24 @@ test('the sign-in page: the Google button is there but hidden until the script s
   assert.match(read('service-worker.js'), /'js\/social-login\.js'/);
 });
 
-test('the script makes no network request of its own and keeps no tokens in the console', () => {
-  assert.doesNotMatch(SOCIAL_JS, /\bfetch\(|XMLHttpRequest|sendBeacon|console\./);
+test('the script makes one network request of its own (which providers the project has on) and keeps no tokens in the console', () => {
+  assert.doesNotMatch(SOCIAL_JS, /XMLHttpRequest|sendBeacon|console\./);
+  assert.equal([...SOCIAL_JS.matchAll(/\bget\(`|\bfetch\(/g)].length, 1, 'one call');
+  assert.match(SOCIAL_JS, /\$\{SUPABASE_URL\}\/auth\/v1\/settings/);
+});
+
+test('a button is offered only for a provider the project has switched on, and nothing is offered when that cannot be learned', async () => {
+  const on = load();
+  assert.deepEqual(plain(await on.S.availableProviders()), ['google']);
+  assert.equal(on.calls.fetch[0].url, 'https://x.supabase.co/auth/v1/settings');
+  assert.equal(on.calls.fetch[0].init.headers.apikey, 'anon', 'the public key, as every request to the project sends');
+  assert.deepEqual(plain(await load({ settings: { ok: true, json: async () => ({ external: { google: false, email: true } }) } }).S.availableProviders()), [], 'Google is off in the dashboard');
+  assert.deepEqual(plain(await load({ settings: { ok: true, json: async () => ({ external: { apple: true, github: true } }) } }).S.availableProviders()), [], 'only providers this page knows count (Apple is on in the project but not built here)');
+  assert.deepEqual(plain(await load({ settings: { ok: true, json: async () => ({ external: { google: 'true' } }) } }).S.availableProviders()), [], 'only a real true');
+  assert.deepEqual(plain(await load({ settings: { ok: false, status: 500, json: async () => ({}) } }).S.availableProviders()), []);
+  assert.deepEqual(plain(await load({ settings: { ok: true, json: async () => { throw new Error('not json'); } } }).S.availableProviders()), []);
+  assert.deepEqual(plain(await load({ settings: new Error('offline') }).S.availableProviders()), []);
+  assert.deepEqual(plain(await load({ settings: { ok: true, json: async () => null } }).S.availableProviders()), []);
 });
 
 test('migration 052: the provider is read from what the auth service wrote, the list is Google and Apple, and the guard can still call it', () => {

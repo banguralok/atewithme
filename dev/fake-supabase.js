@@ -685,6 +685,15 @@
   const makeSession = () => ({ user: { id: ME, email: 'alok@example.com', last_sign_in_at: signInAt }, access_token: 'demo' });
   let session = signedOut ? null : makeSession();
 
+  // The sign-in page asks the project which providers are switched on (its public settings). The demo has no network: it answers that
+  // Google is on, so the button can be seen and used here.
+  const realFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const url = String(typeof input === 'string' ? input : (input && input.url) || '');
+    if (/\/auth\/v1\/settings(\?|$)/.test(url)) return Promise.resolve(new Response(JSON.stringify({ external: { email: true, google: true } }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    return realFetch(input, init);
+  };
+
   window.supabase = {
     createClient() {
       return {

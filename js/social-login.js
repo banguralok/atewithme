@@ -11,8 +11,8 @@
 // handed to the ordinary client, and what it stored is wiped. The ordinary client keeps the implicit flow, which the emailed links
 // (confirm email, reset password) depend on.
 const AteWithMeSocial = (() => {
-  // Providers the page offers. Apple is built into the page but left off until the Apple developer account and the Supabase provider
-  // exist (add 'apple' here then; Apple requires it in the iPhone app once Google is offered).
+  // Providers the page can offer, if the project has them switched on (availableProviders). Apple is left out until the Apple developer
+  // account and its Supabase provider exist (add 'apple' here then, with Apple's own button; Apple requires it in the iPhone app once Google is offered).
   const PROVIDERS = ['google'];
   const APP_CALLBACK = 'com.alokbangur.atewithme://login-callback';
   const RETURN_KEY = 'atewithme:oauth-return';
@@ -54,6 +54,18 @@ const AteWithMeSocial = (() => {
   }
 
   const providers = () => PROVIDERS.slice();
+
+  // The providers this Supabase project has actually switched on (its public settings answer), so a button is shown only when it will
+  // work: nothing half set up is ever offered, and switching Google on in the dashboard is all it takes for the button to appear.
+  async function availableProviders() {
+    try {
+      const get = typeof awmRetryingFetch === 'function' ? awmRetryingFetch : fetch;
+      const res = await get(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_ANON_KEY } });
+      if (!res || !res.ok) return [];
+      const on = ((await res.json()) || {}).external || {};
+      return PROVIDERS.filter((provider) => on[provider] === true);
+    } catch (err) { return []; }
+  }
   const isEnabled = (provider) => PROVIDERS.includes(provider);
 
   function redirectUrl() {
@@ -216,6 +228,6 @@ const AteWithMeSocial = (() => {
     return true;
   }
 
-  return { PROVIDERS, APP_CALLBACK, MESSAGES, providers, isEnabled, isNativeApp, nativePlugin, redirectUrl, start, parseCallback, explain, complete,
+  return { PROVIDERS, APP_CALLBACK, MESSAGES, providers, availableProviders, isEnabled, isNativeApp, nativePlugin, redirectUrl, start, parseCallback, explain, complete,
     pendingWebCallback, cleanAddress, listenForAppLink, isWaiting, rememberReturn, takeReturn };
 })();
