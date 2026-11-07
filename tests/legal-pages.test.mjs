@@ -16,7 +16,7 @@ const WORDS = Object.fromEntries(Object.entries(PAGES).map(([k, v]) => [k, text(
 const EMAIL = 'hello@atewithme.com';
 const OFFICER = 'Alok Bangur';
 const COMPANY = 'ATEWITHME';
-const DATE = 'October 21, 2026';
+const DATE = 'November 7, 2026';
 
 test('the three pages exist, are public, and are built like the other pages', () => {
   for (const [name, html] of Object.entries(PAGES)) {

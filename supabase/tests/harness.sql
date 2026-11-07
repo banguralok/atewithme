@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:5f7c9ac91f19ae5d'::text $k$;
+language sql immutable as $k$ select 'sha256:c913fdfe34fd6f12'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -1355,7 +1355,7 @@ begin
         v_ver := public.current_legal_version();
 
         v_rep := v_rep
-          || test_harness.line('038: the version people agree to is the date on the pages', v_ver, '2026-10-21')
+          || test_harness.line('038: the version people agree to is the date on the pages', v_ver, '2026-11-07')
           || test_harness.line('038: the age is 18', public.current_legal_min_age()::text, '18')
           || test_harness.line('038: the table has row-level security on', (select relrowsecurity::text from pg_class where oid = 'public.legal_acceptances'::regclass), 'true')
           || test_harness.line('038: the signed-out cannot read the records', test_harness.as_user(null, 'anon',
@@ -1421,15 +1421,15 @@ begin
         perform set_config('atewithme.enforce_legal_signup', 'on', true);
         begin insert into auth.users (id) values (l3); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
         v_rep := v_rep || test_harness.line('038: a sign-up with no answer is refused', v_got, 'ERR:P0001');
-        begin insert into auth.users (id, raw_user_meta_data) values (l3, '{"age_confirmed": false, "legal_version": "2026-10-21"}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        begin insert into auth.users (id, raw_user_meta_data) values (l3, '{"age_confirmed": false, "legal_version": "2026-11-07"}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
         v_rep := v_rep || test_harness.line('038: ...one that says under 18 is refused', v_got, 'ERR:P0001');
         begin insert into auth.users (id, raw_user_meta_data) values (l3, '{"age_confirmed": true}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
         v_rep := v_rep || test_harness.line('038: ...one without the version is refused', v_got, 'ERR:P0001');
         begin insert into auth.users (id, raw_user_meta_data) values (l3, '{"age_confirmed": true, "legal_version": "2020-01-01"}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
         v_rep := v_rep || test_harness.line('038: ...one naming an old version is refused', v_got, 'ERR:P0001');
-        begin insert into auth.users (id, raw_user_meta_data) values (l3, '{"age_confirmed": "yes", "legal_version": "2026-10-21"}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        begin insert into auth.users (id, raw_user_meta_data) values (l3, '{"age_confirmed": "yes", "legal_version": "2026-11-07"}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
         v_rep := v_rep || test_harness.line('038: ...an answer that is not true is refused', v_got, 'ERR:P0001');
-        begin insert into auth.users (id, raw_user_meta_data) values (l3, '{"age_confirmed": 1, "legal_version": "2026-10-21"}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
+        begin insert into auth.users (id, raw_user_meta_data) values (l3, '{"age_confirmed": 1, "legal_version": "2026-11-07"}'); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate; end;
         v_rep := v_rep || test_harness.line('038: ...the number 1 is not an answer', v_got, 'ERR:P0001');
         begin insert into auth.users (id, raw_user_meta_data) values (l3, jsonb_build_object('age_confirmed', true, 'legal_version', v_ver)); v_got := 'ok'; exception when others then v_got := 'ERR:' || sqlstate || ' ' || sqlerrm; end;
         v_rep := v_rep || test_harness.line('038: a sign-up that confirms 18 and the current version goes through', v_got, 'ok');

@@ -30,7 +30,7 @@ function pageToComeBackTo() {
 // (current_legal_version()). When the Terms change in a way people must agree to again, all three change together
 // (tests/legal-gate.test.mjs fails until they do) and everyone is asked once more on their next visit.
 const AteWithMeLegal = (() => {
-  const VERSION = '2026-10-21';
+  const VERSION = '2026-11-07';
   const MIN_AGE = 18;
   const CACHE_PREFIX = 'atewithme:legal-ok:';
 
