@@ -21,7 +21,7 @@
 
   const ME = seed.me;
   // The version of the Terms and Privacy Policy (js/auth.js AteWithMeLegal.VERSION; tests/legal-gate.test.mjs keeps them equal).
-  const LEGAL_VERSION = '2026-10-21';
+  const LEGAL_VERSION = '2026-11-07';
   // A few disposable-mail services, so the demo shows what a refused address looks like (migration 041 holds the real list).
   const DEMO_DISPOSABLE = /@([a-z0-9-]+\.)*(mailinator|guerrillamail|yopmail|10minutemail)\.com$/i;
 
@@ -50,7 +50,7 @@
     events: [],
     entry_signatures: [],
     // Migration 038. The demo person has already agreed; ?demo=agree starts as someone who has not (see below).
-    legal_acceptances: [{ user_id: ME, version: LEGAL_VERSION, min_age: 18, source: 'agree_page', accepted_at: '2026-10-21T00:00:00Z' }],
+    legal_acceptances: [{ user_id: ME, version: LEGAL_VERSION, min_age: 18, source: 'agree_page', accepted_at: '2026-11-07T00:00:00Z' }],
   };
 
   // Writes survive a page load (per browser tab), so a flow that saves and then
