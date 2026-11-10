@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:2d04cfb838641a96'::text $k$;
+language sql immutable as $k$ select 'sha256:48586fa328dedf63'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -1537,6 +1537,226 @@ begin
       end;
     end if;
 
+    -- ---------- push notifications: devices, preferences, the send queue, the generators (054) ----------
+    -- Same method as the earlier blocks. Things that depend on the time of day are made to depend on a time zone chosen so that "now" is
+    -- the hour the check needs (Etc/GMT zones), so the checks give the same answer at any hour.
+    if to_regprocedure('public.register_push_device(text, text, text, text, text)') is not null then
+      declare
+        w1 constant uuid := 'ae000000-0000-4000-8000-000000000001';
+        w2 constant uuid := 'ae000000-0000-4000-8000-000000000002';
+        w3 constant uuid := 'ae000000-0000-4000-8000-000000000003';
+        we1 constant uuid := 'ae100000-0000-4000-8000-000000000001';
+        we2 constant uuid := 'ae100000-0000-4000-8000-000000000002';
+        v_web  constant text := 'https://fcm.googleapis.com/fcm/send/abcdefghijklmnopqrstuvwxyz0123456789';
+        v_got text;
+        v_utc integer;
+        v_n integer;
+        v_tz text;
+        v_today date;
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id) values (w1), (w2), (w3);
+        v_utc := extract(hour from now() at time zone 'UTC')::integer;
+
+        -- who may do what with a device
+        v_rep := v_rep
+          || test_harness.line('054: the signed-out cannot register a device', test_harness.as_user(null, 'anon',
+               format($q$select public.register_push_device('web', %L, 'k', 'a')::text$q$, v_web)), 'ERR:42501')
+          || test_harness.line('054: a browser registers with a known push service address', test_harness.as_user(w1, 'authenticated',
+               format($q$select public.register_push_device('web', %L, 'BPkey', 'authsecret', 'Asia/Kolkata')::text$q$, v_web)), '')
+          || test_harness.line('054: ...and sees its device', test_harness.as_user(w1, 'authenticated', $q$select count(*)::text from public.push_devices$q$), '1')
+          || test_harness.line('054: an address that is not a known push service is refused', test_harness.as_user(w1, 'authenticated',
+               $q$select public.register_push_device('web', 'https://evil.example.com/push/abcdefghijklmnopqrstuvwxyz', 'k', 'a')::text$q$), 'ERR:22023')
+          || test_harness.line('054: ...so is a plain http one', test_harness.as_user(w1, 'authenticated',
+               $q$select public.register_push_device('web', 'http://fcm.googleapis.com/fcm/send/abcdefghijklmnopqrstuvwxyz', 'k', 'a')::text$q$), 'ERR:22023')
+          || test_harness.line('054: ...so is an address inside a network', test_harness.as_user(w1, 'authenticated',
+               $q$select public.register_push_device('web', 'https://169.254.169.254/latest/meta-data/abcdefghijklmnop', 'k', 'a')::text$q$), 'ERR:22023')
+          || test_harness.line('054: ...so is a service name with something in front of it', test_harness.as_user(w1, 'authenticated',
+               $q$select public.register_push_device('web', 'https://fcm.googleapis.com.evil.example/fcm/send/abcdefghijklmnopq', 'k', 'a')::text$q$), 'ERR:22023')
+          || test_harness.line('054: a browser subscription without its keys is refused', test_harness.as_user(w1, 'authenticated',
+               format($q$select public.register_push_device('web', %L)::text$q$, v_web || 'x')), 'ERR:22023')
+          || test_harness.line('054: an unknown kind is refused', test_harness.as_user(w1, 'authenticated',
+               $q$select public.register_push_device('sms', 'abcdefghijklmnopqrstuvwxyz')::text$q$), 'ERR:22023')
+          || test_harness.line('054: a token that is too short is refused', test_harness.as_user(w1, 'authenticated',
+               $q$select public.register_push_device('android', 'short')::text$q$), 'ERR:22023')
+          || test_harness.line('054: an app registers with its device token', test_harness.as_user(w1, 'authenticated',
+               $q$select public.register_push_device('android', 'android-token-abcdefghijklmnopqrstuvwxyz-0001')::text$q$), '')
+          || test_harness.line('054: nobody can write a device directly', test_harness.as_user(w1, 'authenticated',
+               format($q$with i as (insert into public.push_devices (user_id, kind, token) values (%L, 'ios', 'ios-token-abcdefghijklmnopqrstuvwxyz-0002') returning 1) select count(*)::text from i$q$, w1)), 'ERR:42501')
+          || test_harness.line('054: someone else sees none of it', test_harness.as_user(w2, 'authenticated', $q$select count(*)::text from public.push_devices$q$), '0')
+          || test_harness.line('054: ...nor the preferences', test_harness.as_user(w2, 'authenticated', $q$select count(*)::text from public.notification_prefs$q$), '0')
+          || test_harness.line('054: a person is held to ten devices', test_harness.as_user(w1, 'authenticated',
+               $q$select count(*)::text from (select public.register_push_device('android', 'many-token-abcdefghijklmnopqrstuvwxyz-' || g::text) from generate_series(1, 12) g) x$q$), 'ERR:22023');
+        v_rep := v_rep
+          || test_harness.line('054: ...a browser registered earlier has preferences made for it, in its time zone', (select tz || '/' || activity::text || nudges::text || memories::text || places::text || '/' || quiet_start || '-' || quiet_end from public.notification_prefs where user_id = w1), 'Asia/Kolkata/truetruetruefalse/21-8');
+        -- a phone that is passed on: the second account takes it over and the first stops receiving
+        v_got := test_harness.as_user(w2, 'authenticated', $q$select public.register_push_device('android', 'android-token-abcdefghijklmnopqrstuvwxyz-0001')::text$q$);
+        v_rep := v_rep
+          || test_harness.line('054: a device signed in by a second account moves to it', (select count(*)::text from public.push_devices where token = 'android-token-abcdefghijklmnopqrstuvwxyz-0001' and user_id = w2), '1')
+          || test_harness.line('054: ...and the first account no longer has it', (select count(*)::text from public.push_devices where token = 'android-token-abcdefghijklmnopqrstuvwxyz-0001' and user_id = w1), '0')
+          || test_harness.line('054: a person can remove only their own device', test_harness.as_user(w1, 'authenticated',
+               $q$select public.remove_push_device('android-token-abcdefghijklmnopqrstuvwxyz-0001')::text$q$), '')
+          || test_harness.line('054: ...and the other account kept it', (select count(*)::text from public.push_devices where token = 'android-token-abcdefghijklmnopqrstuvwxyz-0001' and user_id = w2), '1');
+
+        -- preferences
+        v_rep := v_rep
+          || test_harness.line('054: a person with no preferences yet gets the defaults', test_harness.as_user(w3, 'authenticated',
+               $q$select (select string_agg(activity::text || nudges::text || memories::text || places::text || quiet_start || quiet_end || tz, ',') from public.get_notification_prefs())$q$), 'truetruetruefalse218UTC')
+          || test_harness.line('054: an hour that does not exist is refused', test_harness.as_user(w1, 'authenticated',
+               $q$select public.set_notification_prefs(true, true, true, false, 25, 8, 'UTC')::text$q$), 'ERR:22023')
+          || test_harness.line('054: a time zone that does not exist is refused', test_harness.as_user(w1, 'authenticated',
+               $q$select public.set_notification_prefs(true, true, true, false, 21, 8, 'Mars/Olympus')::text$q$), 'ERR:22023')
+          || test_harness.line('054: an empty choice is refused', test_harness.as_user(w1, 'authenticated',
+               $q$select public.set_notification_prefs(null, true, true, false, 21, 8, 'UTC')::text$q$), 'ERR:22023')
+          || test_harness.line('054: nobody can write preferences directly', test_harness.as_user(w1, 'authenticated',
+               format($q$with u as (update public.notification_prefs set quiet_start = 1 where user_id = %L returning 1) select count(*)::text from u$q$, w1)), 'ERR:42501')
+          || test_harness.line('054: the signed-out cannot read them', test_harness.as_user(null, 'anon', $q$select count(*)::text from public.get_notification_prefs()$q$), 'ERR:42501')
+          || test_harness.line('054: a person saves their choices', test_harness.as_user(w1, 'authenticated',
+               $q$select public.set_notification_prefs(false, true, false, true, 22, 7, 'Europe/London')::text$q$), '')
+          || test_harness.line('054: ...and reads them back', test_harness.as_user(w1, 'authenticated',
+               $q$select (select string_agg(activity::text || nudges::text || memories::text || places::text || quiet_start || quiet_end || tz, ',') from public.get_notification_prefs())$q$), 'falsetruefalsetrue227Europe/London');
+        perform test_harness.as_user(w1, 'authenticated', $q$select public.set_notification_prefs(true, true, true, false, 5, 5, 'UTC')::text$q$);
+
+        -- every notification can be a push: only for a person with a device, only for a kind they allow, never with a name in it
+        insert into public.notifications (user_id, type, message) values (w3, 'reaction', 'x');
+        v_rep := v_rep
+          || test_harness.line('054: no device, no push', (select count(*)::text from public.push_outbox where user_id = w3), '0');
+        insert into public.notifications (user_id, type, message) values (w1, 'reaction', 'Priya reacted to Butter Chicken');
+        v_rep := v_rep
+          || test_harness.line('054: a notification for a person with a device is queued as a push', (select count(*)::text from public.push_outbox where user_id = w1 and category = 'activity'), '1')
+          || test_harness.line('054: ...in plain words, with no name or dish in them', (select title || ' | ' || body || ' | ' || url from public.push_outbox where user_id = w1 and category = 'activity' limit 1),
+               'Someone reacted to your entry | Open 8w/me to see who. | notifications.html')
+          || test_harness.line('054: ...to be sent now when it is not quiet time', (select (send_after <= now())::text from public.push_outbox where user_id = w1 limit 1), 'true');
+        perform test_harness.as_user(w1, 'authenticated', $q$select public.set_notification_prefs(false, true, true, false, 5, 5, 'UTC')::text$q$);
+        insert into public.notifications (user_id, type, message) values (w1, 'shared_with_you', 'x');
+        v_rep := v_rep
+          || test_harness.line('054: a kind the person switched off is not queued', (select count(*)::text from public.push_outbox where user_id = w1 and category = 'activity'), '1');
+        -- a nudge the app writes while the person is using it is not pushed; one written by the server is
+        v_got := test_harness.as_user(w1, 'authenticated', $q$with i as (insert into public.notifications (user_id, type, message) values (auth.uid(), 'nudge_week', 'x') returning 1) select count(*)::text from i$q$);
+        v_rep := v_rep
+          || test_harness.line('054: a person can still write their own nudge in the app', v_got, '1')
+          || test_harness.line('054: ...and it is not pushed to them', (select count(*)::text from public.push_outbox where user_id = w1 and category = 'nudges'), '0')
+          || test_harness.line('054: a person cannot write an on-this-day note for themselves', test_harness.as_user(w1, 'authenticated',
+               $q$with i as (insert into public.notifications (user_id, type, message) values (auth.uid(), 'on_this_day', 'x') returning 1) select count(*)::text from i$q$), 'ERR:42501');
+        delete from public.notifications where user_id = w1 and type = 'nudge_week';
+        perform set_config('request.jwt.claims', '', true); perform set_config('request.jwt.claim.sub', '', true);
+        insert into public.notifications (user_id, type, message) values (w1, 'nudge_month', 'A month has passed');
+        v_rep := v_rep
+          || test_harness.line('054: a nudge written by the server is pushed', (select count(*)::text from public.push_outbox where user_id = w1 and category = 'nudges'), '1');
+        delete from public.push_outbox where user_id = w1; delete from public.notifications where user_id = w1;
+
+        -- quiet hours: a push made in the quiet window waits for it to end, in the person's own time
+        perform test_harness.as_user(w1, 'authenticated', format($q$select public.set_notification_prefs(true, true, true, false, %s, %s, 'UTC')::text$q$, v_utc, (v_utc + 2) % 24));
+        insert into public.notifications (user_id, type, message) values (w1, 'reaction', 'x');
+        v_rep := v_rep
+          || test_harness.line('054: a push made in the quiet hours waits for them to end', (select (send_after > now() and send_after <= now() + interval '3 hours')::text from public.push_outbox where user_id = w1 limit 1), 'true')
+          || test_harness.line('054: ...and is sent on the hour the quiet time ends', (select extract(hour from send_after at time zone 'UTC')::text || ':' || extract(minute from send_after)::text from public.push_outbox where user_id = w1 limit 1), ((v_utc + 2) % 24)::text || ':0');
+        delete from public.push_outbox where user_id = w1; delete from public.notifications where user_id = w1;
+        perform test_harness.as_user(w1, 'authenticated', $q$select public.set_notification_prefs(true, true, true, false, 5, 5, 'UTC')::text$q$);
+        insert into public.notifications (user_id, type, message) values (w1, 'reaction', 'x');
+        v_rep := v_rep
+          || test_harness.line('054: no quiet hours means no waiting', (select (send_after <= now())::text from public.push_outbox where user_id = w1 limit 1), 'true');
+        delete from public.push_outbox where user_id = w1; delete from public.notifications where user_id = w1;
+
+        -- "on this day": 09:00 the person's time, only when they have a meal from this date in an earlier year
+        v_n := ((v_utc - 9 + 12) % 24) - 12;
+        v_tz := case when v_n >= 0 then 'Etc/GMT+' || v_n::text else 'Etc/GMT-' || (-v_n)::text end;
+        perform test_harness.as_user(w1, 'authenticated', format($q$select public.set_notification_prefs(true, true, true, false, 5, 5, %L)::text$q$, v_tz));
+        v_today := (now() at time zone v_tz)::date;
+        insert into public.entries (id, owner_id, status, food, place_name, ate_on, updated_at)
+          values (we1, w1, 'complete', 'dish 054', 'Place 054', (v_today - interval '2 years')::date, now());
+        v_got := public.generate_push_memories()::text;
+        v_rep := v_rep
+          || test_harness.line('054: on this day: the generator makes one note for a person at 09:00 with a meal from this date', v_got, '1');
+        v_rep := v_rep
+          || test_harness.line('054: ...a note of its own kind, about that meal', (select count(*)::text from public.notifications where user_id = w1 and type = 'on_this_day' and entry_id = we1), '1')
+          || test_harness.line('054: ...which is queued as a push that opens the meal', (select url from public.push_outbox where user_id = w1 and category = 'memories'), 'entry-view.html?id=' || we1::text)
+          || test_harness.line('054: ...saying how long ago', (select message from public.notifications where user_id = w1 and type = 'on_this_day'), '2 years ago today you wrote a meal down. Open it to remember.')
+          || test_harness.line('054: ...and not again the same day', public.generate_push_memories()::text, '0');
+        delete from public.push_outbox where user_id = w1; delete from public.notifications where user_id = w1;
+        perform test_harness.as_user(w1, 'authenticated', format($q$select public.set_notification_prefs(true, true, false, false, 5, 5, %L)::text$q$, v_tz));
+        v_rep := v_rep
+          || test_harness.line('054: ...nothing for a person who switched memories off', public.generate_push_memories()::text, '0');
+        v_n := (v_utc % 24) - 12;
+        perform test_harness.as_user(w1, 'authenticated', format($q$select public.set_notification_prefs(true, true, true, false, 5, 5, %L)::text$q$, case when v_n >= 0 then 'Etc/GMT+' || v_n::text else 'Etc/GMT-' || (-v_n)::text end));
+        v_rep := v_rep
+          || test_harness.line('054: ...nothing at another hour of the day', public.generate_push_memories()::text, '0');
+
+        -- the gentle nudge: early evening, a person quiet for a week or more, at most one every six days
+        v_n := ((v_utc - 17 + 12) % 24) - 12;
+        v_tz := case when v_n >= 0 then 'Etc/GMT+' || v_n::text else 'Etc/GMT-' || (-v_n)::text end;
+        perform test_harness.as_user(w1, 'authenticated', format($q$select public.set_notification_prefs(true, true, true, false, 5, 5, %L)::text$q$, v_tz));
+        update public.entries set created_at = now() - interval '8 days' where id = we1;
+        perform set_config('request.jwt.claims', '', true); perform set_config('request.jwt.claim.sub', '', true);
+        v_got := public.generate_push_nudges()::text;
+        v_rep := v_rep
+          || test_harness.line('054: nudge: a person quiet for eight days gets one at 17:00 their time', v_got, '1');
+        v_rep := v_rep
+          || test_harness.line('054: ...a week-nudge about their last meal', (select count(*)::text from public.notifications where user_id = w1 and type = 'nudge_week' and entry_id = we1), '1')
+          || test_harness.line('054: ...queued as a push', (select count(*)::text from public.push_outbox where user_id = w1 and category = 'nudges'), '1')
+          || test_harness.line('054: ...and not another within six days', public.generate_push_nudges()::text, '0');
+        delete from public.push_outbox where user_id = w1; delete from public.notifications where user_id = w1;
+        update public.entries set created_at = now() - interval '2 days' where id = we1;
+        perform set_config('request.jwt.claims', '', true); perform set_config('request.jwt.claim.sub', '', true);
+        v_rep := v_rep
+          || test_harness.line('054: ...nothing for a person who wrote something two days ago', public.generate_push_nudges()::text, '0');
+        update public.entries set created_at = now() - interval '40 days' where id = we1;
+        perform set_config('request.jwt.claims', '', true); perform set_config('request.jwt.claim.sub', '', true);
+        v_got := public.generate_push_nudges()::text;
+        v_rep := v_rep
+          || test_harness.line('054: ...a month-nudge when it has been forty days', v_got || '/' || (select count(*)::text from public.notifications where user_id = w1 and type = 'nudge_month'), '1/1');
+        delete from public.push_outbox where user_id = w1; delete from public.notifications where user_id = w1;
+        perform test_harness.as_user(w1, 'authenticated', format($q$select public.set_notification_prefs(true, false, true, false, 5, 5, %L)::text$q$, v_tz));
+        perform set_config('request.jwt.claims', '', true); perform set_config('request.jwt.claim.sub', '', true);
+        v_rep := v_rep
+          || test_harness.line('054: ...nothing for a person who switched nudges off', public.generate_push_nudges()::text, '0');
+        -- a brand-new account with no meals is asked a day after it was made, not before
+        perform test_harness.as_user(w2, 'authenticated', format($q$select public.set_notification_prefs(true, true, true, false, 5, 5, %L)::text$q$, v_tz));
+        perform set_config('request.jwt.claims', '', true); perform set_config('request.jwt.claim.sub', '', true);
+        v_rep := v_rep
+          || test_harness.line('054: ...nothing for an account made today', public.generate_push_nudges()::text, '0');
+        update auth.users set created_at = now() - interval '2 days' where id = w2;
+        perform set_config('request.jwt.claims', '', true); perform set_config('request.jwt.claim.sub', '', true);
+        v_got := public.generate_push_nudges()::text;
+        v_rep := v_rep
+          || test_harness.line('054: ...a first-entry nudge for an account two days old with no meals', v_got || '/' || (select count(*)::text from public.notifications where user_id = w2 and type = 'nudge_new_user'), '1/1');
+
+        -- the server function's calls
+        v_rep := v_rep
+          || test_harness.line('054: nobody signed in can call the sender''s functions', test_harness.as_user(w1, 'authenticated', $q$select count(*)::text from public.claim_push_batch(10)$q$), 'ERR:42501')
+          || test_harness.line('054: ...nor the signed-out', test_harness.as_user(null, 'anon', $q$select count(*)::text from public.claim_push_batch(10)$q$), 'ERR:42501')
+          || test_harness.line('054: the generators and the queue helpers are closed to everyone outside', (select bool_or(has_function_privilege(r, f, 'execute'))::text
+               from (values ('anon'), ('authenticated')) x(r),
+                    (values ('public.generate_push_nudges()'), ('public.generate_push_memories()'), ('public.queue_push_for_notification()'), ('public.push_send_time(uuid)'),
+                            ('public.call_push_sender()'), ('public.finish_push(bigint, text)'), ('public.drop_push_device(uuid)')) y(f)), 'false')
+          || test_harness.line('054: the outbox cannot be read or written from outside', test_harness.as_user(w1, 'authenticated', $q$select count(*)::text from public.push_outbox$q$), 'ERR:42501');
+        perform set_config('request.jwt.claims', '', true); perform set_config('request.jwt.claim.sub', '', true);
+        delete from public.push_outbox where user_id in (w1, w2, w3);
+        insert into public.notifications (user_id, type, message) values (w1, 'reaction', 'x');
+        v_rep := v_rep
+          || test_harness.line('054: the server function claims what is waiting, with the person''s devices listed', test_harness.as_user(null, 'service_role', $q$select count(*)::text || '/' || max(jsonb_array_length(devices))::text from public.claim_push_batch(10)$q$), '1/1')
+          || test_harness.line('054: ...each row once: a second claim straight after finds nothing', test_harness.as_user(null, 'service_role', $q$select count(*)::text from public.claim_push_batch(10)$q$), '0');
+        v_rep := v_rep
+          || test_harness.line('054: ...and a claimed row waits ten minutes before it can be tried again', (select (send_after > now() + interval '9 minutes' and attempts = 1)::text from public.push_outbox where user_id = w1 limit 1), 'true');
+        perform public.finish_push((select id from public.push_outbox where user_id = w1 limit 1));
+        v_rep := v_rep
+          || test_harness.line('054: finishing a push marks it sent', (select (sent_at is not null)::text from public.push_outbox where user_id = w1 limit 1), 'true');
+        perform public.drop_push_device((select id from public.push_devices where user_id = w1 limit 1));
+        v_rep := v_rep
+          || test_harness.line('054: a dead device is dropped', (select count(*)::text from public.push_devices where user_id = w1), '0');
+
+        -- the tables are closed, and go with the account
+        v_rep := v_rep
+          || test_harness.line('054: row-level security is on for all three tables', (select count(*)::text from pg_class where oid in ('public.push_devices'::regclass, 'public.notification_prefs'::regclass, 'public.push_outbox'::regclass) and relrowsecurity), '3')
+          || test_harness.line('054: the signed-out can read none of them', test_harness.as_user(null, 'anon', $q$select count(*)::text from public.push_devices$q$), 'ERR:42501');
+        delete from auth.users where id in (w1, w2, w3);
+        v_rep := v_rep
+          || test_harness.line('054: erasing an account erases its devices, choices and queued pushes', (select (select count(*) from public.push_devices where user_id in (w1, w2, w3))::text || '/' ||
+               (select count(*) from public.notification_prefs where user_id in (w1, w2, w3))::text || '/' || (select count(*) from public.push_outbox where user_id in (w1, w2, w3))::text), '0/0/0');
+      end;
+    end if;
+
     -- ---------- erasing an account leaves nothing of the person behind (039) ----------
     if to_regprocedure('public.orphan_photo_paths(interval, integer, boolean)') is not null then
       declare
@@ -1919,7 +2139,7 @@ begin
           || test_harness.line('review: the special-permission functions a signed-in person can call are exactly the reviewed list', (
                select string_agg(p.proname, ',' order by p.proname collate "C") from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')),
-               'accept_legal_terms,accept_share,admin_abuse_signals,admin_block_email_domain,admin_funnel,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_rate_limit_changes,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_second_factor_state,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_set_second_factor_required,admin_sharing,admin_unblock_email_domain,admin_weekly,ai_take_slot,bb_can_see_person,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,report_possible_duplicate,resolve_duplicate_by_removing_mine')
+               'accept_legal_terms,accept_share,admin_abuse_signals,admin_block_email_domain,admin_funnel,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_rate_limit_changes,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_second_factor_state,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_set_second_factor_required,admin_sharing,admin_unblock_email_domain,admin_weekly,ai_take_slot,bb_can_see_person,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,get_notification_prefs,register_push_device,remove_push_device,report_possible_duplicate,resolve_duplicate_by_removing_mine,set_notification_prefs')
           || test_harness.line('review: every admin function checks that the caller is an admin', (
                select coalesce(string_agg(p.proname, ','), '') from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname like 'admin\_%'
