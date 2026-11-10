@@ -45,7 +45,7 @@ function journal({ entries, photoShare, avgPhotos, videoShare, fileShare, shared
       id, owner_id: owner, status: 'complete', food: `Dish number ${i} with a name`, meal_type: 'dinner', cuisine: 'italian',
       ate_on: day.toISOString().slice(0, 10), time_mode: 'fuzzy', time_of_day: 'evening', place_name: `Place ${i % 40}`,
       place_address: `${i % 90} Some Street, Some City, Some Country`, place_type: 'restaurant', place_source: 'typed',
-      coords: null, companion_types: ['friends'], companion_family_ids: [], companion_names: 'Sam, Priya', made_by: 'restaurant',
+      coords: null, companion_types: ['friends'], companion_names: 'Sam, Priya', made_by: 'restaurant',
       reason: 'craving', ingredients_text: 'tomato, basil, cheese, olive oil', liked_qualities: ['taste', 'texture'],
       rating: 1 + (i % 5), would_eat_again: 'yes', personal_rank: null, reflection: 'It was really good and worth going back for, the sauce especially.',
       drinks: 'water', city: 'Some City', country: 'Some Country', food_source: 'restaurant', ai_parsed: false,

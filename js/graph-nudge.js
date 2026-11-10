@@ -50,7 +50,7 @@ const AteWithMeGraphNudge = (() => {
     const dismissed = AteWithMeGraphData.getDismissed(meId);
     const since = Math.max(lastVisit || 0, dismissed || 0) || null;
     const M = AteWithMeGraph.build(entries, {
-      meId, meName: profile.name, meAvatar: profile.avatar, family: profile.familyMembers || [],
+      meId, meName: profile.name, meAvatar: profile.avatar,
       names: ctx.names, outShares: ctx.outShares, sharedAt: ctx.sharedAt,
       scope: 'all', compact: window.innerWidth < 592, now: new Date(), lastVisit: since,
     });

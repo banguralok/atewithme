@@ -132,11 +132,11 @@ test('notifications: the unread count is shown and "mark all as read" clears it'
   noErrors();
 });
 
-test('profile: the name can be changed and saved, and family members are listed', { skip }, async () => {
+test('profile: the name can be changed and saved, and the page asks for no address and no family', { skip }, async () => {
   await resetDemo();
   await go('profile.html');
   await b.waitFor(`document.querySelector('#profile-name') && document.querySelector('#profile-name').value === 'Alok'`, 'the profile');
-  assert.equal(await b.count('#family-list > *'), 2, 'the two family members in the demo');
+  assert.equal(await b.count('#family-list, #add-family-btn, #profile-home-address'), 0, 'no family list and no home address on the page');
   await b.type('#profile-name', 'Alok E2E');
   await b.click('#save-profile-btn');
   await b.waitFor(`document.querySelector('#saved-toast') && !document.querySelector('#saved-toast').hidden && document.querySelector('#saved-toast').innerText.trim().length > 0`, 'the saved message');
@@ -145,19 +145,16 @@ test('profile: the name can be changed and saved, and family members are listed'
   noErrors();
 });
 
-test('a family member can be added and then removed', { skip }, async () => {
+test('the birthday and anniversary are a month and a day only, never a year, and are kept after a reload', { skip }, async () => {
   await resetDemo();
   await go('profile.html');
-  await b.waitFor(`document.querySelector('#add-family-btn')`, 'the page');
-  await b.click('#add-family-btn');
-  await b.clickText('#relationship-chips .chip', 'Sister');
-  await b.type('#family-name', 'E2E Sister');
-  await b.click('#save-family-btn');
-  await b.waitFor(`document.querySelector('#family-list').innerText.includes('E2E Sister')`, 'the new family member');
-  assert.equal(await b.count('#family-list > *'), 3);
-  await b.eval(`[...document.querySelectorAll('#family-list [data-remove]')].find((x) => x.getAttribute('aria-label').includes('E2E Sister')).click()`);
-  await b.waitFor(`!document.querySelector('#family-list').innerText.includes('E2E Sister')`, 'the family member to be gone');
-  assert.equal(await b.count('#family-list > *'), 2);
+  await b.waitFor(`document.querySelector('#profile-birthday-month') && document.querySelector('#profile-birthday-month').options.length === 13 && document.querySelector('#profile-birthday-month').value === '09'`, 'the saved birthday in the pickers');
+  assert.equal(await b.count('input[type=date]'), 0, 'no date box that could hold a year');
+  await b.eval(`(() => { const m = document.querySelector('#profile-birthday-month'); m.value = '03'; m.dispatchEvent(new Event('change')); const d = document.querySelector('#profile-birthday-day'); d.value = '14'; d.dispatchEvent(new Event('change')); })()`);
+  await b.click('#save-profile-btn');
+  await b.waitFor(`document.querySelector('#saved-toast') && !document.querySelector('#saved-toast').hidden && document.querySelector('#saved-toast').innerText.trim().length > 0`, 'the saved message');
+  await go('profile.html');
+  await b.waitFor(`document.querySelector('#profile-birthday-month').value === '03' && document.querySelector('#profile-birthday-day').value === '14'`, 'the new birthday after a reload');
   noErrors();
 });
 

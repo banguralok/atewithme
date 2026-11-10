@@ -55,17 +55,13 @@ document.addEventListener('atewithme:ready', () => {
 
     try {
       const now = new Date();
-      const profile = AteWithMeProfile.get();
       const result = await AteWithMeAI.extractEntryFromText(description, {
         today: toDateInputValue(now),
         weekday: now.toLocaleDateString(undefined, { weekday: 'long' }),
         time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
-        familyMembers: (profile && profile.familyMembers) || [],
       });
 
-      const mentionedFamilyIds = matchFamilyIds(result.mentionedFamily, (profile && profile.familyMembers) || []);
       const companionTypes = Array.isArray(result.companionTypes) ? [...result.companionTypes] : [];
-      if (mentionedFamilyIds.length && !companionTypes.includes('family')) companionTypes.push('family');
 
       const now2 = new Date().toISOString();
       const entry = {
@@ -83,7 +79,6 @@ document.addEventListener('atewithme:ready', () => {
         placeSource: result.placeName ? 'ai' : null,
         drinks: result.drinks || null,
         companionTypes,
-        companionFamilyIds: mentionedFamilyIds,
         companionNames: result.companionNames || null,
         madeBy: resolveOrOther(result.madeBy, result.madeByOther),
         madeByName: result.madeByName || null,

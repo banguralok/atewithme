@@ -261,16 +261,12 @@ document.addEventListener('atewithme:ready', async () => {
     }
   }
 
-  // A person can be attached to a meal three ways — as a saved family member,
-  // as free text in "who were you with", or as whoever cooked it — so all
-  // three have to be checked or the filter quietly loses meals.
+  // A person can be attached to a meal two ways — as free text in "who were you with",
+  // or as whoever cooked it — so both have to be checked or the filter quietly loses meals.
   function entryInvolvesPerson(entry, name) {
     const needle = name.trim().toLowerCase();
     if (!needle) return true;
     const names = [];
-    if (typeof resolveFamilyMemberNames === 'function') {
-      resolveFamilyMemberNames(entry.companionFamilyIds).forEach((n) => names.push(n));
-    }
     (entry.companionNames || '').split(/[,&]| and /i).forEach((n) => names.push(n));
     if (entry.madeByName) names.push(entry.madeByName);
     return names.some((n) => String(n).trim().toLowerCase() === needle);

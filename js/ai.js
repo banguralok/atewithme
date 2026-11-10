@@ -13,7 +13,6 @@ const AteWithMeAI = (() => {
       placeTypeOther: { type: 'STRING', nullable: true },
       companionTypes: { type: 'ARRAY', nullable: true, items: { type: 'STRING', enum: ['solo', 'family', 'friends', 'someone-special', 'classmates-coworkers', 'big-group', 'other'] } },
       companionNames: { type: 'STRING', nullable: true },
-      mentionedFamily: { type: 'ARRAY', nullable: true, items: { type: 'STRING' }, description: 'Names/relationships from the known family list who were present' },
       madeBy: { type: 'STRING', nullable: true, enum: ['me', 'mom', 'dad', 'grandparent', 'other-family', 'chef-restaurant', 'store-bought', 'other'] },
       madeByOther: { type: 'STRING', nullable: true },
       madeByName: { type: 'STRING', nullable: true },
@@ -31,10 +30,6 @@ const AteWithMeAI = (() => {
   };
 
   function buildPrompt(text, context) {
-    const familyLines = (context.familyMembers || [])
-      .map((m) => `- ${familyMemberDisplayName(m)} (${m.relationship})`)
-      .join('\n') || '(none saved)';
-
     const trimmedText = (text || '').trim();
     const descriptionLine = trimmedText
       ? `Description: "${trimmedText}"`
@@ -44,16 +39,12 @@ const AteWithMeAI = (() => {
       'You extract structured data from a short, casual description and/or photo of a meal, for a personal food journal app.',
       `Today's date is ${context.today} (${context.weekday}). The current time is ${context.time}.`,
       '',
-      'Known family members who might be mentioned:',
-      familyLines,
-      '',
       'Rules:',
       '- Only fill in fields that are clearly stated or strongly implied. Leave anything uncertain as null — never invent details.',
       '- "food" is only the dish itself, in one to five words — like "Shakarpara" or "Butter chicken with naan". Never a sentence: leave out who made it, where, when, and how it tasted, because those have their own fields.',
       '- "reflection" is what the person said about how it tasted or felt, or why it was special, kept close to their own words. Leave it null if they only named the food.',
       '- Resolve relative dates ("yesterday", "last night", "this morning") into an exact YYYY-MM-DD date using today\'s date above.',
       '- If a field has an "Other" variant (e.g. cuisineOther), only use it when the value doesn\'t fit the fixed options, describing it in a couple of words.',
-      '- For mentionedFamily, list any of the known family members above who were said to be present, using their exact name/relationship as listed.',
       '- For rating, only infer 1-5 when sentiment is clearly expressed (e.g. "loved it" -> 5, "it was okay" -> 3, "hated it" -> 1); otherwise leave null.',
       '- If a photo is attached, use it to identify the food, and its cuisine/plating if visually clear — but don\'t guess fields a photo can\'t show (who was there, why, etc.) unless the text also supports them.',
       '',

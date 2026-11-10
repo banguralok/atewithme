@@ -1,11 +1,12 @@
 document.addEventListener('atewithme:ready', () => {
   const nameInput = document.getElementById('profile-name');
   const avatarChips = document.querySelectorAll('#avatar-chips .chip');
-  const birthdayInput = document.getElementById('profile-birthday');
-  const anniversaryInput = document.getElementById('profile-anniversary');
-  const homeAddressInput = document.getElementById('profile-home-address');
-  const useHomeGeoBtn = document.getElementById('use-home-geo-btn');
-  const homeGeoStatus = document.getElementById('home-geo-status');
+  // Birthday and anniversary are asked as a month and a day only, never a year. They are kept as the
+  // text "MM-DD" here; AteWithMeProfile stores them with a placeholder year (see js/profile.js).
+  const birthdayMonth = document.getElementById('profile-birthday-month');
+  const birthdayDay = document.getElementById('profile-birthday-day');
+  const anniversaryMonth = document.getElementById('profile-anniversary-month');
+  const anniversaryDay = document.getElementById('profile-anniversary-day');
   const saveBtn = document.getElementById('save-profile-btn');
   const savedToast = document.getElementById('saved-toast');
 
@@ -31,22 +32,44 @@ document.addEventListener('atewithme:ready', () => {
   const confirmDeleteBtn = document.getElementById('confirm-delete-btn');
   const deleteStatus = document.getElementById('delete-status');
 
-  const familyListEl = document.getElementById('family-list');
-  const addFamilyBtn = document.getElementById('add-family-btn');
-  const familyForm = document.getElementById('family-form');
-  const relationshipChips = document.querySelectorAll('#relationship-chips .chip');
-  const relationshipOtherWrap = document.getElementById('relationship-other-wrap');
-  const relationshipOtherInput = document.getElementById('relationship-other');
-  const familyNameInput = document.getElementById('family-name');
-  const familyBirthdayInput = document.getElementById('family-birthday');
-  const familyAnniversaryInput = document.getElementById('family-anniversary');
-  const cancelFamilyBtn = document.getElementById('cancel-family-btn');
-  const saveFamilyBtn = document.getElementById('save-family-btn');
-
   let selectedAvatar = null;
-  let homeCoords = null;
-  let familyMembers = [];
-  let selectedRelationship = null;
+
+  // ---------- Month and day pickers ----------
+  const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];   // 29 for February: 29 February is a real birthday
+
+  function fillMonthDay(monthEl, dayEl) {
+    monthEl.innerHTML = '<option value="">Month</option>'
+      + MONTH_NAMES.map((name, i) => `<option value="${String(i + 1).padStart(2, '0')}">${name}</option>`).join('');
+    dayEl.innerHTML = '<option value="">Day</option>';
+    monthEl.addEventListener('change', () => refillDays(monthEl, dayEl));
+  }
+
+  // Only the days the chosen month has; a day that no longer exists (31 once April is picked) is cleared.
+  function refillDays(monthEl, dayEl) {
+    const keep = dayEl.value;
+    const count = monthEl.value ? DAYS_IN_MONTH[Number(monthEl.value) - 1] : 0;
+    let html = '<option value="">Day</option>';
+    for (let d = 1; d <= count; d++) html += `<option value="${String(d).padStart(2, '0')}">${d}</option>`;
+    dayEl.innerHTML = html;
+    if (keep && Number(keep) <= count) dayEl.value = keep;
+  }
+
+  function setMonthDay(monthEl, dayEl, stored) {
+    const md = AteWithMeProfile.monthDayOf(stored);
+    if (!md) return;
+    monthEl.value = md.slice(0, 2);
+    refillDays(monthEl, dayEl);
+    dayEl.value = md.slice(3, 5);
+  }
+
+  // "MM-DD", or null when either half is missing (a month alone is not a date).
+  function readMonthDay(monthEl, dayEl) {
+    return monthEl.value && dayEl.value ? `${monthEl.value}-${dayEl.value}` : null;
+  }
+
+  fillMonthDay(birthdayMonth, birthdayDay);
+  fillMonthDay(anniversaryMonth, anniversaryDay);
 
   function selectAvatar(value) {
     selectedAvatar = value;
@@ -227,139 +250,6 @@ document.addEventListener('atewithme:ready', () => {
     }
   });
 
-  function resetGeoButton() {
-    useHomeGeoBtn.disabled = false;
-    useHomeGeoBtn.textContent = '📍 Set From My Current Location';
-  }
-
-  useHomeGeoBtn.addEventListener('click', () => {
-    if (!navigator.geolocation) {
-      homeGeoStatus.textContent = "Geolocation isn't available here — just type your address instead.";
-      return;
-    }
-    useHomeGeoBtn.disabled = true;
-    useHomeGeoBtn.textContent = '📍 Locating...';
-    homeGeoStatus.textContent = '';
-
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = pos.coords.latitude;
-        const lon = pos.coords.longitude;
-        homeCoords = { lat, lon };
-        try {
-          const data = await reverseGeocodeLookup(lat, lon);
-          homeAddressInput.value = shortAddressFromGeocode(data);
-          homeGeoStatus.textContent = '📍 Home location set — feel free to edit the address.';
-        } catch (e) {
-          homeAddressInput.value = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
-          homeGeoStatus.textContent = "📍 Got your coordinates, but couldn't look up the address.";
-        }
-        resetGeoButton();
-      },
-      (err) => {
-        const messages = {
-          1: "No worries — permission wasn't given, just type your address in below.",
-          2: "Couldn't pin your location — just type your address in below.",
-          3: "That took too long — just type your address in below.",
-        };
-        homeGeoStatus.textContent = messages[err && err.code] || "Couldn't get your location — just type your address in below.";
-        resetGeoButton();
-      },
-      { timeout: 10000, maximumAge: 60000 }
-    );
-  });
-
-  // ---------- Family members ----------
-
-  function renderFamilyList() {
-    familyListEl.innerHTML = '';
-    familyMembers.forEach((member) => {
-      const card = document.createElement('div');
-      card.className = 'family-card';
-      const relLabel = familyRelationshipLabel(member.relationship);
-      const icon = relLabel ? relLabel.split(' ')[0] : '👤';
-      const dates = [];
-      if (member.birthday) dates.push(`🎂 ${monthDayLabel(member.birthday)}`);
-      if (member.anniversary) dates.push(`💍 ${monthDayLabel(member.anniversary)}`);
-
-      card.innerHTML = `
-        <div class="family-card-icon">${escapeHtml(icon)}</div>
-        <div class="family-card-info">
-          <div class="family-card-name">${escapeHtml(familyMemberDisplayName(member))}</div>
-          <div class="family-card-meta">${escapeHtml([relLabel.replace(/^[^ ]+ /, ''), ...dates].filter(Boolean).join(' · '))}</div>
-        </div>
-        <button type="button" class="entry-icon-btn" data-remove="${escapeHtml(member.id)}" aria-label="Remove ${escapeHtml(familyMemberDisplayName(member))}">🗑️</button>
-      `;
-      familyListEl.appendChild(card);
-    });
-
-    familyListEl.querySelectorAll('[data-remove]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        familyMembers = familyMembers.filter((m) => m.id !== btn.dataset.remove);
-        renderFamilyList();
-      });
-    });
-  }
-
-
-  function resetFamilyForm() {
-    selectedRelationship = null;
-    relationshipChips.forEach((c) => setChipSelected(c, false));
-    relationshipOtherWrap.style.display = 'none';
-    relationshipOtherInput.value = '';
-    familyNameInput.value = '';
-    familyBirthdayInput.value = '';
-    familyAnniversaryInput.value = '';
-  }
-
-  addFamilyBtn.addEventListener('click', () => {
-    resetFamilyForm();
-    familyForm.style.display = 'block';
-    addFamilyBtn.style.display = 'none';
-  });
-
-  cancelFamilyBtn.addEventListener('click', () => {
-    familyForm.style.display = 'none';
-    addFamilyBtn.style.display = 'inline-flex';
-  });
-
-  relationshipChips.forEach((chip) => {
-    chip.addEventListener('click', () => {
-      selectedRelationship = chip.dataset.value;
-      relationshipChips.forEach((c) => setChipSelected(c, c.dataset.value === selectedRelationship));
-      relationshipOtherWrap.style.display = selectedRelationship === 'other' ? 'block' : 'none';
-
-      // A spouse's anniversary is definitionally the same date already saved
-      // on your own profile above — no reason to make you retype it. Only
-      // fills a blank field, so it never overwrites something already typed.
-      if (selectedRelationship === 'spouse' && !familyAnniversaryInput.value) {
-        const myProfile = AteWithMeProfile.get();
-        if (myProfile && myProfile.anniversary) {
-          familyAnniversaryInput.value = myProfile.anniversary;
-        }
-      }
-    });
-  });
-
-  saveFamilyBtn.addEventListener('click', () => {
-    if (!selectedRelationship) return;
-    const relationship = selectedRelationship === 'other'
-      ? (relationshipOtherInput.value.trim() || 'other')
-      : selectedRelationship;
-
-    familyMembers.push({
-      id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `f-${Date.now()}`,
-      relationship,
-      name: familyNameInput.value.trim() || null,
-      birthday: familyBirthdayInput.value || null,
-      anniversary: familyAnniversaryInput.value || null,
-    });
-
-    renderFamilyList();
-    familyForm.style.display = 'none';
-    addFamilyBtn.style.display = 'inline-flex';
-  });
-
   // ---------- Load / Save ----------
 
   function restoreFromProfile() {
@@ -381,26 +271,19 @@ document.addEventListener('atewithme:ready', () => {
     if (!profile) return;
     if (profile.name) nameInput.value = profile.name;
     if (profile.avatar) selectAvatar(profile.avatar);
-    if (profile.birthday) birthdayInput.value = profile.birthday;
-    if (profile.anniversary) anniversaryInput.value = profile.anniversary;
-    if (profile.homeAddress) homeAddressInput.value = profile.homeAddress;
-    if (profile.homeCoords) homeCoords = profile.homeCoords;
-    if (profile.familyMembers) familyMembers = profile.familyMembers;
+    setMonthDay(birthdayMonth, birthdayDay, profile.birthday);
+    setMonthDay(anniversaryMonth, anniversaryDay, profile.anniversary);
     toggleSharing.checked = !profile.sharingPaused;
     toggleContacts.checked = profile.contactsAccessEnabled !== false;
     toggleAiPhotos.checked = profile.aiPhotoAnalysisEnabled !== false;
-    renderFamilyList();
   }
 
   saveBtn.addEventListener('click', async () => {
     const profile = {
       name: nameInput.value.trim() || null,
       avatar: selectedAvatar,
-      birthday: birthdayInput.value || null,
-      anniversary: anniversaryInput.value || null,
-      homeAddress: homeAddressInput.value.trim() || null,
-      homeCoords: homeAddressInput.value.trim() ? homeCoords : null,
-      familyMembers,
+      birthday: readMonthDay(birthdayMonth, birthdayDay),
+      anniversary: readMonthDay(anniversaryMonth, anniversaryDay),
     };
     saveBtn.disabled = true;
     const ok = await AteWithMeProfile.save(profile);

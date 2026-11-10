@@ -40,7 +40,6 @@ document.addEventListener('atewithme:ready', async () => {
   const DATE_RELEVANT = ['birthday', 'anniversary', 'celebration', 'other'];
 
   const profile = (typeof AteWithMeProfile !== 'undefined' && AteWithMeProfile.get()) || {};
-  const familyMembers = profile.familyMembers || [];
   const myId = profile.id || (await AteWithMeStorage.getCurrentUserId());
 
   // ============================================================
@@ -52,7 +51,7 @@ document.addEventListener('atewithme:ready', async () => {
       food: '', mealType: guessMealTypeFromTime(), mealTypeAutoPicked: true, cuisine: null,
       ateOn: toDateInputValue(new Date()), timeMode: 'fuzzy', timeOfDay: guessTimeOfDayFromTime(), timeAutoPicked: true, exactTime: null,
       placeName: '', placeAddress: null, placeType: null, placeSource: null, coords: null, city: null, country: null,
-      companionTypes: [], companionFamilyIds: [], companionNames: null, companionDetail: null,
+      companionTypes: [], companionNames: null, companionDetail: null,
       madeBy: null, madeByName: null, reason: null, occasionDate: null,
       ingredientsText: null, ingredientsLink: null, ingredientsFile: null, drinks: null,
       likedQualities: [], likedOther: null, rating: null, wouldEatAgain: null, eatAgainFrequency: null, personalRank: null, reflection: null,
@@ -75,7 +74,6 @@ document.addEventListener('atewithme:ready', async () => {
     const base = blankEntry();
     const out = { ...base, ...e };
     out.companionTypes = e.companionTypes || (e.companionType ? [e.companionType] : []);
-    out.companionFamilyIds = e.companionFamilyIds || [];
     out.likedQualities = e.likedQualities || [];
     out.photos = (e.photos || []).map((p) => ({ ...p }));
     out.videos = (e.videos || []).map((v) => ({ ...v }));
@@ -234,8 +232,7 @@ document.addEventListener('atewithme:ready', async () => {
         counts[n] = (counts[n] || 0) + 1;
       });
     });
-    const familyNames = new Set(familyMembers.map((m) => familyMemberDisplayName(m).toLowerCase()));
-    return Object.keys(counts).filter((n) => !familyNames.has(n.toLowerCase())).sort((a, b) => counts[b] - counts[a]).slice(0, limit);
+    return Object.keys(counts).sort((a, b) => counts[b] - counts[a]).slice(0, limit);
   }
 
   // The "Something else" pattern used by single-choice groups: the stored value is
@@ -377,7 +374,6 @@ document.addEventListener('atewithme:ready', async () => {
         today: toDateInputValue(now),
         weekday: now.toLocaleDateString(undefined, { weekday: 'long' }),
         time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
-        familyMembers,
         photo,
       });
       const filled = applySmartFill(result, raw);
@@ -422,10 +418,7 @@ document.addEventListener('atewithme:ready', async () => {
     put('drinks', result.drinks);
 
     const types = Array.isArray(result.companionTypes) ? [...result.companionTypes] : [];
-    const famIds = matchFamilyIds(result.mentionedFamily, familyMembers);
-    if (famIds.length && !types.includes('family')) types.push('family');
     put('companionTypes', types);
-    put('companionFamilyIds', famIds);
     put('companionNames', result.companionNames);
 
     put('madeBy', resolveOrOther(result.madeBy, result.madeByOther));
@@ -544,9 +537,8 @@ document.addEventListener('atewithme:ready', async () => {
         <button type="button" class="chip small chip-accent" data-geo>${svg('pin')} Here</button>${recents}</div>`;
     }
     if (key === 'who' && !info.filled) {
-      const fam = familyMembers.slice(0, 2).map((m) => `<button type="button" class="chip small" data-fam="${esc(m.id)}">${esc(familyMemberDisplayName(m))}</button>`).join('');
       const names = recentCompanions(2).map((n) => `<button type="button" class="chip small" data-name="${esc(n)}">${esc(n)}</button>`).join('');
-      return `<div class="chip-grid"><button type="button" class="chip small" data-solo>Just me</button>${fam}${names}</div>`;
+      return `<div class="chip-grid"><button type="button" class="chip small" data-solo>Just me</button>${names}</div>`;
     }
     if (key === 'verdict') {
       const stars = [1, 2, 3, 4, 5].map((n) => `<button type="button" class="star${e.rating >= n ? ' filled' : ''}" data-star="${n}" aria-label="${n} star${n === 1 ? '' : 's'}" aria-pressed="${e.rating >= n}">★</button>`).join('');
@@ -586,7 +578,7 @@ document.addEventListener('atewithme:ready', async () => {
 
   // which entry fields belong to which tile (for the "filled in for you" sparkle)
   const TILE_FIELDS = {
-    when: ['ateOn', 'mealType', 'timeOfDay'], where: ['placeName', 'placeType'], who: ['companionTypes', 'companionFamilyIds', 'companionNames'],
+    when: ['ateOn', 'mealType', 'timeOfDay'], where: ['placeName', 'placeType'], who: ['companionTypes', 'companionNames'],
     made: ['madeBy', 'madeByName'], why: ['reason'], dish: ['cuisine', 'ingredientsText', 'drinks'],
     verdict: ['rating', 'likedQualities', 'likedOther', 'wouldEatAgain', 'personalRank', 'reflection'], media: [],
   };
@@ -612,14 +604,8 @@ document.addEventListener('atewithme:ready', async () => {
 
     if (e.target.closest('[data-geo]')) { await locate(e.target.closest('[data-geo]')); return; }
 
-    if (e.target.closest('[data-solo]')) { entry.companionTypes = ['solo']; entry.companionFamilyIds = []; touch('companionTypes'); changed(); return; }
+    if (e.target.closest('[data-solo]')) { entry.companionTypes = ['solo']; touch('companionTypes'); changed(); return; }
 
-    const fam = e.target.closest('[data-fam]');
-    if (fam) {
-      if (!entry.companionTypes.includes('family')) entry.companionTypes = [...entry.companionTypes.filter((t) => t !== 'solo'), 'family'];
-      if (!entry.companionFamilyIds.includes(fam.dataset.fam)) entry.companionFamilyIds = [...entry.companionFamilyIds, fam.dataset.fam];
-      touch('companionTypes'); touch('companionFamilyIds'); changed(); return;
-    }
     const name = e.target.closest('[data-name]');
     if (name) {
       const names = splitCompanionNames(entry.companionNames);
@@ -668,19 +654,12 @@ document.addEventListener('atewithme:ready', async () => {
         try {
           const data = await reverseGeocodeLookup(lat, lon);
           const context = inferPlaceContext(data, coords);
-          const prof = AteWithMeProfile.get();
           entry.coords = coords; entry.placeSource = 'geolocation';
           entry.city = cityFromGeocode(data); entry.country = countryFromGeocode(data);
-          if (context.isHome) {
-            entry.placeName = (prof && prof.homeAddress) ? 'Home' : (placeNameFromGeocode(data) || 'Home');
-            entry.placeAddress = (prof && prof.homeAddress) || shortAddressFromGeocode(data);
-            entry.placeType = 'home';
-          } else {
-            entry.placeName = placeNameFromGeocode(data) || entry.placeName;
-            entry.placeAddress = shortAddressFromGeocode(data);
-            if (context.placeType) entry.placeType = context.placeType;
-            if (context.cuisine && !entry.cuisine) { entry.cuisine = context.cuisine; auto.add('cuisine'); }
-          }
+          entry.placeName = placeNameFromGeocode(data) || entry.placeName;
+          entry.placeAddress = shortAddressFromGeocode(data);
+          if (context.placeType) entry.placeType = context.placeType;
+          if (context.cuisine && !entry.cuisine) { entry.cuisine = context.cuisine; auto.add('cuisine'); }
           auto.add('placeName'); touched.delete('placeName');
           suggestMaker();
           say(entry.placeName ? `📍 ${entry.placeName}` : '📍 Location added.', 'ok');
@@ -944,7 +923,6 @@ document.addEventListener('atewithme:ready', async () => {
     <div class="field-group"><span class="field-sublabel" style="margin-top:0">Even a solo snack deserves a mention. Pick as many as fit.</span>
       <div class="chip-grid" id="wo-types"></div>
       <div id="wo-other-wrap" hidden style="margin-top:12px"><input aria-label="Tell us a bit more" id="wo-other" class="text-input" type="text" maxlength="250" placeholder="Tell us a bit more…" autocomplete="off"></div></div>
-    <div class="field-group" id="wo-family" hidden><span class="field-label">Which family members?</span><div class="chip-grid" id="wo-family-chips"></div></div>
     <div class="field-group" id="wo-names-section" hidden>
       <span class="field-label">Names</span>
       <input aria-label="Who was there" id="wo-names" class="text-input" type="text" maxlength="500" placeholder="e.g. Mom, Dad, and Priya" autocomplete="off">
@@ -958,12 +936,6 @@ document.addEventListener('atewithme:ready', async () => {
     const wantsDetail = sel.has('other') || sel.has('big-group');
     $('wo-other-wrap').hidden = !wantsDetail;
     if (wantsDetail && document.activeElement !== $('wo-other')) $('wo-other').value = entry.companionDetail || '';
-    const showFam = familyMembers.length > 0 && sel.has('family');
-    $('wo-family').hidden = !showFam;
-    $('wo-family-chips').innerHTML = familyMembers.map((m) => {
-      const rel = familyRelationshipLabel(m.relationship); const icon = rel ? rel.split(' ')[0] : '👤';
-      return `<button type="button" class="chip" data-f="${esc(m.id)}" aria-pressed="${entry.companionFamilyIds.includes(m.id)}">${esc(icon)} ${esc(familyMemberDisplayName(m))}</button>`;
-    }).join('');
     const solo = sel.has('solo') && sel.size === 1;
     $('wo-names-section').hidden = solo || sel.size === 0;
     if (document.activeElement !== $('wo-names')) $('wo-names').value = entry.companionNames || '';
@@ -976,14 +948,8 @@ document.addEventListener('atewithme:ready', async () => {
       if (v === 'solo') { if (set.has('solo')) set.delete('solo'); else { set.clear(); set.add('solo'); } }
       else { set.delete('solo'); if (set.has(v)) set.delete(v); else set.add(v); }
       entry.companionTypes = Array.from(set);
-      if (solo(set)) { entry.companionNames = null; entry.companionFamilyIds = []; }
-      touch('companionTypes'); whoRender(); afterSheetChange(); return;
-    }
-    const f = e.target.closest('[data-f]');
-    if (f) {
-      const ids = new Set(entry.companionFamilyIds);
-      if (ids.has(f.dataset.f)) ids.delete(f.dataset.f); else ids.add(f.dataset.f);
-      entry.companionFamilyIds = Array.from(ids); touch('companionFamilyIds'); whoRender(); afterSheetChange();
+      if (solo(set)) { entry.companionNames = null; }
+      touch('companionTypes'); whoRender(); afterSheetChange();
     }
   });
   const solo = (set) => set.has('solo') && set.size === 1;

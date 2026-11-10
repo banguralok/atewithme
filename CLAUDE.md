@@ -19,7 +19,7 @@ Every change goes **branch → beta stage → tests → production**. Never stra
 
 ## Parked changes (not to be deployed)
 
-- `supabase/PARKED.txt` lists changes the owner has parked: built and tested, but **not to be applied to production, merged into `multiuser-edition` or `main`, or deployed with other changes** until the owner says so. Their work lives on a `parked/...` branch. Today: **051** (the profile stops collecting a home address, family names and the year of a birthday), branch `parked/profile-minimisation-051`, parked 2026-10-29.
+- `supabase/PARKED.txt` lists changes the owner has parked: built and tested, but **not to be applied to production, merged into `multiuser-edition` or `main`, or deployed with other changes** until the owner says so. Their work lives on a `parked/...` branch. Today: nothing is parked (051, the profile that stops collecting a home address, family names and the year of a birthday, was parked 2026-10-29 and un-parked by the owner on 2026-11-10).
 - Never merge, cherry-pick or copy files from a parked branch into a deployed branch, and never apply its migration anywhere, without the owner's explicit go. `scripts/release_status.py` (run by the push gate) refuses a branch that carries a parked migration.
 - While a change is parked, **keep the beta stage equal to production** (the parked migration is not applied there), so proofs for other changes mean something. To un-park: owner says so, merge the branch, re-apply and re-prove on beta, then follow the normal release steps and delete the line from `PARKED.txt`.
 

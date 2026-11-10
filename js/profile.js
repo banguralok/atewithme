@@ -57,9 +57,6 @@ const AteWithMeProfile = (() => {
       avatar: data.avatar,
       birthday: data.birthday,
       anniversary: data.anniversary,
-      homeAddress: data.home_address,
-      homeCoords: data.home_coords,
-      familyMembers: data.family_members || [],
       updatedAt: data.updated_at,
       email: sessionData.session.user.email,
       accountPaused: !!data.account_paused,
@@ -97,11 +94,10 @@ const AteWithMeProfile = (() => {
   // single-column update can't clobber anything it doesn't touch.
   // The same caps the database enforces (migration 030). The form inputs stop at these already;
   // this only matters for a value that arrives some other way.
-  const PROFILE_TEXT_CAPS = { name: 100, avatar: 16, home_address: 300 };
+  const PROFILE_TEXT_CAPS = { name: 100, avatar: 16 };
 
   async function updateField(column, value) {
     if (typeof value === 'string' && PROFILE_TEXT_CAPS[column]) value = value.slice(0, PROFILE_TEXT_CAPS[column]);
-    if (column === 'family_members' && Array.isArray(value)) value = value.slice(0, 30);
     const { data: sessionData } = await supabaseClient.auth.getSession();
     if (!sessionData.session) return false;
     const userId = sessionData.session.user.id;
@@ -144,20 +140,21 @@ const AteWithMeProfile = (() => {
     return ok1 && ok2 && ok3;
   }
 
-  // Birthday and anniversary: a real day from 1900 to a year ahead (an expected baby, a wedding), else
-  // empty; home coordinates: numbers in range, else empty. Same rules as migration 030.
+  // Birthday and anniversary are a month and a day only. They are stored in a date column, so the year is a
+  // placeholder: always 2000, a leap year so 29 February fits (migration 051 makes the database do the same
+  // whatever the app sends). The app takes "MM-DD" or a full date and keeps only the month and the day.
+  const PLACEHOLDER_YEAR = '2000';
   function profileDay(value) {
-    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-    const d = new Date(`${value}T00:00:00Z`);
-    if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) return null;
-    const latest = new Date(Date.now() + 366 * 86400000).toISOString().slice(0, 10);
-    return value >= '1900-01-01' && value <= latest ? value : null;
+    const m = typeof value === 'string' ? /^(?:\d{4}-)?(\d{2})-(\d{2})$/.exec(value) : null;
+    if (!m) return null;
+    const stored = `${PLACEHOLDER_YEAR}-${m[1]}-${m[2]}`;
+    const d = new Date(`${stored}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === stored ? stored : null;
   }
-  function profileCoords(c) {
-    if (c === null || c === undefined) return c;
-    const ok = typeof c === 'object' && !Array.isArray(c) && typeof c.lat === 'number' && typeof c.lon === 'number'
-      && c.lat >= -90 && c.lat <= 90 && c.lon >= -180 && c.lon <= 180;
-    return ok ? { lat: c.lat, lon: c.lon } : null;
+  // "MM-DD" of a stored birthday or anniversary (or of any YYYY-MM-DD), else null.
+  function monthDayOf(value) {
+    const stored = profileDay(value);
+    return stored ? stored.slice(5) : null;
   }
   function clipProfileText(value, max) {
     return typeof value === 'string' ? value.slice(0, max) : value;
@@ -177,9 +174,6 @@ const AteWithMeProfile = (() => {
           avatar: clipProfileText(profile.avatar, 16),
           birthday: profileDay(profile.birthday),
           anniversary: profileDay(profile.anniversary),
-          home_address: clipProfileText(profile.homeAddress, 300),
-          home_coords: profileCoords(profile.homeCoords),
-          family_members: (profile.familyMembers || []).slice(0, 30),
           updated_at: nowIso,
         })
         .eq('id', userId),
@@ -190,10 +184,10 @@ const AteWithMeProfile = (() => {
       // isAdmin is never part of what gets saved — it is not a profile column
       // at all — so carry the loaded value forward rather than losing it.
       const wasAdmin = cached ? cached.isAdmin : false;
-      cached = { ...profile, isAdmin: wasAdmin, updatedAt: nowIso, email: sessionData.session.user.email };
+      cached = { ...profile, birthday: profileDay(profile.birthday), anniversary: profileDay(profile.anniversary), isAdmin: wasAdmin, updatedAt: nowIso, email: sessionData.session.user.email };
     }
     return !error;
   }
 
-  return { load, get, save, updateField, requestAccountDeletion, cancelPauseOrDeletion };
+  return { load, get, save, updateField, requestAccountDeletion, cancelPauseOrDeletion, monthDayOf };
 })();
