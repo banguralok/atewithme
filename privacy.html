@@ -81,6 +81,7 @@
   </ul>
   <h3>What is collected automatically</h3>
   <ul>
+    <li><strong>Notifications, only if you turn them on:</strong> the address your browser or phone gives us to reach it (a push address or a device token), the kinds you chose, your quiet hours and your time zone. We keep them until you turn notifications off for that device or delete your account. The messages are plain and never contain a dish or a person’s name.</li>
     <li><strong>Usage events:</strong> simple records, linked to your account, that you opened a page or used a feature (its name and the time). We use them to see what is used and what is not, and to keep the app working. They are not used for advertising.</li>
     <li><strong>Counters:</strong> how many AI requests you made today, and how many entries or other items you created in the last hour or day, so that we can enforce fair-use limits.</li>
     <li><strong>Technical logs:</strong> our hosting and database providers record technical data such as your IP address, your browser type and the time of each request.</li>
@@ -99,6 +100,7 @@
   <ul>
     <li>To run the app: save your journal, show your insights, rankings and maps, and let you share with the people you choose.</li>
     <li>To send you the emails you need, such as a sign-up confirmation or a password reset.</li>
+    <li>To send the notifications you turn on, and nothing else: someone shared an entry with you or reacted to one, a gentle reminder to write a meal down, and a memory from this day.</li>
     <li>To run the AI features when you ask for them (<a href="#ai">section 6</a>).</li>
     <li>To keep the service safe and fair: limit abuse, handle reports, enforce our <a href="terms.html">Terms</a> and fix problems.</li>
     <li>To answer you when you write to us.</li>
@@ -129,6 +131,7 @@
     <li><strong>Netlify</strong> (netlify.com): delivers the website and app files. It sees your IP address and which pages and files you request, and measures how fast pages load.</li>
     <li><strong>Google</strong> (Gemini API and its search tool): receives what you send to an AI feature, and only then. See <a href="#ai">section 6</a>.</li>
     <li><strong>Google</strong> (Sign in with Google), only if you choose it: checks who you are and tells us your email address, name and profile picture link. Google learns that you signed in to 8w/me, as it does for any site you use it with. We send it nothing else.</li>
+    <li><strong>The push services of browsers and phones</strong> (Google, Apple, Mozilla and Microsoft), only if you turn notifications on: they carry a short, plain message to your device. They learn that your device received a message from 8w/me and what it says; we send them nothing else.</li>
     <li><strong>OpenStreetMap Foundation</strong> (Nominatim place lookup): receives the map position you ask about, and your IP address. Map data is © OpenStreetMap contributors.</li>
     <li><strong>jsDelivr</strong> (a content delivery network): delivers one open-source code library, the photo converter on the new-entry page (the Supabase client that every page needs is served from our own site, not from jsDelivr). It sees your IP address and browser type.</li>
     <li><strong>Email delivery:</strong> sign-up and password emails are sent through Supabase’s built-in mail sender today. If we move to a dedicated email service, we will name it here.</li>
