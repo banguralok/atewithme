@@ -31,9 +31,9 @@ const AteWithMeSearch = (() => {
     return loading;
   }
 
-  // People come from three places, because a person can appear in an entry
-  // three different ways: as a saved family member, as free text you typed
-  // into "who were you with", or as whoever cooked it.
+  // People come from two places, because a person can appear in an entry
+  // two different ways: as free text you typed into "who were you with",
+  // or as whoever cooked it.
   function peopleIndex(rows) {
     const found = new Map();
     const add = (name) => {
@@ -43,16 +43,8 @@ const AteWithMeSearch = (() => {
       found.set(key, { label: found.has(key) ? found.get(key).label : clean, count: (found.get(key) || { count: 0 }).count + 1 });
     };
     rows.forEach((e) => {
-      if (typeof resolveFamilyMemberNames === 'function') {
-        resolveFamilyMemberNames(e.companionFamilyIds).forEach(add);
-      }
       (e.companionNames || '').split(/[,&]| and /i).forEach(add);
       if (e.madeByName) add(e.madeByName);
-    });
-    const profile = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
-    ((profile && profile.familyMembers) || []).forEach((m) => {
-      const name = familyMemberDisplayName(m);
-      if (name && !found.has(name.toLowerCase())) found.set(name.toLowerCase(), { label: name, count: 0 });
     });
     return Array.from(found.values());
   }
@@ -131,7 +123,7 @@ const AteWithMeSearch = (() => {
     { label: 'Ask your journal', sub: 'Chat with everything you logged', icon: 'chat', href: 'ask.html', words: 'ai question chat' },
     { label: 'Your year', sub: 'A year in review', icon: 'calendar', href: 'year.html', words: 'wrapped review annual' },
     { label: 'Notifications', sub: 'Shares and nudges', icon: 'bell', href: 'notifications.html', words: 'alerts inbox' },
-    { label: 'Profile & privacy', sub: 'Name, family, privacy switches', icon: 'person', href: 'profile.html', words: 'settings account delete pause' },
+    { label: 'Profile & privacy', sub: 'Name, birthday, privacy switches', icon: 'person', href: 'profile.html', words: 'settings account delete pause' },
     { label: 'Switch theme', sub: 'Light or dark', icon: 'moon', run: () => { if (typeof AteWithMeTheme !== 'undefined') AteWithMeTheme.toggle(); }, words: 'dark light mode appearance' },
     { label: 'Sign out', sub: 'End this session', icon: 'exit', run: () => { const b = document.getElementById('nav-sign-out'); if (b) b.click(); }, words: 'logout log out' },
   ];

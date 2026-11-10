@@ -1,9 +1,10 @@
 // Upcoming-occasion reminders.
 //
 // On This Day looks backwards — "here's what you ate a year ago today". This
-// looks forwards: "someone's birthday is in three days, and here's what you
-// ate for it last time." It runs entirely off the birthdays and anniversaries
-// already saved on the Profile page, so it needs no new table and no server.
+// looks forwards: "your birthday is in three days, and here's what you ate for
+// it last time." It runs entirely off the birthday and the anniversary (a month
+// and a day each) already saved on the Profile page, so it needs no new table
+// and no server.
 //
 // True push notifications would need a scheduler and Web Push, neither of
 // which this app has. An in-app banner is the honest version of the same idea
@@ -11,9 +12,8 @@
 // being part of the page rather than pretending to be a notification.
 const AteWithMeOccasions = (() => {
   const LOOKAHEAD_DAYS = 14;
-  // A roster of eight family members, each with a birthday and an
-  // anniversary, could put a dozen cards above the entries list. Three is a
-  // reminder; a dozen is a wall someone scrolls past.
+  // Only the person's own birthday and anniversary exist, so two cards at most; the cap is
+  // here so that a reminder never turns into a wall someone scrolls past.
   const MAX_CARDS = 3;
   const DISMISSED_KEY = 'atewithme:occasionsDismissed';
 
@@ -59,16 +59,6 @@ const AteWithMeOccasions = (() => {
     if (profile.anniversary) {
       out.push({ icon: '💍', label: 'Your anniversary', monthDay: monthDayOf(profile.anniversary) });
     }
-    (profile.familyMembers || []).forEach((member) => {
-      const who = familyMemberDisplayName(member);
-      if (!who) return;
-      if (member.birthday) {
-        out.push({ icon: '🎂', label: `${who}'s birthday`, monthDay: monthDayOf(member.birthday) });
-      }
-      if (member.anniversary) {
-        out.push({ icon: '💍', label: `${who}'s anniversary`, monthDay: monthDayOf(member.anniversary) });
-      }
-    });
     return out.filter((o) => o.monthDay);
   }
 

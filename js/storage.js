@@ -25,7 +25,6 @@ const AteWithMeStorage = (() => {
     ['placeSource', 'place_source'],
     ['coords', 'coords'],
     ['companionTypes', 'companion_types'],
-    ['companionFamilyIds', 'companion_family_ids'],
     ['companionNames', 'companion_names'],
     ['companionDetail', 'companion_detail'],
     ['madeBy', 'made_by'],
@@ -75,7 +74,7 @@ const AteWithMeStorage = (() => {
     cuisine: 250, place_type: 250, made_by: 250, made_by_name: 250, liked_other: 250,
     reflection: 5000, ingredients_text: 10000, ingredients_link: 2000, menu_url: 2000, menu_dish_description: 2000,
   };
-  const ENTRY_ARRAY_CAPS = { companion_types: [12, 250], liked_qualities: [12, 250], companion_family_ids: [30, 64] };
+  const ENTRY_ARRAY_CAPS = { companion_types: [12, 250], liked_qualities: [12, 250] };
   const ENTRY_MAX_PHOTOS = 5;
   const ENTRY_MAX_VIDEOS = 4;
   const EARLIEST_DAY = '1900-01-01';

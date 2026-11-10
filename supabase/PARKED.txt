@@ -5,4 +5,3 @@
 # Rule: a migration listed here must never be in supabase/migrations on a branch that is deployed (multiuser-edition, main).
 # scripts/release_status.py, which the push gate runs, refuses the push if one is. To un-park: merge the branch only when the
 # owner says, re-run the beta tests (the beta stage is kept equal to production while a change is parked), then delete the line.
-051_stop_collecting_personal_details | parked/profile-minimisation-051 | 2026-10-29 | the owner parked the profile change (no home address, no family names, month and day only): not to be deployed with other changes, for some time

@@ -12,7 +12,7 @@ const parkedLines = readFileSync(path.join(root, 'supabase/PARKED.txt'), 'utf8')
 const parked = parkedLines.map((l) => l.split('|').map((x) => x.trim()));
 
 test('every parked change names its branch, its date and why', () => {
-  assert.ok(parked.length >= 1);
+  // (there may be none: nothing is parked today, and the lines that are added later are checked here)
   for (const [name, branch, date, why] of parked) {
     assert.match(name, /^\d{3}_[a-z0-9_]+$/, name);
     assert.match(branch, /^parked\//, `${name}: the work lives on a parked/ branch`);

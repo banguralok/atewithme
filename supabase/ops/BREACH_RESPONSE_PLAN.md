@@ -22,7 +22,7 @@ A template written 2026-10-22 (audit item 10.11). It is not legal advice, and th
 ## 2. Find out what happened (same day)
 
 Answer in the log, with times:
-- What data? (Entries, photos, names of companions and family members, birthdays, home address, emails, phone numbers of invitees,
+- What data? (Entries, photos, names of companions typed on meals, the month and day of a birthday, emails, phone numbers of invitees,
   password hashes, AI conversation text.) The data map is supabase/ops/DATA_MAP.md; the tables are in supabase/SCHEMA_CURRENT.md.
 - Whose, and how many people? Which country or state are they in? (Rules differ.)
 - How did it happen, and is it over? (A stolen key or login, a mistake in a rule, a bug in the app, a provider incident.)
