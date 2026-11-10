@@ -109,6 +109,36 @@
       <p class="upload-status" id="privacy-status"></p>
     </div>
 
+    <div class="field-group" id="notification-settings" hidden>
+      <label class="field-label">🔔 Notifications</label>
+      <span class="field-sublabel" id="notif-note"></span>
+      <div style="margin-top: 10px;">
+        <button type="button" class="btn btn-primary" id="notif-enable" hidden>Turn on notifications on this device</button>
+        <button type="button" class="btn-ghost" id="notif-disable" hidden style="padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">Turn off on this device</button>
+      </div>
+      <div id="notif-choices" hidden style="margin-top: 12px;">
+        <label class="settings-toggle-row">
+          <input type="checkbox" id="notif-activity" checked>
+          <span><strong>Activity</strong><span class="field-sublabel" style="margin-top: 2px;">When someone shares an entry with you or reacts to one, and other things that need a look.</span></span>
+        </label>
+        <label class="settings-toggle-row">
+          <input type="checkbox" id="notif-nudges" checked>
+          <span><strong>Gentle reminders</strong><span class="field-sublabel" style="margin-top: 2px;">A nudge to write a meal down, at most once every six days, in the early evening.</span></span>
+        </label>
+        <label class="settings-toggle-row">
+          <input type="checkbox" id="notif-memories" checked>
+          <span><strong>On this day</strong><span class="field-sublabel" style="margin-top: 2px;">A memory of a meal you wrote down on this date in an earlier year, at 9 in the morning.</span></span>
+        </label>
+        <span class="field-sublabel" style="margin-top: 10px;">Quiet hours: nothing is sent between</span>
+        <div style="display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap;">
+          <select id="notif-quiet-start" class="text-input" aria-label="Quiet hours start" style="max-width: 130px;"></select>
+          <span>and</span>
+          <select id="notif-quiet-end" class="text-input" aria-label="Quiet hours end" style="max-width: 130px;"></select>
+        </div>
+      </div>
+      <p class="upload-status" id="notif-saved" role="status" aria-live="polite"></p>
+    </div>
+
     <div class="field-group" id="trusted-settings">
       <label class="field-label">✅ People you always accept shares from</label>
       <span class="field-sublabel">A share from anyone else arrives as an offer you accept or decline first, and you see nothing of theirs until you accept. Switch someone back to "ask me each time" here; blocking or muting a person also ends this.</span>
@@ -209,6 +239,9 @@
 <script src="js/search.js?v=2"></script>
 <script src="js/pw-policy.js"></script>
 <script src="js/pw-toggle.js"></script>
+<script src="js/push-config.js"></script>
+<script src="js/push.js"></script>
 <script src="js/profile-page.js?v=4"></script>
+<script src="js/notification-settings.js"></script>
 </body>
 </html>

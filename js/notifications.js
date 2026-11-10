@@ -199,7 +199,7 @@ document.addEventListener('atewithme:ready', async () => {
     let primary = '';
     let extra = '';
 
-    if (n.type === 'reaction' || n.type === 'shared_with_you' || n.type === 'entry_transferred') {
+    if (n.type === 'reaction' || n.type === 'shared_with_you' || n.type === 'entry_transferred' || n.type === 'on_this_day') {
       body = `<div>${escapeHtml(n.message)}</div>`;
       if (n.entryId) primary = `<a href="entry-view.html?id=${encodeURIComponent(n.entryId)}" class="${goClass}">See it</a>`;
       // Someone sharing with you can be refused without opening what they sent (the entry's title can be
@@ -331,7 +331,7 @@ document.addEventListener('atewithme:ready', async () => {
       if (!archiveEl.open || built) return;
       built = true;
       archiveListEl.innerHTML = archived.map((n) => {
-        const link = n.entryId && (n.type === 'reaction' || n.type === 'shared_with_you' || n.type === 'entry_transferred')
+        const link = n.entryId && (n.type === 'reaction' || n.type === 'shared_with_you' || n.type === 'entry_transferred' || n.type === 'on_this_day')
           ? `<a class="link-pill" href="entry-view.html?id=${encodeURIComponent(n.entryId)}">See it</a>`
           : '';
         return `<div class="notif-archive-row">
