@@ -237,3 +237,19 @@ test('the notifications page shows an on-this-day note like any other that opens
 test('nothing in the device side logs a token or a key', () => {
   for (const f of ['js/push.js', 'js/notification-settings.js', 'service-worker.js']) assert.doesNotMatch(read(f), /console\.(log|info|debug)/, f);
 });
+
+test('the key script makes a real pair: a 65-byte public key that belongs to the 32-byte private key, and stores nothing', async () => {
+  const keys = await import(new URL('../scripts/make-vapid-keys.mjs', import.meta.url));
+  const { publicKey, privateKey } = keys.makeKeys();
+  assert.equal(Buffer.from(publicKey, 'base64url').length, 65);
+  assert.equal(Buffer.from(publicKey, 'base64url')[0], 4, 'an uncompressed point');
+  assert.equal(Buffer.from(privateKey, 'base64url').length, 32);
+  assert.equal(keys.publicFrom(privateKey), publicKey, 'the two belong together');
+  const again = keys.makeKeys();
+  assert.notEqual(again.privateKey, privateKey, 'a new pair every time');
+  const src = read('scripts/make-vapid-keys.mjs');
+  assert.doesNotMatch(src, /writeFile|appendFile|fetch\(|http/, 'it prints in the terminal and writes nothing');
+  // the browser's own tool accepts such a key: it is what applicationServerKey expects
+  const P = load().P;
+  assert.equal(P.keyBytes(publicKey).length, 65);
+});
