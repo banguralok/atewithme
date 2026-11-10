@@ -404,6 +404,8 @@
     ? { enabled: r.enabled, days: r.days }
     : { enabled: r.enabled, per_hour: r.per_hour, per_day: r.per_day, new_account_per_day: r.new_account_per_day });
 
+  // Push notification choices (migration 054): kept for the session so the settings card can be seen working.
+  const PUSH_PREFS = { activity: true, nudges: true, memories: true, places: false, quiet_start: 21, quiet_end: 8, tz: 'UTC' };
   const RPC = {
     // Migration 047: with the requirement on, a session that has not passed the code step is not an admin.
     bb_my_access: () => [{ is_admin: !(MFA.required && MFA.level !== 'aal2') }],
@@ -506,6 +508,10 @@
     },
     bb_recommend_places: (args) => placeReputation(args && args.target_city),
     claim_pending_invites: () => [],
+    register_push_device: (a) => { window.__demoPushDevice = a; return null; },
+    remove_push_device: () => { window.__demoPushDevice = null; return null; },
+    get_notification_prefs: () => [PUSH_PREFS],
+    set_notification_prefs: (a) => { Object.assign(PUSH_PREFS, { activity: a.p_activity, nudges: a.p_nudges, memories: a.p_memories, places: a.p_places, quiet_start: a.p_quiet_start, quiet_end: a.p_quiet_end, tz: a.p_tz }); return null; },
     // Migrations 041 and 042: the two cards at the bottom of the Insights page.
     admin_abuse_signals: () => [
       { kind: 'share_burst', subject: 'Sample Sender (1a2b3c4d)', detail: '34 shares in the last hour', n: 34, latest: new Date().toISOString() },
