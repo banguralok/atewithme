@@ -4,6 +4,36 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-11-10 (sixteenth release) — Your profile no longer asks for a home address, family names, or the year of a birthday
+
+### What changed for you
+- **The profile asks for less.** For a birthday and an anniversary it asks only for the **month and the day**, never the year. It no longer asks for a **home address**, and it no longer asks for the **names or dates of a spouse, children or other family**. If you want a spouse or a child in a meal, add them like anyone else: type a name on that meal, pick a contact, or share the meal with them.
+- **What was saved before is gone.** Today every saved home address and its place on the map, every family list, and the year of every birthday and anniversary were removed from our database. This cannot be undone. The names you typed on individual meals under “who you ate with” are kept, and the month and day of your birthday and anniversary are kept.
+- **Quick Log no longer guesses “home”** for a meal.
+- **A meal that was linked to a saved family member** no longer shows that link. The names typed on the meal stay.
+- **The Privacy Policy, the profile page and the help text now say the same thing.** The policy and its date are unchanged: this change only collects less.
+
+### Under the hood
+- The database itself keeps to the rule, so an older copy of the app that is still open in someone’s browser cannot bring any of this back: a birthday or anniversary is always saved with the placeholder year 2000, and the home address, its position and the family list are never kept.
+- The separate family table is removed, together with the functions behind it.
+
+### Database
+- Migration 051, applied to production on 2026-11-10, before the app. It was built and tested on 2026-10-29 and held back until now. It removed the saved data once (19 home addresses, 4 family lists, 8 birth years, 5 anniversary years and 2 meal links) and keeps the rule from now on.
+
+### Known gaps, not changed in this release
+- The now-unused columns still exist in the database, always empty. They will be dropped in a later step once this version of the app is live everywhere.
+- A copy of the app that is still open in a browser may show an empty family list and address until it is reloaded.
+- There is no backup of the production database, so the removed data cannot be brought back from anywhere. A lawyer’s read of the Terms and the Privacy Policy is still to come.
+
+### How it was checked
+- 682 automated tests pass (1 skipped, 0 fail) and 25 browser walk-throughs, including 24 new database checks for this change. The beta database passed 817 access checks after the migration.
+- On production, after the migration: 0 home addresses, 0 family lists, 0 birth or anniversary years and 0 meal links remain; the month and day of all 8 saved birthdays are kept; the number of people (29) and meals (82) did not change; the two rules are identical to the ones tested on beta.
+
+### If something looks wrong
+- Restore the previous app version from Netlify (Deploys, pick the earlier one, Publish deploy). The data that was removed cannot be restored; the undo steps at the top of migration 051 only switch the rule off.
+
+---
+
 ## 2026-11-07 (fifteenth release) — Updated Terms (you will be asked to agree once), where 8w/me is offered, and Sign in with Google (built, not switched on yet)
 
 ### What changed for you
