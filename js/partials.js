@@ -71,6 +71,12 @@ function brandHtml(href) {
   `;
 }
 
+// An admin account is only for admin work (migration 055): it has no journal, so it gets the admin pages, its own profile and the
+// sign-in and agreement pages, and every other page sends it to Insights. The database refuses it any entry, photo or share anyway;
+// this keeps the screens honest.
+const ADMIN_ACCOUNT_PAGES = ['insights.html', 'limits.html', 'profile.html', 'agree.html', 'account-paused.html', 'login.html', 'reset-password.html'];
+function adminMayOpen(page) { return ADMIN_ACCOUNT_PAGES.includes(page); }
+
 function buildSiteHeader(isSignedIn) {
   // On a gated page we're already signed in, so send the brand link
   // straight to My Entries. On the public landing page it stays put.
@@ -99,6 +105,21 @@ function buildSiteHeader(isSignedIn) {
   const profile = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
   const avatar = (profile && profile.avatar) || '👤';
   const profileLabel = (profile && profile.name) ? profile.name : 'Profile';
+  if (profile && profile.isAdmin) {
+    // Only the admin pages: no search, no journal links, no bell, no "New entry".
+    return `
+      ${brandHtml('insights.html')}
+      <nav class="nav-links" aria-label="Primary">
+        <a href="insights.html"${here('insights.html')}>Insights</a>
+        <a href="limits.html"${here('limits.html')}>Limits</a>
+      </nav>
+      <div class="nav-tools">
+        ${themeToggleHtml()}
+        <a href="profile.html" class="nav-avatar" title="${escapeHtml(profileLabel)}" aria-label="${escapeHtml(profileLabel)} — account">${escapeHtml(avatar)}</a>
+        <button type="button" class="icon-btn nav-signout" id="nav-sign-out" title="Sign out" aria-label="Sign out">${AteWithMeIcons.svg('exit')}</button>
+      </div>
+    `;
+  }
   // Shown only to an admin. The page itself is protected by the database,
   // not by this link being absent — hiding it just keeps the nav honest.
   const insightsLink = (profile && profile.isAdmin)
@@ -153,6 +174,13 @@ function buildTabBar() {
     const on = (match || [href]).includes(path) ? ' aria-current="page"' : '';
     return `<a href="${href}" class="tab"${on}>${AteWithMeIcons.svg(icon)}<span>${label}</span></a>`;
   };
+  const me = (typeof AteWithMeProfile !== 'undefined') ? AteWithMeProfile.get() : null;
+  if (me && me.isAdmin) {
+    return `
+    ${tab('insights.html', 'chart', 'Insights', ['insights.html', 'limits.html'])}
+    ${tab('profile.html', 'person', 'Account')}
+  `;
+  }
   return `
     ${tab('entries.html', 'book', 'Entries', ['entries.html', 'entry-view.html'])}
     <button type="button" class="tab" popovertarget="explore-pop" id="dock-explore">${AteWithMeIcons.svg('compass')}<span>Explore</span></button>
@@ -194,6 +222,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.location.href = 'account-paused.html';
         return;
       }
+      if (profile && profile.isAdmin && !adminMayOpen(window.location.pathname.split('/').pop() || '')) {
+        window.location.replace('insights.html');
+        return;
+      }
     }
   } else if (typeof supabaseClient !== 'undefined') {
     // Public page: look, but never redirect.
@@ -222,7 +254,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         bar.innerHTML = buildTabBar();
         document.body.appendChild(bar);
       }
-      if (!document.getElementById('explore-pop')) {
+      if (!document.getElementById('explore-pop') && !(typeof AteWithMeProfile !== 'undefined' && AteWithMeProfile.get() && AteWithMeProfile.get().isAdmin)) {
         const pop = document.createElement('div');
         pop.id = 'explore-pop';
         pop.className = 'explore-pop';

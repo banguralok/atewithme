@@ -406,7 +406,8 @@
 
   const RPC = {
     // Migration 047: with the requirement on, a session that has not passed the code step is not an admin.
-    bb_my_access: () => [{ is_admin: !(MFA.required && MFA.level !== 'aal2') }],
+    // (migration 055: an admin account has no journal, so the demo person is an ordinary person unless the link says ?demo=admin)
+    bb_my_access: () => [{ is_admin: demoIsAdmin() && !(MFA.required && MFA.level !== 'aal2') }],
     admin_second_factor_state: () => [{ required: MFA.required, enrolled: hasVerifiedFactor(), level: MFA.level }],
     admin_set_second_factor_required: (a) => {
       if (MFA.required && MFA.level !== 'aal2') throw new Error('admin_required');
@@ -620,6 +621,15 @@
     return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
   }
 
+  // ?demo=admin: as the admin account (migration 055): only the admin pages, no journal. ?demo=mfa-in and ?demo=ai-model-gone are the
+  // admin's screens too. ?demo=in (the default) is an ordinary person again.
+  const ADMIN_KEY = '__atewithme_demo_admin';
+  const demoIsAdmin = () => { try { return sessionStorage.getItem(ADMIN_KEY) === '1'; } catch (err) { return false; } };
+  try {
+    const adminParam = new URLSearchParams(window.location.search).get('demo');
+    if (adminParam === 'admin' || adminParam === 'mfa-in' || adminParam === 'ai-model-gone') sessionStorage.setItem(ADMIN_KEY, '1');
+    if (adminParam === 'in') sessionStorage.removeItem(ADMIN_KEY);
+  } catch (err) { /* */ }
   // ?demo=out starts signed out (for the login page and the logged-out nav); ?demo=in is the default.
   const demoParam = new URLSearchParams(window.location.search).get('demo');
   try { if (demoParam === 'out') sessionStorage.setItem('__atewithme_demo_out', '1'); if (demoParam === 'in') sessionStorage.removeItem('__atewithme_demo_out'); } catch (err) { /* */ }
@@ -635,7 +645,7 @@
   const MFA_KEY = '__atewithme_demo_mfa';
   let MFA = { factors: [], level: 'aal1', required: false };
   try { const saved = sessionStorage.getItem(MFA_KEY); if (saved) MFA = JSON.parse(saved); } catch (err) { /* */ }
-  try { if (demoParam === 'ai-model-gone') sessionStorage.setItem('__atewithme_demo_aimodel', 'gone'); if (demoParam === 'in') sessionStorage.removeItem('__atewithme_demo_aimodel'); } catch (err) { /* */ }
+  try { if (demoParam === 'ai-model-gone') sessionStorage.setItem('__atewithme_demo_aimodel', 'gone'); if (demoParam === 'in' || demoParam === 'admin') sessionStorage.removeItem('__atewithme_demo_aimodel'); } catch (err) { /* */ }
   // (a reload keeps what the person did on the page, such as passing the code step; arriving by the link starts over)
   const arrivedByReload = ((window.performance && performance.getEntriesByType && performance.getEntriesByType('navigation')[0]) || {}).type === 'reload';
   if ((demoParam === 'mfa' || demoParam === 'mfa-in') && !arrivedByReload) {

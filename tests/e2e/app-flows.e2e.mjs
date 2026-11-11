@@ -23,6 +23,8 @@ after(async () => {
 });
 
 const go = (path) => b.goto(`${server.base}/${path}${path.includes('?') ? '&' : '?'}demo=in`);
+// the demo as the admin account (migration 055): the admin pages only, no journal
+const goAdmin = (path) => b.goto(`${server.base}/${path}${path.includes('?') ? '&' : '?'}demo=admin`);
 const resetDemo = async () => { await b.goto(`${server.base}/entries.html?demo=in`); await b.eval(`sessionStorage.removeItem('__atewithme_demo'); sessionStorage.removeItem('__atewithme_demo_mfa')`); };
 const noErrors = () => assert.deepEqual([b.errors, b.failed], [[], []], 'no script errors or failed requests');
 
@@ -356,7 +358,7 @@ test('the admin screens ask for the code when the second step is required and on
 
 test('an admin can set up an authenticator app, switch the requirement on, and switch it off again', { skip }, async () => {
   await resetDemo();
-  await go('insights.html');
+  await goAdmin('insights.html');
   await b.waitFor(`document.querySelector('#admin-2fa-setup')`, 'the set-up button');
   assert.match(await b.text('#admin-2fa-sub'), /password is all that stands/);
   await b.click('#admin-2fa-setup');
@@ -377,7 +379,7 @@ test('an admin can set up an authenticator app, switch the requirement on, and s
 
 test('cancelling a half-done setup leaves no unfinished authenticator behind', { skip }, async () => {
   await resetDemo();
-  await go('insights.html');
+  await goAdmin('insights.html');
   await b.click('#admin-2fa-setup');
   await b.waitFor(`document.querySelector('#admin-2fa-cancel')`, 'the cancel link');
   await b.click('#admin-2fa-cancel');
@@ -387,14 +389,38 @@ test('cancelling a half-done setup leaves no unfinished authenticator behind', {
 
 test('Insights shows a warning line only when the AI model is gone', { skip }, async () => {
   await resetDemo();
-  await go('insights.html');
+  await goAdmin('insights.html');
   await b.waitFor(`getComputedStyle(document.querySelector('#insights-body')).display === 'block'`, 'Insights');
   assert.equal(await b.eval(`document.querySelector('#ai-model-status').hidden`), true, 'no line while the model is fine');
   await b.goto(`${server.base}/insights.html?demo=ai-model-gone`);
   await b.waitFor(`document.querySelector('#ai-model-status') && !document.querySelector('#ai-model-status').hidden`, 'the warning');
   assert.match(await b.text('#ai-model-status'), /problem with its model.*GEMINI_MODEL/);
-  await go('insights.html');                                     // ?demo=in puts everything back
+  await goAdmin('insights.html');                                     // ?demo=admin puts everything back
   await b.waitFor(`getComputedStyle(document.querySelector('#insights-body')).display === 'block'`, 'Insights again');
   assert.equal(await b.eval(`document.querySelector('#ai-model-status').hidden`), true);
+  noErrors();
+});
+
+test('an admin account gets the admin pages only: no journal, no "New entry", no explore menu (migration 055)', { skip }, async () => {
+  await resetDemo();
+  // asking for the journal lands on Insights
+  await goAdmin('entries.html');
+  await b.waitFor(`/insights\\.html/.test(location.pathname)`, 'to be sent from the journal to Insights');
+  await b.waitFor(`getComputedStyle(document.querySelector('#insights-body')).display === 'block'`, 'the numbers');
+  // so does a page for making an entry, a photo page and the notifications page
+  for (const page of ['entry.html', 'photo-finds.html', 'notifications.html', 'trips.html']) {
+    await b.goto(`${server.base}/${page}`);
+    await b.waitFor(`/insights\\.html/.test(location.pathname)`, `${page} to send the admin account to Insights`);
+  }
+  // the header and the phone tab bar hold only admin things
+  assert.equal(await b.eval(`[...document.querySelectorAll('#site-header a')].map((a) => a.getAttribute('href')).filter((h) => /entr|stats|notif/.test(h)).length`), 0, 'no journal links in the header');
+  assert.equal(await b.eval(`document.querySelectorAll('.nav-new, #nav-bell, .nav-search, #explore-btn, #explore-pop').length`), 0, 'no New entry, bell, search or explore menu');
+  assert.deepEqual(await b.eval(`[...document.querySelectorAll('#tab-bar a')].map((a) => a.getAttribute('href'))`), ['insights.html', 'profile.html']);
+  // its own profile still opens, and an ordinary person is untouched
+  await b.goto(`${server.base}/profile.html`);
+  await b.waitFor(`document.querySelector('#nav-sign-out') && /profile\\.html/.test(location.pathname)`, 'the admin profile page to stay open');
+  await go('entries.html');
+  await b.waitFor(`document.querySelectorAll('#entries-list .entry-card').length === 20`, 'an ordinary person still gets the journal');
+  assert.ok(await b.eval(`!!document.querySelector('.nav-new')`), 'and the New entry button');
   noErrors();
 });
