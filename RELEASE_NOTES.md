@@ -4,6 +4,36 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-11-11 (seventeenth release) — The admin work moves to its own account
+
+### What changed for you
+- **Nothing you use changes.** Your journal, entries, photos, sharing and settings work exactly as before.
+- **The admin pages now belong to a separate admin-only account.** That account has no journal: it cannot add an entry, a photo, a trip, a wishlist item, a reaction or a block, cannot share or be shared with, cannot invite or be invited, and cannot use the AI helper. After signing in it lands on the admin pages only, and every other page sends it back there.
+- **The owner's own journal account is an ordinary account again.** It no longer has any admin power.
+
+### Under the hood
+- The rule lives in the database, so no older copy of the app and no direct call to the service can get around it. It reads the admin list itself, so even an admin who has typed only the password (when the second step is switched on) is refused.
+- The demo site now opens as an ordinary person; adding `?demo=admin` to a link shows the admin account.
+
+### Database
+- Migration 055, applied to production on 2026-11-11 before the app: the guard on nine tables, two rules on the photo store, and the new admin account added to the admin list.
+- Migration 056, applied the same day right after: every other admin removed, only while the new account is on the list. Production has exactly one admin; 30 people and 82 meals are unchanged.
+
+### Known gaps, not changed in this release
+- The admin statistics still count the admin account as one person.
+- An account that already holds content can still be made an admin; nothing is deleted, it just cannot add more.
+- There is no backup of the production database.
+
+### How it was checked
+- The beta database passed 915 access checks with 0 failures, including 28 new ones (the same action is accepted for an ordinary person as a control, the half-signed-in admin is refused, and both data steps were run as written and rolled back); three deliberate breaks of the migration were each caught.
+- Automated tests and 26 browser walk-throughs pass, including a new admin-account walk-through.
+- On production, after the migrations: the trigger, function and photo-rule fingerprints equal beta's; the guard function cannot be called by anyone outside; people and meals unchanged.
+
+### If something looks wrong
+- Netlify: Deploys, pick the earlier one, Publish deploy. The migrations' undo steps are in their headers (056's puts the owner's account back on the admin list).
+
+---
+
 ## 2026-11-10 (sixteenth release) — Your profile no longer asks for a home address, family names, or the year of a birthday
 
 ### What changed for you
