@@ -35,7 +35,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     .single();
 
   const needsWelcome = !profile || !profile.name;
-  const destination = needsWelcome ? 'profile.html?welcome=1' : 'entries.html';
+  // An admin account has no journal (migration 055): it goes to the admin pages. A failed lookup means a normal person.
+  let isAdminAccount = false;
+  try {
+    const { data: access } = await supabaseClient.rpc('bb_my_access');
+    const row = Array.isArray(access) ? access[0] : access;
+    isAdminAccount = !!(row && row.is_admin);
+  } catch (err) { isAdminAccount = false; }
+  const destination = isAdminAccount ? 'insights.html' : (needsWelcome ? 'profile.html?welcome=1' : 'entries.html');
 
   // Genuine auth callback — send them into the app.
   if (ARRIVED_FROM_AUTH) {
@@ -44,7 +51,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // Ordinary visit while signed in: keep the landing page, retarget the CTAs.
-  const label = needsWelcome ? 'Finish setting up' : 'Open my journal';
+  const label = isAdminAccount ? 'Open the admin pages' : (needsWelcome ? 'Finish setting up' : 'Open my journal');
   document
     .querySelectorAll('a[data-cta]')
     .forEach((cta) => {

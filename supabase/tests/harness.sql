@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:2d04cfb838641a96'::text $k$;
+language sql immutable as $k$ select 'sha256:0c9f98230ea638da'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -1534,6 +1534,132 @@ begin
                format($q$select public.accept_legal_terms(%L, false, true)::text$q$, v_ver)), 'ERR:22023');
         delete from auth.users where id in (s1, s2, s4);
         v_rep := v_rep || test_harness.line('052: deleting the account deletes the record', (select count(*)::text from public.legal_acceptances where user_id = s1), '0');
+      end;
+    end if;
+
+    -- ---------- an admin account is only an admin account: it holds no journal (055, owner's request 2026-11-11) ----------
+    -- k1 is on the admin list, k2 and k3 are ordinary people. Direct inserts (as the database owner) isolate the new rule from the
+    -- access rules; the calls made as a person show it also holds through the app's own routes.
+    if exists (select 1 from pg_trigger where tgname = 'b_no_admin_content' and not tgisinternal) then
+      declare
+        k1 constant uuid := 'c0550000-0000-4000-8000-000000000001';
+        k2 constant uuid := 'c0550000-0000-4000-8000-000000000002';
+        k3 constant uuid := 'c0550000-0000-4000-8000-000000000003';
+        k4 constant uuid := 'c0550000-0000-4000-8000-000000000004';
+        ke2 constant uuid := 'c0551000-0000-4000-8000-000000000002';
+        v_got text;
+        v_got2 text;
+        v_got3 text;
+        v_real_free boolean;
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id, email) values (k1, 'admin-055@example.test'), (k2, 'k2-055@example.test'), (k3, 'k3-055@example.test'), (k4, 'k4-055@example.test');
+        insert into public.admins (user_id) values (k1);
+        insert into public.entries (id, owner_id, status, food, place_name, ate_on) values (ke2, k2, 'complete', 'dish 055', 'Place 055', current_date);
+
+        -- an admin account is refused every kind of content; the same row for an ordinary person is accepted (the control)
+        v_rep := v_rep
+          || test_harness.line('055: an admin account cannot add an entry', test_harness.as_user(k1, 'authenticated',
+               format($q$with i as (insert into public.entries (owner_id, status, food) values (%L, 'complete', 'x') returning 1) select count(*)::text from i$q$, k1)), 'ERR:42501')
+          || test_harness.line('055: ...the same entry from an ordinary person is accepted', test_harness.as_user(k2, 'authenticated',
+               format($q$with i as (insert into public.entries (owner_id, status, food) values (%L, 'complete', 'x') returning 1) select count(*)::text from i$q$, k2)), '1')
+          || test_harness.line('055: an admin account cannot add a trip', test_harness.as_user(k1, 'authenticated',
+               format($q$with i as (insert into public.trips (owner_id, name) values (%L, 'T') returning 1) select count(*)::text from i$q$, k1)), 'ERR:42501')
+          || test_harness.line('055: ...an ordinary person can', test_harness.as_user(k2, 'authenticated',
+               format($q$with i as (insert into public.trips (owner_id, name) values (%L, 'T') returning 1) select count(*)::text from i$q$, k2)), '1')
+          || test_harness.line('055: an admin account cannot add a wishlist item', test_harness.as_user(k1, 'authenticated',
+               format($q$with i as (insert into public.wishlist (owner_id, title) values (%L, 'W') returning 1) select count(*)::text from i$q$, k1)), 'ERR:42501')
+          || test_harness.line('055: ...an ordinary person can', test_harness.as_user(k2, 'authenticated',
+               format($q$with i as (insert into public.wishlist (owner_id, title) values (%L, 'W') returning 1) select count(*)::text from i$q$, k2)), '1')
+          || test_harness.line('055: an admin account cannot add a place note', test_harness.as_user(k1, 'authenticated',
+               format($q$with i as (insert into public.place_notes (owner_id, place_name, note) values (%L, 'P', 'n') returning 1) select count(*)::text from i$q$, k1)), 'ERR:42501')
+          || test_harness.line('055: ...an ordinary person can', test_harness.as_user(k2, 'authenticated',
+               format($q$with i as (insert into public.place_notes (owner_id, place_name, note) values (%L, 'P', 'n') returning 1) select count(*)::text from i$q$, k2)), '1');
+
+        -- the rows that are not the caller's own: a reaction, a share (both directions), an invitation (three ways), a block, a hand-over
+        begin insert into public.reactions (entry_id, user_id, kind) values (ke2, k1, 'love'); v_got := 'inserted'; exception when others then v_got := sqlstate; end;
+        begin insert into public.reactions (entry_id, user_id, kind) values (ke2, k3, 'love'); v_got2 := 'inserted'; exception when others then v_got2 := sqlstate; end;
+        v_rep := v_rep
+          || test_harness.line('055: an admin account cannot react to a meal (an ordinary person can)', v_got || '/' || v_got2, '42501/inserted');
+        begin insert into public.shares (entry_id, shared_by, shared_with) values (ke2, k2, k1); v_got := 'inserted'; exception when others then v_got := sqlstate; end;
+        begin insert into public.shares (entry_id, shared_by, shared_with) values (ke2, k1, k3); v_got2 := 'inserted'; exception when others then v_got2 := sqlstate; end;
+        begin insert into public.shares (entry_id, shared_by, shared_with) values (ke2, k2, k3); v_got3 := 'inserted'; exception when others then v_got3 := sqlstate; end;
+        v_rep := v_rep
+          || test_harness.line('055: nobody can share with an admin account, an admin account cannot share, and ordinary sharing is unchanged', v_got || '/' || v_got2 || '/' || v_got3, '42501/42501/inserted');
+        begin insert into public.invites (invited_email, invited_by, entry_id) values ('someone-055@example.test', k1, ke2); v_got := 'inserted'; exception when others then v_got := sqlstate; end;
+        begin insert into public.invites (invited_email, invited_by, entry_id) values ('ADMIN-055@example.test', k2, ke2); v_got2 := 'inserted'; exception when others then v_got2 := sqlstate; end;
+        begin insert into public.invites (invited_email, invited_by, entry_id) values ('someone-055@example.test', k2, ke2); v_got3 := 'inserted'; exception when others then v_got3 := sqlstate; end;
+        v_rep := v_rep
+          || test_harness.line('055: an admin account cannot invite, nobody can invite its email (any capitals), ordinary invitations are unchanged', v_got || '/' || v_got2 || '/' || v_got3, '42501/42501/inserted');
+        begin insert into public.blocks (blocker_id, blocked_id, kind) values (k1, k3, 'block'); v_got := 'inserted'; exception when others then v_got := sqlstate; end;
+        begin insert into public.blocks (blocker_id, blocked_id, kind) values (k2, k3, 'block'); v_got2 := 'inserted'; exception when others then v_got2 := sqlstate; end;
+        v_rep := v_rep
+          || test_harness.line('055: an admin account cannot block anyone (an ordinary person can)', v_got || '/' || v_got2, '42501/inserted');
+        begin update public.entries set owner_id = k1 where id = ke2; v_got := 'updated'; exception when others then v_got := sqlstate; end;
+        v_rep := v_rep
+          || test_harness.line('055: an entry cannot be handed to an admin account', v_got || '/' || (select owner_id::text from public.entries where id = ke2), '42501/' || k2::text);
+
+        -- the AI allowance and the photo store
+        v_rep := v_rep
+          || test_harness.line('055: an admin account cannot use the AI allowance', test_harness.as_user(k1, 'authenticated', $q$select public.ai_take_slot(3)->>'ok'$q$), 'ERR:42501')
+          || test_harness.line('055: ...an ordinary person still can', test_harness.as_user(k3, 'authenticated', $q$select public.ai_take_slot(3)->>'ok'$q$), 'true')
+          || test_harness.line('055: an admin account cannot upload a photo', test_harness.as_user(k1, 'authenticated',
+               format($q$with i as (insert into storage.objects (bucket_id, name, metadata) values ('photos', %L, '{"size": 1000}'::jsonb) returning 1) select count(*)::text from i$q$,
+                      k1::text || '/' || ke2::text || '/p.jpg')), 'ERR:42501')
+          || test_harness.line('055: ...an ordinary person can', test_harness.as_user(k2, 'authenticated',
+               format($q$with i as (insert into storage.objects (bucket_id, name, metadata) values ('photos', %L, '{"size": 1000}'::jsonb) returning 1) select count(*)::text from i$q$,
+                      k2::text || '/' || ke2::text || '/p.jpg')), '1')
+          || test_harness.line('055: the two photo rules are restrictive ones', (select string_agg(policyname || ':' || permissive || ':' || cmd, ',' order by policyname)
+               from pg_policies where schemaname = 'storage' and policyname like 'photos: admin accounts cannot%'),
+               'photos: admin accounts cannot add files:RESTRICTIVE:INSERT,photos: admin accounts cannot replace files:RESTRICTIVE:UPDATE');
+
+        -- an admin who has typed only the password (the second step is switched on) is not "an admin" to bb_is_admin() but is still refused
+        update public.app_settings set value = 'on' where key = 'admin_requires_second_factor';
+        v_rep := v_rep
+          || test_harness.line('055: (setup) with the second step on, an admin who has not typed the code is not an admin to the admin pages', test_harness.as_user_aal(k1, 'authenticated', 'aal1', 'select public.bb_is_admin()::text'), 'false')
+          || test_harness.line('055: ...yet that half-signed-in admin account still cannot add an entry', test_harness.as_user_aal(k1, 'authenticated', 'aal1',
+               format($q$with i as (insert into public.entries (owner_id, status, food) values (%L, 'complete', 'x') returning 1) select count(*)::text from i$q$, k1)), 'ERR:42501');
+        update public.app_settings set value = 'off' where key = 'admin_requires_second_factor';
+
+        -- what an admin account can still do
+        v_rep := v_rep
+          || test_harness.line('055: an admin account still reads the admin pages', test_harness.as_user(k1, 'authenticated', 'select (select count(*) from public.admin_overview()) > 0 and public.bb_is_admin()::text = ''true'' '), 'true')
+          || test_harness.line('055: ...can set its own name', test_harness.as_user(k1, 'authenticated',
+               $q$with u as (update public.profiles set name = 'Admin 055' where id = auth.uid() returning 1) select count(*)::text from u$q$), '1')
+          || test_harness.line('055: ...and still reads its own admin-list row', test_harness.as_user(k1, 'authenticated', $q$select count(*)::text from public.admins where user_id = auth.uid()$q$), '1');
+
+        -- the structure: nine tables carry the guard, it runs after the stamping trigger of 037, and nobody outside can call it
+        v_rep := v_rep
+          || test_harness.line('055: the guard is on exactly these nine tables', (select string_agg(tgrelid::regclass::text, ',' order by tgrelid::regclass::text) from pg_trigger where tgname = 'b_no_admin_content' and not tgisinternal),
+               'ai_usage,blocks,entries,invites,place_notes,reactions,shares,trips,wishlist')
+          || test_harness.line('055: nobody outside can call the guard function', (has_function_privilege('authenticated', 'public.refuse_admin_content()', 'execute')
+               or has_function_privilege('anon', 'public.refuse_admin_content()', 'execute'))::text, 'false');
+
+        -- the data steps, word for word, each rolled back afterwards: 056 removes the others only when the dedicated account is on the list
+        v_real_free := not exists (select 1 from auth.users where lower(email) = 'admin.atewithme@gmail.com');
+        if v_real_free then
+          begin
+            insert into public.admins (user_id) values (k4);
+            delete from public.admins a
+             where exists (select 1 from public.admins n join auth.users u on u.id = n.user_id where lower(u.email) = 'admin.atewithme@gmail.com')
+               and a.user_id not in (select u.id from auth.users u where lower(u.email) = 'admin.atewithme@gmail.com');
+            select count(*)::text into v_got from public.admins where user_id in (k1, k4);          -- the dedicated account is not there yet: nothing is removed
+            update auth.users set email = 'Admin.AteWithMe@gmail.com' where id = k1;                 -- (capitals on purpose)
+            delete from public.admins a
+             where exists (select 1 from public.admins n join auth.users u on u.id = n.user_id where lower(u.email) = 'admin.atewithme@gmail.com')
+               and a.user_id not in (select u.id from auth.users u where lower(u.email) = 'admin.atewithme@gmail.com');
+            select string_agg(case user_id when k1 then 'k1' else 'other' end, ',' order by user_id) into v_got2 from public.admins;
+            insert into public.admins (user_id) select u.id from auth.users u where lower(u.email) = 'admin.atewithme@gmail.com' on conflict do nothing;
+            select count(*)::text into v_got3 from public.admins where user_id = k1;               -- 055's data step is a no-op when the account is already on the list
+            raise exception using errcode = 'RB055', message = 'roll back the data-step checks';
+          exception when sqlstate 'RB055' then null;
+          end;
+          v_rep := v_rep
+            || test_harness.line('055: 056 removes nothing while the dedicated account is not on the admin list', v_got, '2')
+            || test_harness.line('055: ...and once it is, leaves only that account', v_got2, 'k1')
+            || test_harness.line('055: the add step is harmless to repeat', v_got3, '1');
+        end if;
       end;
     end if;
 
