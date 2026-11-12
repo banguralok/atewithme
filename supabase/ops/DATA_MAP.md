@@ -66,7 +66,7 @@ are on a plan whose terms say otherwise.
 
 - **The person deletes their account** (in the app, or by email; the public page is `delete-account.html`): switched off at once, erased after
   30 days unless they cancel. At the end: profile, entries nobody else accepted (with their photos), trips, want-to-try, place notes,
-  reactions, notifications, events, counters, the age and Terms record, the invitations they sent and accepted, leftover photos, and the
+  reactions, notifications, events, counters, the age and Terms record, the invitations they sent and accepted, the upload-check records about their files, leftover photos, and the
   notifications other people got about them are all deleted. An entry someone accepted becomes that person's own, in full.
   Kept: reports about them or by them, unlinked; admin audit rows (ids only); provider logs until they expire; no backups exist yet.
 - **A person deletes one entry:** the entry goes at once; its photo files are removed within about a week.

@@ -21,7 +21,7 @@ database, not in the app. A "protected function" runs with the database's own ri
   `sender_trust` ("always accept this person"), `blocks` (block or mute), `reports`, `invites` (an invitation to someone not yet on
   the app, by phone or email), `notifications`, `reactions`.
 * Rules and records for running the service: `rate_limits` and `rate_counters` (speed limits), `ai_usage` (the daily AI allowance),
-  `events` (page views and a few actions, per person), `job_runs` (the daily deletion sweep), `legal_acceptances` (who agreed to
+  `events` (page views and a few actions, per person), `job_runs` (the daily deletion sweep and the upload check), `upload_checks` (what the upload check found in each stored file), `legal_acceptances` (who agreed to
   which version of the Terms and Privacy Policy, and that they are 18 or older), `blocked_email_domains` (throw-away mail services
   refused at sign-up), `admin_audit_log` (what admins did; nobody can edit it), `admins`, `user_roles`.
 * What is deleted, handed over or kept when an account is erased is in `supabase/functions/run-scheduled-deletions/core.mjs` and
@@ -360,6 +360,34 @@ Rules the database enforces:
 Indexes:
 - job_runs_job_started_idx on (job, started_at DESC)
 - job_runs_pkey on (id)
+
+### `upload_checks` (row security on, no policy: nobody can read or write it from the app; migration 057)
+
+One row per file in the `photos` bucket that the upload check (the edge function `check-uploads`, every ten minutes) has looked at.
+
+| column | type | | default |
+|---|---|---|---|
+| object_id | uuid | required | |
+| name | text | required | |
+| owner_id | uuid |  | |
+| declared | text |  | |
+| detected | text |  | |
+| outcome | text | required | |
+| note | text |  | |
+| object_updated_at | timestamp with time zone | required | |
+| checked_at | timestamp with time zone | required | now() |
+
+Rules the database enforces:
+- upload_checks_pkey: PRIMARY KEY (object_id)
+- upload_checks_owner_id_fkey: FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE (a person's records go with the person)
+- upload_checks_outcome_check: CHECK (outcome IN ('ok', 'stripped', 'removed', 'kept_unparsed', 'not_stripped', 'too_large'))
+- upload_checks_note_check: CHECK (length(note) <= 500)
+
+Indexes:
+- upload_checks_owner_idx on (owner_id)
+- upload_checks_pkey on (object_id)
+
+`object_updated_at` is the version of the file that was looked at: a file whose `updated_at` in Storage is later (it was replaced) is looked at again. `owner_id` is the first folder of the path when that is a person who exists. A record is dropped when its file is gone; a "removed" record (the evidence of a refused file) is kept for 90 days.
 
 ### `legal_acceptances` (row security on)
 
@@ -880,6 +908,7 @@ The list of functions a signed-in person can call is pinned by the test kit (the
 
 * `verify_cron_secret / call_deletion_sweep`: check the scheduler's secret; start the daily account-deletion run
 * `orphan_photo_paths(age, limit, force)`: stored files no entry points to (for the daily clean-up), with a circuit breaker
+* `pending_upload_checks(min age, limit) / upload_check_current(file, version) / record_upload_check(...) / prune_upload_checks() / call_upload_check()`: the upload check's list of files nobody has looked at (or that changed since), the "is this still the version I read" question, the record of what was done, the tidy-up, and the ten-minute job that starts the check (migration 057)
 * `prune_page_views(keep, batch)`: delete old page views (not scheduled yet)
 * `expire_old_invitations_and_offers()`: remove invitations and waiting offers older than their limits
 * `bb_rate_take / bb_waiting_alive`: the speed-limit counter; whether a waiting offer or invitation is still alive
@@ -904,6 +933,8 @@ The list of functions a signed-in person can call is pinned by the test kit (the
 One bucket, `photos` (private). A file's path is `<person id>/<entry id>/<file>`. The owner can manage their own files; a connected
 person can read a file only while an accepted share of that entry exists and they have not been blocked. Files of entries that no
 longer exist are removed by the daily clean-up after 3 days.
+
+Every file is also checked by what it really is (the first bytes, not the type the uploader declared) by the upload check, every ten minutes: a file that is none of the allowed kinds is removed, a JPEG or PNG carrying hidden details (Exif, GPS, XMP, IPTC, comments, text, anything after the end of the picture) is rewritten without them (the picture's own bytes are copied untouched; a JPEG keeps its rotation flag), and HEIC is checked but not cleaned. See `supabase/functions/check-uploads/core.mjs`.
 
 ## How this file is made
 
