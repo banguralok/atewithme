@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:0c9f98230ea638da'::text $k$;
+language sql immutable as $k$ select 'sha256:5536ce3e33159a4f'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -1663,6 +1663,140 @@ begin
       end;
     end if;
 
+    -- ---------- every stored upload is checked by what it really is (057, audit 16.6) ----------
+    -- The checker itself is an edge function (tests/check-uploads.test.mjs runs it against real bytes); here is the database side: what it
+    -- reads, what it writes, who may call it, that a person's records go with the person, and the scheduled job.
+    if to_regprocedure('public.pending_upload_checks(interval, integer)') is not null then
+      declare
+        w1  constant uuid := 'c0570000-0000-4000-8000-000000000001';
+        wo1 constant uuid := 'c0570000-0000-4000-8000-0000000000a1';
+        wo2 constant uuid := 'c0570000-0000-4000-8000-0000000000a2';
+        wo3 constant uuid := 'c0570000-0000-4000-8000-0000000000a3';
+        wo4 constant uuid := 'c0570000-0000-4000-8000-0000000000a4';
+        wo5 constant uuid := 'c0570000-0000-4000-8000-0000000000a5';
+        wo6 constant uuid := 'c0570000-0000-4000-8000-0000000000a6';
+        v_got text;
+        v_t0  timestamptz := now() - interval '10 minutes';
+        v_t1  timestamptz := now() - interval '5 minutes';
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id) values (w1);
+        insert into storage.objects (id, bucket_id, name, metadata, created_at, updated_at) values
+          (wo1, 'photos', w1 || '/e1/old.jpg',                  '{"mimetype": "image/jpeg", "size": 1000, "cacheControl": "max-age=31536000"}'::jsonb, v_t0, v_t0),
+          (wo2, 'photos', w1 || '/e1/new.jpg',                  '{"mimetype": "image/jpeg", "size": 1000}'::jsonb, now(), now()),
+          (wo3, 'photos', w1 || '/.emptyFolderPlaceholder',     '{"size": 0}'::jsonb, v_t0, v_t0),
+          (wo4, 'photos', 'ffffffff-ffff-4fff-8fff-ffffffffffff/e/x.jpg', '{"size": 10}'::jsonb, v_t0, v_t0),
+          (wo5, 'photos', 'loose.jpg',                          '{"size": 10}'::jsonb, v_t0, v_t0);
+
+        v_rep := v_rep
+          || test_harness.line('057: the check log is closed to the app (row security on, no policy)', (select c.relrowsecurity::text || '/' || (select count(*)::text from pg_policy p where p.polrelid = c.oid)
+               from pg_class c where c.oid = 'public.upload_checks'::regclass), 'true/0')
+          || test_harness.line('057: ...and neither the signed-in nor the signed-out can touch it', (
+               has_table_privilege('authenticated', 'public.upload_checks', 'select,insert,update,delete')::text || '/' ||
+               has_table_privilege('anon', 'public.upload_checks', 'select,insert,update,delete')::text), 'false/false')
+          || test_harness.line('057: the four helper functions are for the service role only', (select string_agg(
+                 has_function_privilege('authenticated', f, 'execute')::text || has_function_privilege('anon', f, 'execute')::text || has_function_privilege('service_role', f, 'execute')::text, ',' order by f)
+               from unnest(array['public.pending_upload_checks(interval, integer)', 'public.upload_check_current(uuid, timestamptz)',
+                 'public.record_upload_check(uuid, text, text, text, text, text, timestamptz)', 'public.prune_upload_checks()']) f), 'falsefalsetrue,falsefalsetrue,falsefalsetrue,falsefalsetrue')
+          || test_harness.line('057: nobody outside can start the scheduled caller', (
+               has_function_privilege('authenticated', 'public.call_upload_check()', 'execute')::text || '/' ||
+               has_function_privilege('anon', 'public.call_upload_check()', 'execute')::text), 'false/false')
+          || test_harness.line('057: a signed-in person cannot ask for the list', test_harness.as_user(w1, 'authenticated',
+               'select count(*)::text from public.pending_upload_checks()'), 'ERR:42501')
+          || test_harness.line('057: the signed-out cannot either', test_harness.as_user(null, 'anon',
+               'select count(*)::text from public.pending_upload_checks()'), 'ERR:42501');
+        if to_regclass('cron.job') is not null then
+          v_rep := v_rep
+            || test_harness.line('057: the job exists, is active and runs every ten minutes', (select count(*)::text from cron.job
+                 where jobname = 'check-uploads' and schedule = '*/10 * * * *' and active and command like '%call_upload_check%'), '1');
+        else
+          v_rep := v_rep || E'INFO  057: pg_cron is not installed here, the job check was skipped\n';
+        end if;
+
+        -- what is waiting: never checked, still for two minutes, a real file
+        v_rep := v_rep
+          || test_harness.line('057: an old file nobody has checked is listed, with its type, size and cache time', (select string_agg(p.name || '|' || p.declared || '|' || p.size || '|' || p.cache_control, ',')
+               from public.pending_upload_checks(interval '2 minutes', 100) p where p.name like w1 || '/%'), w1 || '/e1/old.jpg|image/jpeg|1000|max-age=31536000')
+          || test_harness.line('057: ...a file that is still new is not (an upload in flight is never judged)', (select count(*)::text from public.pending_upload_checks(interval '2 minutes', 100) p where p.object_id = wo2), '0')
+          || test_harness.line('057: ...asking for "no waiting at all" is raised to a minute', (select count(*)::text from public.pending_upload_checks(interval '0 seconds', 100) p where p.object_id = wo2), '0')
+          || test_harness.line('057: ...the empty-folder marker Storage keeps is not a file', (select count(*)::text from public.pending_upload_checks(interval '2 minutes', 100) p where p.object_id = wo3), '0')
+          || test_harness.line('057: a silly limit still gives one file', (select count(*)::text from public.pending_upload_checks(interval '2 minutes', -5)), '1');
+
+        -- recording what was done takes the file off the list, and records whose person it is
+        perform public.record_upload_check(wo1, w1 || '/e1/old.jpg', 'image/jpeg', 'jpeg', 'stripped', 'removed: Exif', v_t0);
+        v_rep := v_rep
+          || test_harness.line('057: a checked file is no longer listed', (select count(*)::text from public.pending_upload_checks(interval '2 minutes', 100) p where p.object_id = wo1), '0')
+          || test_harness.line('057: ...its record names the person (the first folder), what it was and what was done', (select u.owner_id::text || '|' || u.detected || '|' || u.outcome || '|' || u.note
+               from public.upload_checks u where u.object_id = wo1), w1 || '|jpeg|stripped|removed: Exif');
+        -- the bytes change later (an owner may replace their own file): Storage itself moves updated_at forward on any change, and the next
+        -- look finds the file again once it has been still for two minutes (a record made against an older version stands in for that here)
+        update storage.objects set metadata = metadata || '{"size": 1001}'::jsonb where id = wo5;
+        v_rep := v_rep
+          || test_harness.line('057: Storage moves a file''s updated_at forward when the file is changed (the check relies on it)', (select count(*)::text from storage.objects o where o.id = wo5 and o.updated_at > now() - interval '1 minute'), '1');
+        perform public.record_upload_check(wo1, w1 || '/e1/old.jpg', 'image/jpeg', 'jpeg', 'ok', null, v_t0 - interval '1 hour');
+        v_rep := v_rep
+          || test_harness.line('057: a file whose bytes changed since the check is listed again', (select count(*)::text from public.pending_upload_checks(interval '2 minutes', 100) p where p.object_id = wo1), '1')
+          || test_harness.line('057: ...the check asks whether the file is still the version it read: an older version is not', (select public.upload_check_current(wo1, v_t0 - interval '1 hour')::text), 'false')
+          || test_harness.line('057: ...the current version is', (select public.upload_check_current(wo1, v_t0)::text), 'true')
+          || test_harness.line('057: ...a file that does not exist is not', (select public.upload_check_current(gen_random_uuid(), v_t0)::text), 'false');
+        perform public.record_upload_check(wo1, w1 || '/e1/old.jpg', 'image/jpeg', 'jpeg', 'ok', null, v_t0);
+        v_rep := v_rep
+          || test_harness.line('057: ...checking it again leaves one record, not two, and takes it off the list', (select count(*)::text || '/' || (select count(*)::text from public.pending_upload_checks(interval '2 minutes', 100) p where p.object_id = wo1)
+               from public.upload_checks u where u.object_id = wo1), '1/0');
+
+        -- a path that does not start with a person who exists has no owner; a bad outcome is refused; a long note is cut
+        perform public.record_upload_check(wo4, 'ffffffff-ffff-4fff-8fff-ffffffffffff/e/x.jpg', 'image/jpeg', null, 'removed', repeat('n', 900), v_t0);
+        perform public.record_upload_check(wo5, 'loose.jpg', null, null, 'ok', null, v_t0);
+        begin
+          perform public.record_upload_check(wo6, w1 || '/e/y.jpg', 'image/jpeg', 'jpeg', 'looks fine to me', null, v_t0);
+          v_got := 'accepted';
+        exception when others then
+          v_got := 'ERR:' || sqlstate;
+        end;
+        v_rep := v_rep
+          || test_harness.line('057: a path that does not start with an existing person has no owner', (select count(*)::text from public.upload_checks u where u.object_id in (wo4, wo5) and u.owner_id is null), '2')
+          || test_harness.line('057: an outcome that is not one of the known ones is refused', v_got, 'ERR:23514')
+          || test_harness.line('057: a long note is cut to 500 characters', (select length(u.note)::text from public.upload_checks u where u.object_id = wo4), '500');
+
+        -- tidying: the record of a file that is gone goes, except a "removed" record (evidence) for 90 days when it has an owner
+        insert into public.upload_checks (object_id, name, owner_id, outcome, object_updated_at, checked_at) values
+          ('c0570000-0000-4000-8000-0000000000b1', w1 || '/gone-ok.jpg',      w1, 'ok',      v_t0, now()),
+          ('c0570000-0000-4000-8000-0000000000b2', w1 || '/gone-removed.jpg', w1, 'removed', v_t0, now()),
+          ('c0570000-0000-4000-8000-0000000000b3', w1 || '/old-removed.jpg',  w1, 'removed', v_t0, now() - interval '91 days'),
+          ('c0570000-0000-4000-8000-0000000000b4', 'ffffffff-ffff-4fff-8fff-ffffffffffff/gone-removed.jpg', null, 'removed', v_t0, now());
+        v_got := public.prune_upload_checks()::text;
+        v_rep := v_rep
+          || test_harness.line('057: the tidy-up drops what is about a file that is gone', (select count(*)::text from public.upload_checks u where u.object_id = 'c0570000-0000-4000-8000-0000000000b1'), '0')
+          || test_harness.line('057: ...keeps a recent "removed" record that has an owner', (select count(*)::text from public.upload_checks u where u.object_id = 'c0570000-0000-4000-8000-0000000000b2'), '1')
+          || test_harness.line('057: ...drops a "removed" record after 90 days', (select count(*)::text from public.upload_checks u where u.object_id = 'c0570000-0000-4000-8000-0000000000b3'), '0')
+          || test_harness.line('057: ...and one with nobody left to belong to', (select count(*)::text from public.upload_checks u where u.object_id = 'c0570000-0000-4000-8000-0000000000b4'), '0')
+          || test_harness.line('057: ...but never the record of a file that still exists', (select count(*)::text from public.upload_checks u where u.object_id = wo1), '1');
+
+        -- the scheduled caller with no settings logs ONE failed run a day instead of failing quietly or every ten minutes
+        begin
+          delete from vault.secrets where name in ('cron_secret', 'sweep_url', 'sweep_anon_key');
+          delete from public.job_runs where job = 'check-uploads';
+          perform public.call_upload_check();
+          perform public.call_upload_check();
+          v_rep := v_rep
+            || test_harness.line('057: with no scheduler settings the job logs one failed run, not one every ten minutes', (select count(*)::text from public.job_runs
+                 where job = 'check-uploads' and ok = false and error like 'The scheduler is not configured%'), '1');
+          raise exception 'UNDO_VAULT_057';
+        exception when others then
+          if sqlerrm <> 'UNDO_VAULT_057' then v_rep := v_rep || 'FAIL  057: the missing-settings check crashed: ' || sqlerrm || E'\n'; end if;
+        end;
+
+        -- a person who is erased takes their records with them (the privacy promise)
+        v_rep := v_rep
+          || test_harness.line('057: before the person leaves, their records exist', (select count(*)::text from public.upload_checks u where u.owner_id = w1), '2');
+        delete from auth.users where id = w1;
+        v_rep := v_rep
+          || test_harness.line('057: erasing the person erases their records', (select count(*)::text from public.upload_checks u where u.owner_id = w1 or u.name like w1 || '/%'), '0')
+          || test_harness.line('057: ...but not other people''s', (select count(*)::text from public.upload_checks u where u.object_id in (wo4, wo5)), '2');
+      end;
+    end if;
+
     -- ---------- erasing an account leaves nothing of the person behind (039) ----------
     if to_regprocedure('public.orphan_photo_paths(interval, integer, boolean)') is not null then
       declare
@@ -2045,7 +2179,8 @@ begin
           || test_harness.line('review: the special-permission functions a signed-in person can call are exactly the reviewed list', (
                select string_agg(p.proname, ',' order by p.proname collate "C") from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')),
-               'accept_legal_terms,accept_share,admin_abuse_signals,admin_block_email_domain,admin_funnel,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_rate_limit_changes,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_second_factor_state,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_set_second_factor_required,admin_sharing,admin_unblock_email_domain,admin_weekly,ai_take_slot,bb_can_see_person,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,report_possible_duplicate,resolve_duplicate_by_removing_mine')
+               -- includes the four push-notification functions (054): migration 054 is on the beta stage ahead of its release, and they were reviewed there
+               'accept_legal_terms,accept_share,admin_abuse_signals,admin_block_email_domain,admin_funnel,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_rate_limit_changes,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_second_factor_state,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_set_second_factor_required,admin_sharing,admin_unblock_email_domain,admin_weekly,ai_take_slot,bb_can_see_person,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,get_notification_prefs,register_push_device,remove_push_device,report_possible_duplicate,resolve_duplicate_by_removing_mine,set_notification_prefs')
           || test_harness.line('review: every admin function checks that the caller is an admin', (
                select coalesce(string_agg(p.proname, ','), '') from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname like 'admin\_%'
