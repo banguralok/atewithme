@@ -10,7 +10,7 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 - **Nothing you use changes.** Your photos look exactly the same, in the same place, at the same size on screen. Photos you add in the app were already redrawn on your phone before they were sent, which drops the camera's hidden details; that is unchanged.
 - **Every stored file is now checked by what it really is.** Every ten minutes the server looks at the first bytes of files that have not been checked yet. A file that is not a picture, PDF, Word file or plain text, whatever label it was uploaded under, is removed. The app can never produce such a file, so no one using the app is affected.
 - **Hidden details are cut out of pictures that still carry them.** A JPEG or PNG with a camera's Exif block (which can hold the exact GPS position and the device), IPTC, XMP, comments or text chunks is rewritten without them. The picture's own data is copied untouched, so it looks identical, and a photo's rotation is kept so it does not turn sideways.
-- **What this found on our own files:** of the 22 files already stored, 13 were pictures that still carried Exif and IPTC details. They were cleaned in the first run. Nothing was removed.
+- **What this found on our own files:** of the 22 files already stored, 15 were pictures that still carried Exif and IPTC details. They were cleaned in the first two runs. Nothing was removed.
 
 ### Under the hood
 - The check never deletes over a doubt: a picture it cannot read to the end is left as it is and written to the log. A run that would remove more than five files stops and flags itself. A file replaced later is looked at again.
@@ -28,7 +28,7 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 ### How it was checked
 - 35 byte-level tests of the checker, with 10 deliberate breaks of it, each caught. The beta database passed 879 access checks with 0 failures (32 new for this), with 8 deliberate breaks of the migration caught.
 - On the test copy through the real storage service, as a throwaway test user: a web page uploaded as a JPEG was removed, a raw photo lost its GPS, a PNG lost its text, a clean photo and a PDF were left byte for byte, and a cut-off picture was kept. In Chrome a cleaned photo had the same size and identical pixels as the original.
-- On production, after the migration and the function: the five function bodies equal beta's, the table is closed to the app, the functions are callable only by the service, and people, meals, shares and files are unchanged. The first scheduled run checked 20 files: 5 already clean, 13 cleaned, 2 HEIC noted, 0 removed, 0 errors; the last 2 are checked in the next run.
+- On production, after the migration and the function: the five function bodies equal beta's, the table is closed to the app, the functions are callable only by the service, and people, meals, shares and files are unchanged. The first three scheduled runs went through all 22 files: 5 already clean, 15 cleaned (read again by the next run and found clean, so nothing is rewritten twice), 2 HEIC noted, 0 removed, 0 errors; nothing is waiting any more.
 
 ### If something looks wrong
 - The site itself did not change in this release, so there is nothing to roll back in Netlify. To stop the check: undo steps at the top of migration 057 (the first line unschedules the job). A cleaned picture cannot be turned back into its original, by design.
