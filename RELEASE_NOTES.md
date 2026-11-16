@@ -4,6 +4,37 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-11-16 (eighteenth release) — Every stored photo and file is now checked, and a picture's hidden details are removed
+
+### What changed for you
+- **Nothing you use changes.** Your photos look exactly the same, in the same place, at the same size on screen. Photos you add in the app were already redrawn on your phone before they were sent, which drops the camera's hidden details; that is unchanged.
+- **Every stored file is now checked by what it really is.** Every ten minutes the server looks at the first bytes of files that have not been checked yet. A file that is not a picture, PDF, Word file or plain text, whatever label it was uploaded under, is removed. The app can never produce such a file, so no one using the app is affected.
+- **Hidden details are cut out of pictures that still carry them.** A JPEG or PNG with a camera's Exif block (which can hold the exact GPS position and the device), IPTC, XMP, comments or text chunks is rewritten without them. The picture's own data is copied untouched, so it looks identical, and a photo's rotation is kept so it does not turn sideways.
+- **What this found on our own files:** of the 22 files already stored, 13 were pictures that still carried Exif and IPTC details. They were cleaned in the first run. Nothing was removed.
+
+### Under the hood
+- The check never deletes over a doubt: a picture it cannot read to the end is left as it is and written to the log. A run that would remove more than five files stops and flags itself. A file replaced later is looked at again.
+- The log of what was found in each file cannot be read or changed from the app, and goes with the person when an account is erased.
+
+### Database
+- Migration 057, applied to production on 2026-11-16 before this release: the check log, the list of files waiting, and a job that runs every ten minutes. It reuses the settings of the daily deletion job, so nothing new was set. The new `check-uploads` function was deployed to the same project just before it. Additive; undo steps are in the migration file.
+
+### Known gaps, not changed in this release
+- **HEIC pictures are checked but not cleaned** (the app never makes HEIC). Two such files from September are stored, and their hidden details stay for now.
+- Plain text and Word files are checked only loosely (no binary content; the Word signature).
+- A file is judged within about ten minutes of upload, not at the moment it arrives.
+- There is no backup of the production database.
+
+### How it was checked
+- 35 byte-level tests of the checker, with 10 deliberate breaks of it, each caught. The beta database passed 879 access checks with 0 failures (32 new for this), with 8 deliberate breaks of the migration caught.
+- On the test copy through the real storage service, as a throwaway test user: a web page uploaded as a JPEG was removed, a raw photo lost its GPS, a PNG lost its text, a clean photo and a PDF were left byte for byte, and a cut-off picture was kept. In Chrome a cleaned photo had the same size and identical pixels as the original.
+- On production, after the migration and the function: the five function bodies equal beta's, the table is closed to the app, the functions are callable only by the service, and people, meals, shares and files are unchanged. The first scheduled run checked 20 files: 5 already clean, 13 cleaned, 2 HEIC noted, 0 removed, 0 errors; the last 2 are checked in the next run.
+
+### If something looks wrong
+- The site itself did not change in this release, so there is nothing to roll back in Netlify. To stop the check: undo steps at the top of migration 057 (the first line unschedules the job). A cleaned picture cannot be turned back into its original, by design.
+
+---
+
 ## 2026-11-11 (seventeenth release) — The admin work moves to its own account
 
 ### What changed for you
