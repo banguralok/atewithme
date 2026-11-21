@@ -43,6 +43,10 @@
     --page-max: 1180px;
     --page-x: clamp(16px, 4vw, 40px);
     --nav-h: 64px;
+    /* Room for the phone's status bar (clock, notch, Dynamic Island) when the page is drawn edge to edge,
+       as in the iPhone and Android apps. env() is zero in an ordinary browser, so nothing moves there.
+       Android's web view may not report env(), so the app also sets --safe-area-inset-top itself. */
+    --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
 
     /* motion */
     --ease: cubic-bezier(.2, .8, .2, 1);
@@ -61,8 +65,23 @@
 
   html { min-block-size: 100%; }
 
+  /* A frosted strip behind the phone's status bar, so the page does not scroll under the clock.
+     Zero height (nothing drawn) wherever there is no status bar to clear. */
+  html::before {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto 0;
+    block-size: var(--safe-top);
+    z-index: 55;
+    pointer-events: none;
+    background: var(--surface-nav);
+    -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    backdrop-filter: blur(24px) saturate(1.6);
+  }
+
   body {
     margin: 0;
+    padding-block-start: var(--safe-top);
     min-block-size: 100dvh;
     font-family: var(--font-body);
     font-size: 1rem;
@@ -291,7 +310,7 @@
   /* ---------- Top bar: a floating glass pill ---------- */
   .nav {
     position: sticky;
-    inset-block-start: 12px;
+    inset-block-start: calc(12px + var(--safe-top));
     z-index: 60;
     inline-size: min(var(--page-max), 100% - 2 * var(--page-x));
     min-block-size: var(--nav-h);
@@ -386,7 +405,7 @@
   /* ---------- Explore: a popover mega-menu ---------- */
   .explore-pop {
     position: fixed;
-    inset: 84px auto auto 50%;
+    inset: calc(84px + var(--safe-top)) auto auto 50%;
     translate: -50% 0;
     inline-size: min(580px, 100% - 24px);
     margin: 0;
@@ -420,7 +439,7 @@
   .tab-bar { display: none; }
   @media (max-width: 860px) {
     body { padding-block-end: 96px; }
-    .nav { inset-block-start: 8px; margin-top: 8px; min-block-size: 56px; padding: 6px 8px 6px 14px; }
+    .nav { inset-block-start: calc(8px + var(--safe-top)); margin-top: 8px; min-block-size: 56px; padding: 6px 8px 6px 14px; }
     .brand-logo { block-size: 38px; }
     .nav-search { flex: 0 0 auto; margin-inline-start: auto; inline-size: 40px; padding: 0; justify-content: center; border-color: transparent; background: transparent; }
     .nav-search-text, .nav-search kbd { display: none; }
@@ -1694,7 +1713,7 @@
   .cap-stars .star { padding: 2px; }
 
   /* ---------- live preview ---------- */
-  .cap-aside { position: sticky; inset-block-start: calc(var(--nav-h) + 36px); }
+  .cap-aside { position: sticky; inset-block-start: calc(var(--nav-h) + 36px + var(--safe-top)); }
   .cap-aside-label { font: 500 .68rem var(--font-mono); letter-spacing: .14em; text-transform: uppercase; color: var(--text-3); margin-block-end: 12px; }
   .cap-preview .entry-card { pointer-events: none; }
   .cap-preview .entry-card-link { grid-template-columns: 1fr; padding: 12px; }
