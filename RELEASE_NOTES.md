@@ -4,6 +4,31 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-11-21 (nineteenth release) — A new logo
+
+### What changed for you
+- **8w/me has a new logo.** The wordmark on the sign-in page, the landing page and the headers, the small "8" mark (used on the memory graph), and the icon you get when you add 8w/me to a phone's home screen are the new artwork, in light and dark.
+- **Nothing else changes.** Every picture is the same size on screen as before, so no page moves. Your journal, entries, photos and settings are untouched.
+- **If you already added 8w/me to your home screen**, the old icon may stay until you remove it and add it again; your phone decides when it refreshes.
+
+### Under the hood
+- Nine image files replaced, with the same pixel sizes as the old ones; no code, database or setting changed.
+
+### Database
+- None.
+
+### Known gaps, not changed in this release
+- The Android and iPhone apps still carry their old icons and start-up screens; they are rebuilt separately.
+- There is no backup of the production database.
+
+### How it was checked
+- Every new file has the same pixel width and height as the file it replaces. The sign-in page was opened in light and dark in Chrome and the new wordmark showed in both. The automated tests run by the push gate pass.
+
+### If something looks wrong
+- Netlify: Deploys, pick the 2026-11-16 deploy, Publish deploy. Nothing in the database needs undoing.
+
+---
+
 ## 2026-11-16 (eighteenth release) — Every stored photo and file is now checked, and a picture's hidden details are removed
 
 ### What changed for you
