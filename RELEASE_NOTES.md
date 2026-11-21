@@ -4,6 +4,31 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-11-21 (twentieth release) — The page no longer sits under the phone's clock
+
+### What changed for you
+- **In the iPhone and Android apps, the top bar and the page now start below the clock, the notch and the Dynamic Island.** Before, the logo and the "Get started" button were drawn underneath them. A soft frosted strip now sits behind the clock, so the page no longer slides under it when you scroll.
+- **Nothing changes in a web browser or on a computer.** The new spacing is exactly zero wherever there is no status bar to clear, and every page was measured to confirm it.
+
+### Under the hood
+- One stylesheet change (`css/style.css`): a single "room for the status bar" value, used by the page, the top bar, the Explore menu and the side column of the entry page. It reads the phone's own value, and also the value the Android app supplies, because the Android web view reports its status bar that way.
+
+### Database
+- None.
+
+### Known gaps, not changed in this release
+- Checked in the iPhone simulator (the app pointed at a local copy) and in Chrome with a simulated notch on 6 pages; not yet seen on a real iPhone or on any Android phone or emulator.
+- The space above the bottom tab bar on Android is not changed here.
+- There is no backup of the production database.
+
+### How it was checked
+- 724 automated tests pass (1 skipped as before). In Chrome, with a simulated 59-pixel status bar, the top bar moved from 8 to 67 pixels and stayed below the bar while scrolling; with no status bar nothing moved. Six pages (entries, profile, new entry, where should we eat, agreement, help) all start below the bar. In the iPhone simulator the landing page and a scrolled page were compared before and after the change.
+
+### If something looks wrong
+- Netlify: Deploys, pick the earlier deploy (the nineteenth release), Publish deploy. Nothing in the database needs undoing.
+
+---
+
 ## 2026-11-21 (nineteenth release) — A new logo
 
 ### What changed for you
