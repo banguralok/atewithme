@@ -2,13 +2,22 @@
 
     python3 scripts/compare_structure.py beta.json prod.json
     python3 scripts/compare_structure.py beta.json prod.json --ignore-test-kit
+    python3 scripts/compare_structure.py beta.json prod.json --ignore-test-kit --ignore-hackathon
+
+--ignore-hackathon leaves out objects of the unrelated hackathon apps that share the beta stage for now (public.tw_* tables and
+anything else whose name starts with tw_; see "Unrelated projects on the beta stage" in supabase/ENVIRONMENTS.md). They are not
+part of 8w/me and are not drift. It is off by default, so nothing is hidden unless you ask.
 
 Each file is the single value returned by supabase/ci/structure_fingerprint.sql (run read-only on that project). Prints, for each
 category, what is only in the first, what is only in the second. Exit status 0 when they are identical, 1 when they differ
 (so it can gate a release), 2 on a usage problem. Secrets and row data are not in the files, only the shape.
 """
 import json
+import re
 import sys
+
+# a name that starts with tw_ (TerraWatch) and is not the tail of a longer word: public.tw_orgs, tw_orgs.id ... but not "network_"
+HACKATHON = re.compile(r'(?<![A-Za-z0-9])tw_[a-z0-9_]+')
 
 
 def load(path):
@@ -34,12 +43,16 @@ def main(argv):
         return 2
     a, b = load(args[0]), load(args[1])
     ignore_kit = '--ignore-test-kit' in argv
+    ignore_hack = '--ignore-hackathon' in argv
     differ = 0
     for cat in sorted(set(a) | set(b)):
         ia, ib = a.get(cat, []), b.get(cat, [])
         if ignore_kit:
             ia = [x for x in ia if 'test_harness' not in x]
             ib = [x for x in ib if 'test_harness' not in x]
+        if ignore_hack:
+            ia = [x for x in ia if not HACKATHON.search(x)]
+            ib = [x for x in ib if not HACKATHON.search(x)]
         only_a = sorted(set(ia) - set(ib))
         only_b = sorted(set(ib) - set(ia))
         if not only_a and not only_b:

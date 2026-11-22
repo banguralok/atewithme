@@ -35,6 +35,15 @@ select test_harness.perf('label');       -- journal-query speed on 12,000 synthe
 
 Each call creates throw-away data and rolls itself back. Lines start `PASS`, `FAIL`, `KNOWN` (a documented bug, not counted as a failure) or `INFO`.
 
+## Unrelated projects on the beta stage (temporary)
+
+The beta stage database also holds objects of **two unrelated hackathon projects** (TerraWatch and KaraChair) that are not part of 8w/me and are not ours to change. Production has none of them (checked read-only against the production migration list on 2026-11-22).
+
+- **What is there:** seven tables, `public.tw_orgs`, `tw_members`, `tw_sessions`, `tw_missions`, `tw_volunteers`, `tw_volunteer_logs`, `tw_password_resets`, and eight migrations in the beta migration history that are not in this repository: `terrawatch_volunteer_logs`, `terrawatch_rate_limit_definer`, `terrawatch_orgs_volunteers_access`, `terrawatch_volunteer_email_signin`, `terrawatch_volunteer_accounts`, `karachair_photo_org_email_password_reset`, `karachair_org_invite_code_join`, `karachair_open_join_without_invite_code`. The KaraChair migrations create no table of their own, so they change TerraWatch's objects or shared functions; which ones has not been listed yet.
+- **Rules until they are moved:** do not drop, alter or "clean up" any of it, and do not run the load tests or the masked-data rebuild in a way that deletes people (the hackathon apps may sign in through the same `auth.users`). Treat their objects as not-drift: `python3 scripts/compare_structure.py beta.json prod.json --ignore-test-kit --ignore-hackathon` leaves out anything named `tw_*`. A function of theirs that a signed-in person can call will make the "reviewed list" check in the test kit fail on beta; when that happens, list them (`select proname from pg_proc where pronamespace = 'public'::regnamespace and prosecdef`), confirm which are theirs, and decide with the owner whether to exclude them in the kit or move them first.
+- **Plan:** the owner moves both projects to their own Supabase account later. Only after the owner confirms they work there is anything removed from beta, and only on the owner's explicit go.
+- **Why not a third project now:** the free plan allows two active projects per account (production and beta use both).
+
 ## Using the app against the beta stage in a browser
 
 ```bash
