@@ -128,6 +128,7 @@ as $$
     when 'continental' then 'continental' when 'other' then 'other'
     else null end   -- 'street-food' and any typed-in cuisine say nothing about the family
 $$;
+revoke all on function public.kg_meal_time(text, text), public.kg_occasion(text), public.kg_creator_type(text, text, text), public.kg_cuisine_family(text) from public, anon;
 grant execute on function public.kg_meal_time(text, text), public.kg_occasion(text), public.kg_creator_type(text, text, text), public.kg_cuisine_family(text) to authenticated;
 
 -- ---------- 3. the private link from a meal to a dish and a venue ----------
@@ -143,7 +144,10 @@ create table if not exists public.entry_resolutions (
   resolved_place_key text,        -- the place text, city, position and type that were looked at
   resolver_version   smallint not null default 1,
   resolved_at        timestamptz not null default now(),
-  constraint entry_resolutions_dish_chk check ((canonical_dish_id is null) = (dish_confidence is null) or dish_method = 'user')
+  -- a recognised dish always has a confidence. The reverse is allowed on purpose: if a dish is ever deleted from the reference list the
+  -- foreign key above clears canonical_dish_id and the old confidence stays, and the meal drops out of every dish number (they all
+  -- require canonical_dish_id) until it is resolved again (kg_backfill_resolutions with p_force, or the dish text changes).
+  constraint entry_resolutions_dish_chk check (canonical_dish_id is null or dish_confidence is not null)
 );
 create index if not exists entry_resolutions_dish_idx on public.entry_resolutions (canonical_dish_id) where canonical_dish_id is not null;
 create index if not exists entry_resolutions_venue_idx on public.entry_resolutions (venue_id) where venue_id is not null;

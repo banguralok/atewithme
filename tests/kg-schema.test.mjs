@@ -94,3 +94,35 @@ test('the beta test kit pins the new callable functions', () => {
     assert.ok(new RegExp(`[,']${name}[,']`).test(KIT), `kit lost: ${name}`);
   }
 });
+
+// ---- found by running the migrations on the beta stage (2026-11-22) ----
+
+test('the normaliser\'s letter table is aligned: every accented letter maps to its own base letter (a shifted table silently turned ő into s)', () => {
+  const m = L1.match(/translate\(lower\(coalesce\(p, ''\)\),\s*'([^']+)',\s*'([^']+)'\)/);
+  assert.ok(m, 'the translate call is still there');
+  const [from, to] = [[...m[1]], [...m[2]]];
+  assert.equal(from.length, to.length, 'both lists have the same number of letters');
+  const expected = { a: 'áàâäãåāăą', c: 'çćč', d: 'ď', e: 'éèêëēėęě', i: 'íìîïīįı', n: 'ñńň', o: 'óòôöõøōő', s: 'śšş', t: 'ť', u: 'úùûüūůűų', y: 'ýÿ', z: 'źżž' };
+  for (const [base, letters] of Object.entries(expected)) {
+    for (const ch of letters) assert.equal(to[from.indexOf(ch)], base, `${ch} must become ${base}`);
+  }
+});
+
+test('a dish can be deleted from the reference list: the resolution check allows a cleared dish with an old confidence', () => {
+  assert.match(L3, /constraint entry_resolutions_dish_chk check \(canonical_dish_id is null or dish_confidence is not null\)/);
+  assert.doesNotMatch(code(L3), /\(canonical_dish_id is null\) = \(dish_confidence is null\)/, 'the old rule made deleting a dish fail');
+});
+
+test('the pure helper functions are for signed-in people only (they were open to the signed-out)', () => {
+  assert.match(L1, /revoke all on function public\.kg_norm\(text\) from public, anon;/);
+  assert.match(L2, /revoke all on function public\.kg_geohash\(double precision, double precision, integer\) from public, anon;/);
+  assert.match(L2, /revoke all on function public\.kg_distance_m\(double precision, double precision, double precision, double precision\) from public, anon;/);
+  assert.match(L3, /revoke all on function public\.kg_meal_time\(text, text\), public\.kg_occasion\(text\), public\.kg_creator_type\(text, text, text\), public\.kg_cuisine_family\(text\) from public, anon;/);
+});
+
+test('the beta test kit runs the knowledge-graph checks inside the matrix and lets the reference tables be readable', () => {
+  assert.match(KIT, /create or replace function test_harness\.kg_checks\(\)/);
+  assert.match(KIT, /v_rep := v_rep \|\| test_harness\.kg_checks\(\);/, 'run_matrix calls the knowledge-graph checks');
+  assert.match(KIT, /c\.relname not in \('kg_sources', 'canonical_ingredients', 'canonical_dishes', 'dish_ingredients', 'dish_components', 'dish_aliases', 'kg_dish_terms', 'venues', 'venue_menu_items'\)/);
+  assert.match(KIT, /the reference tables link to no person/, 'and that those tables name no person is checked instead');
+});
