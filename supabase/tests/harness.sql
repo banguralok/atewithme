@@ -84,7 +84,485 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:1d5b950f3f0101f2'::text $k$;
+language sql immutable as $k$ select 'sha256:119cc9e59ef6edbb'::text $k$;
+
+-- Runs one statement as the current role and says how it went: 'ok' or 'ERR:<sqlstate>'. Used by kg_checks() for attempts made as the
+-- database owner (the people-level attempts go through as_user).
+create or replace function test_harness.try(p_sql text) returns text
+language plpgsql as $t$
+begin
+  begin
+    execute p_sql;
+    return 'ok';
+  exception when others then
+    return 'ERR:' || sqlstate;
+  end;
+end
+$t$;
+
+-- The knowledge graph (migrations 058 to 060): reference data is read-only to the app, venues are public or private, the resolver
+-- never blocks a save, companions are connections only, and the community numbers need three different households per slice.
+-- run_matrix() calls this; it can also be run on its own (select test_harness.kg_checks();). It builds its own people and data and
+-- throws them away. A failing line here is a rule of the graph that no longer holds, never a thing to soften.
+create or replace function test_harness.kg_checks() returns text
+language plpgsql as $kg$
+declare
+  h1 constant uuid := 'b8000000-0000-4000-8000-000000000001';   -- five households
+  h2 constant uuid := 'b8000000-0000-4000-8000-000000000002';
+  h3 constant uuid := 'b8000000-0000-4000-8000-000000000003';
+  h4 constant uuid := 'b8000000-0000-4000-8000-000000000004';
+  h5 constant uuid := 'b8000000-0000-4000-8000-000000000005';
+  o  constant uuid := 'b8000000-0000-4000-8000-000000000006';   -- a stranger to all of them
+  cp constant uuid := 'b8000000-0000-4000-8000-000000000007';   -- a connection of h1
+  ad constant uuid := 'b8000000-0000-4000-8000-000000000008';   -- an admin
+  ea constant uuid := 'e9000000-0000-4000-8000-000000000001';   -- h1: the dish at the first venue, written like an old entry ("Birthday")
+  ep constant uuid := 'e9000000-0000-4000-8000-000000000002';   -- h1: the same dish inside a sentence
+  eh constant uuid := 'e9000000-0000-4000-8000-000000000003';   -- h1: the same dish at home
+  es constant uuid := 'e9000000-0000-4000-8000-000000000004';   -- h1: at someone else's place
+  eg constant uuid := 'e9000000-0000-4000-8000-000000000005';   -- h1: found by position and a nearly right name
+  ed constant uuid := 'e9000000-0000-4000-8000-000000000006';   -- h1: a draft with nothing in it
+  ex constant uuid := 'e9000000-0000-4000-8000-000000000007';   -- h1: a one-word dish
+  eb constant uuid := 'e9000000-0000-4000-8000-000000000008';   -- h2: the dish at the first venue
+  ec constant uuid := 'e9000000-0000-4000-8000-000000000009';   -- h3: the dish at the first venue
+  e4 constant uuid := 'e9000000-0000-4000-8000-00000000000a';   -- h4: the dish at the first venue
+  e5 constant uuid := 'e9000000-0000-4000-8000-00000000000b';   -- h5: the dish at home
+  eu constant uuid := 'e9000000-0000-4000-8000-00000000000c';   -- h5: a dish the person corrects
+  d1 uuid; d2 uuid; dpar uuid; dvar uuid; dx uuid;
+  v1 uuid; v2 uuid; v3 uuid; vp uuid;
+  v_rep text := '';
+  v_got text;
+  v_door text;
+  v_door2 text;
+  n_before bigint;
+  n_free bigint;
+begin
+  perform test_harness.assert_beta();
+  begin   -- everything in here is undone by the exception at the bottom
+    insert into auth.users (id) values (h1), (h2), (h3), (h4), (h5), (o), (cp), (ad);
+    insert into public.admins (user_id) values (ad);
+
+    -- ---------- reference data (as the database owner: only migrations and the service role write it) ----------
+    insert into public.canonical_dishes (slug, name, cuisine_region, cuisine_family, course_type, source, licence) values
+      ('kgt-pulao',   'Kgtest Pulao',        null,       'indian', 'dish',     'curated', 'internal'),
+      ('kgt-murgh',   'Kgtest Murgh Masala', 'Punjabi',  'indian', 'dish',     'curated', 'internal'),
+      ('kgt-dal',     'Kgtest Dal Masala',   'Punjabi',  'indian', 'dish',     'curated', 'internal'),
+      ('kgt-kadhi-p', 'Kgtest Kadhi',        'Punjabi',  'indian', 'dish',     'curated', 'internal'),
+      ('kgt-kadhi-g', 'Kgtest Kadhi',        'Gujarati', 'indian', 'dish',     'curated', 'internal'),
+      ('kgt-oneword', 'Kgteaz',              null,       'other',  'beverage', 'curated', 'internal');
+    insert into public.canonical_dishes (slug, name, cuisine_region, cuisine_family, course_type, parent_dish_id, source, licence)
+      select 'kgt-sindhi-pulao', 'Kgtest Sindhi Pulao', 'Sindhi', 'indian', 'dish', id, 'curated', 'internal'
+        from public.canonical_dishes where slug = 'kgt-pulao';
+    select id into d1   from public.canonical_dishes where slug = 'kgt-murgh';
+    select id into d2   from public.canonical_dishes where slug = 'kgt-dal';
+    select id into dpar from public.canonical_dishes where slug = 'kgt-pulao';
+    select id into dvar from public.canonical_dishes where slug = 'kgt-sindhi-pulao';
+    select id into dx   from public.canonical_dishes where slug = 'kgt-oneword';
+    insert into public.dish_aliases (dish_id, alias, language, kind, source, licence) values
+      (d1, 'Kgtest Makhani Murg', 'hi', 'transliteration', 'curated', 'internal');
+
+    insert into public.venues (name, venue_type, latitude, longitude, neighborhood, city, country, created_via) values
+      ('Kgtest Spice Route',   'restaurant', 40.5187, -74.4121, 'Kgtest Heights', 'Kgtestville', 'US', 'curated'),
+      ('Kgtest Spice Garden',  'restaurant', 40.5290, -74.4300, 'Kgtest Heights', 'Kgtestville', 'US', 'curated'),
+      ('Kgtest Tandoor House', 'dhaba',      40.5400, -74.4500, 'Kgtest Heights', 'Kgtestville', 'US', 'curated'),
+      ('Kgtest Twin Dhaba',    'dhaba',      40.6000, -74.5000, null,             'Kgtestville', 'US', 'curated'),
+      ('Kgtest Twin Dhaba',    'dhaba',      40.6100, -74.5100, null,             'Kgtestville', 'US', 'curated');
+    select id into v1 from public.venues where name = 'Kgtest Spice Route';
+    select id into v2 from public.venues where name = 'Kgtest Spice Garden';
+    select id into v3 from public.venues where name = 'Kgtest Tandoor House';
+
+    -- ---------- 058: the reference tables ----------
+    v_rep := v_rep
+      || test_harness.line('kg 058: the reference tables have no write right for the app and no right at all for the signed-out',
+           (select string_agg(t || ':' || has_table_privilege('authenticated', 'public.' || t, 'insert,update,delete,truncate')::text || '/'
+                                       || has_table_privilege('anon', 'public.' || t, 'select,insert,update,delete,truncate')::text, ',' order by t)
+              from unnest(array['kg_sources', 'canonical_ingredients', 'canonical_dishes', 'dish_ingredients', 'dish_components', 'dish_aliases']) t),
+           'canonical_dishes:false/false,canonical_ingredients:false/false,dish_aliases:false/false,dish_components:false/false,dish_ingredients:false/false,kg_sources:false/false')
+      || test_harness.line('kg 058: a signed-in person can read the dish list', test_harness.as_user(h1, 'authenticated',
+           $q$select count(*)::text from public.canonical_dishes where slug like 'kgt-%'$q$), '7')
+      || test_harness.line('kg 058: ...but cannot add a dish', test_harness.as_user(h1, 'authenticated',
+           $q$with i as (insert into public.canonical_dishes (slug, name, course_type, source, licence) values ('kgt-hack', 'Kgtest Hack', 'dish', 'curated', 'internal') returning 1) select count(*)::text from i$q$), 'ERR:42501')
+      || test_harness.line('kg 058: ...or change one', test_harness.as_user(h1, 'authenticated',
+           $q$with u as (update public.canonical_dishes set name = 'Hijacked' returning 1) select count(*)::text from u$q$), 'ERR:42501')
+      || test_harness.line('kg 058: ...or delete one', test_harness.as_user(h1, 'authenticated',
+           $q$with u as (delete from public.canonical_dishes returning 1) select count(*)::text from u$q$), 'ERR:42501')
+      || test_harness.line('kg 058: a signed-out person cannot read the dish list', test_harness.as_user(null, 'anon',
+           $q$select count(*)::text from public.canonical_dishes$q$), 'ERR:42501')
+      || test_harness.line('kg 058: licence: a source other than FoodOn, curated or llm_curated cannot be registered (FKG.in stays out)',
+           test_harness.try($q$insert into public.kg_sources (id, name, licence, attribution) values ('fkg_in', 'FKG.in', 'CC-BY-NC-ND-4.0', 'x')$q$), 'ERR:23514')
+      || test_harness.line('kg 058: licence: a FoodOn row must say CC-BY-4.0',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence) values ('kgt-lic1', 'Kgtest Lic1', 'dish', 'foodon', 'internal')$q$), 'ERR:23514')
+      || test_harness.line('kg 058: licence: a non-commercial licence on a FoodOn row is refused',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence) values ('kgt-lic2', 'Kgtest Lic2', 'dish', 'foodon', 'CC-BY-NC-4.0')$q$), 'ERR:23514')
+      || test_harness.line('kg 058: licence: a curated row must say internal',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence) values ('kgt-lic3', 'Kgtest Lic3', 'dish', 'curated', 'CC-BY-4.0')$q$), 'ERR:23514')
+      || test_harness.line('kg 058: licence: a FoodOn identifier must be a FoodOn address',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence, foodon_uri) values ('kgt-lic4', 'Kgtest Lic4', 'dish', 'foodon', 'CC-BY-4.0', 'http://example.org/FOODON_1')$q$), 'ERR:23514')
+      || test_harness.line('kg 058: licence: a proper FoodOn row is accepted (so the guard is not just refusing everything)',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence, foodon_uri) values ('kgt-lic5', 'Kgtest Lic5', 'dish', 'foodon', 'CC-BY-4.0', 'http://purl.obolibrary.org/obo/FOODON_00001234')$q$), 'ok')
+      || test_harness.line('kg 058: licence: a curated ingredient cannot carry a FoodOn identifier unless it says who mapped it',
+           test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, foodon_uri) values ('kgt-i0', 'Kgtest I0', 'plant', true, true, true, false, 'curated', 'internal', 'http://purl.obolibrary.org/obo/FOODON_00009999')$q$), 'ERR:23514')
+      || test_harness.line('kg 058: ...and with the mapper named it is accepted',
+           test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, foodon_uri, external_ids) values ('kgt-i0', 'Kgtest I0', 'plant', true, true, true, false, 'curated', 'internal', 'http://purl.obolibrary.org/obo/FOODON_00009999', '{"foodon_mapped_by":"a person"}')$q$), 'ok')
+      || test_harness.line('kg 058: diet flags: a vegan dairy ingredient is refused',
+           test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, allergens, vegetarian, vegan, gluten_free, jain, source, licence) values ('kgt-i1', 'Kgtest I1', 'dairy', '{dairy}', true, true, true, false, 'curated', 'internal')$q$), 'ERR:23514')
+      || test_harness.line('kg 058: diet flags: a vegan thing that is not vegetarian is refused',
+           test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence) values ('kgt-i2', 'Kgtest I2', 'plant', false, true, true, false, 'curated', 'internal')$q$), 'ERR:23514')
+      || test_harness.line('kg 058: diet flags: a seafood ingredient that is vegetarian is refused',
+           test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence) values ('kgt-i3', 'Kgtest I3', 'seafood', true, false, true, false, 'curated', 'internal')$q$), 'ERR:23514')
+      || test_harness.line('kg 058: diet flags: a Jain egg is refused',
+           test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence) values ('kgt-i4', 'Kgtest I4', 'egg', true, false, true, true, 'curated', 'internal')$q$), 'ERR:23514')
+      || test_harness.line('kg 058: diet flags: a gluten ingredient that is gluten-free is refused',
+           test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, allergens, vegetarian, vegan, gluten_free, jain, source, licence) values ('kgt-i5', 'Kgtest I5', 'plant', '{gluten}', true, true, true, false, 'curated', 'internal')$q$), 'ERR:23514')
+      || test_harness.line('kg 058: diet flags: a plain vegan ingredient is accepted',
+           test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence) values ('kgt-i6', 'Kgtest I6', 'plant', true, true, true, true, 'curated', 'internal')$q$), 'ok')
+      || test_harness.line('kg 058: the same dish name twice in one region is refused',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, cuisine_region, course_type, source, licence) values ('kgt-kadhi-p2', 'kgtest kadhi', 'Punjabi', 'dish', 'curated', 'internal')$q$), 'ERR:23505')
+      || test_harness.line('kg 058: the normaliser folds accents, reads & as and, and drops punctuation',
+           public.kg_norm('Crème Brûlée & Kőfta Žž Ñandú Paneer-Tikka''s'), 'creme brulee and kofta zz nandu paneer tikkas')
+      || test_harness.line('kg 058: ...every accented letter in its table turns into its own base letter',
+           (select count(*)::text from (values ('áàâäãåāăą', 'a'), ('çćč', 'c'), ('ď', 'd'), ('éèêëēėęě', 'e'), ('íìîïīįı', 'i'), ('ñńň', 'n'), ('óòôöõøōő', 'o'),
+                                               ('śšş', 's'), ('ť', 't'), ('úùûüūůűų', 'u'), ('ýÿ', 'y'), ('źżž', 'z')) g(chars, base)
+              cross join lateral regexp_split_to_table(g.chars, '') as s(ch) where public.kg_norm(s.ch) <> g.base), '0')
+      || test_harness.line('kg 058: ...letters of other scripts are left alone', public.kg_norm('मुर्ग मखनी'), 'मुर्ग मखनी')
+      || test_harness.line('kg 058: ...text with no letters in it is nothing', coalesce(public.kg_norm('!! ?'), 'NULL'), 'NULL')
+      || test_harness.line('kg 058: search: an exact name', (select method || ':' || score from public.kg_search_dishes('kgtest murgh masala', 5) where slug = 'kgt-murgh'), 'exact:1.00')
+      || test_harness.line('kg 058: search: an alias counts as an exact name', (select method || ':' || score from public.kg_search_dishes('Kgtest Makhani Murg', 5) where slug = 'kgt-murgh'), 'exact:1.00')
+      || test_harness.line('kg 058: search: a multi-word name inside a sentence', (select method from public.kg_search_dishes('had kgtest murgh masala with naan', 5) where slug = 'kgt-murgh'), 'phrase')
+      || test_harness.line('kg 058: search: a one-word name inside a sentence finds nothing', (select count(*)::text from public.kg_search_dishes('I had kgteaz and biscuits', 5) where slug = 'kgt-oneword'), '0')
+      || test_harness.line('kg 058: search: a typo is found, as a fuzzy match', (select method from public.kg_search_dishes('kgtest murg masala', 5) where slug = 'kgt-murgh'), 'fuzzy')
+      || test_harness.line('kg 058: match: two dishes with one name in two regions means not sure', (select count(*)::text from public.kg_match_dish('kgtest kadhi')), '0')
+      || test_harness.line('kg 058: match: a clear phrase match is accepted', (select method || ':' || (confidence >= 0.80)::text from public.kg_match_dish('kgtest murgh masala with naan')), 'phrase:true')
+      || test_harness.line('kg 058: match: a weak fuzzy match is not accepted', (select count(*)::text from public.kg_match_dish('kgtest murg masala')), '0')
+      || test_harness.line('kg 058: expand: a variant gives itself and its parent',
+           (select string_agg(d.slug || ':' || x.relation, ',' order by d.slug) from public.kg_expand_dishes(array[dvar]) x join public.canonical_dishes d on d.id = x.dish_id), 'kgt-pulao:parent,kgt-sindhi-pulao:self')
+      || test_harness.line('kg 058: expand: a parent gives itself and its variants',
+           (select string_agg(d.slug || ':' || x.relation, ',' order by d.slug) from public.kg_expand_dishes(array[dpar]) x join public.canonical_dishes d on d.id = x.dish_id), 'kgt-pulao:self,kgt-sindhi-pulao:variant')
+      || test_harness.line('kg 058: search can be called signed in', test_harness.as_user(h1, 'authenticated', $q$select count(*)::text from public.kg_search_dishes('kgtest murgh masala') where slug = 'kgt-murgh'$q$), '1')
+      || test_harness.line('kg 058: ...and not signed out', test_harness.as_user(null, 'anon', $q$select count(*)::text from public.kg_search_dishes('kgtest murgh masala')$q$), 'ERR:42501');
+
+    -- ---------- 059: venues ----------
+    v_rep := v_rep
+      || test_harness.line('kg 059: a geohash matches the published test values', public.kg_geohash(57.64911, 10.40744, 11) || '/' || public.kg_geohash(42.605, -5.603, 5), 'u4pruydqqvj/ezs42')
+      || test_harness.line('kg 059: ...and a position out of range has none', coalesce(public.kg_geohash(91, 0, 7), 'NULL'), 'NULL')
+      || test_harness.line('kg 059: a distance is right (Paris to London, metres)', round(public.kg_distance_m(48.8566, 2.3522, 51.5074, -0.1278))::text, '343556')
+      || test_harness.line('kg 059: a public venue cannot be somebody''s home',
+           test_harness.try($q$insert into public.venues (name, venue_type, created_via) values ('Kgtest Home Public', 'home_kitchen', 'curated')$q$), 'ERR:23514')
+      || test_harness.line('kg 059: a public venue cannot say it was created by an owner',
+           test_harness.try($q$insert into public.venues (name, venue_type, created_via) values ('Kgtest Fake Owner', 'cafe', 'owner')$q$), 'ERR:23514')
+      || test_harness.line('kg 059: a private venue cannot carry an outside place id',
+           test_harness.try(format($q$insert into public.venues (owner_id, name, venue_type, created_via, google_place_id) values (%L, 'Kgtest P', 'cafe', 'owner', 'g1')$q$, h1)), 'ERR:23514')
+      || test_harness.line('kg 059: an outside place id is unique among public venues',
+           test_harness.try($q$insert into public.venues (name, venue_type, created_via, google_place_id) values ('Kgtest G1', 'cafe', 'curated', 'kgt-g'), ('Kgtest G2', 'cafe', 'curated', 'kgt-g')$q$), 'ERR:23505')
+      || test_harness.line('kg 059: a person can add their own private venue', test_harness.as_user(h1, 'authenticated',
+           format($q$with i as (insert into public.venues (owner_id, name, venue_type, created_via, city) values (%L, 'Kgtest Home Kitchen', 'home_kitchen', 'owner', 'Kgtestville') returning 1) select count(*)::text from i$q$, h1)), '1');
+    select id into vp from public.venues where owner_id = h1 and name = 'Kgtest Home Kitchen';
+    v_rep := v_rep
+      || test_harness.line('kg 059: ...nobody else can see it', test_harness.as_user(h2, 'authenticated',
+           $q$select count(*)::text from public.venues where name = 'Kgtest Home Kitchen'$q$), '0')
+      || test_harness.line('kg 059: ...the owner sees it and the public ones', test_harness.as_user(h1, 'authenticated',
+           $q$select count(*)::text from public.venues where name like 'Kgtest%'$q$), '6')
+      || test_harness.line('kg 059: ...a person cannot add a venue in somebody else''s name', test_harness.as_user(h2, 'authenticated',
+           format($q$with i as (insert into public.venues (owner_id, name, venue_type, created_via) values (%L, 'Kgtest Z', 'cafe', 'owner') returning 1) select count(*)::text from i$q$, h1)), 'ERR:42501')
+      || test_harness.line('kg 059: ...nor a public one', test_harness.as_user(h2, 'authenticated',
+           $q$with i as (insert into public.venues (name, venue_type, created_via) values ('Kgtest Z', 'cafe', 'owner') returning 1) select count(*)::text from i$q$), 'ERR:42501')
+      || test_harness.line('kg 059: ...nor write an outside place id', test_harness.as_user(h1, 'authenticated',
+           format($q$with i as (insert into public.venues (owner_id, name, venue_type, created_via, google_place_id) values (%L, 'Kgtest Z', 'cafe', 'owner', 'g9') returning 1) select count(*)::text from i$q$, h1)), 'ERR:42501')
+      || test_harness.line('kg 059: ...nor change a public venue', test_harness.as_user(h1, 'authenticated',
+           $q$with u as (update public.venues set name = 'Hijacked' where owner_id is null returning 1) select count(*)::text from u$q$), '0')
+      || test_harness.line('kg 059: ...nor delete one', test_harness.as_user(h1, 'authenticated',
+           $q$with u as (delete from public.venues where owner_id is null returning 1) select count(*)::text from u$q$), '0')
+      || test_harness.line('kg 059: ...nor hand their own to someone else', test_harness.as_user(h1, 'authenticated',
+           format($q$with u as (update public.venues set owner_id = %L where owner_id = %L returning 1) select count(*)::text from u$q$, h2, h1)), 'ERR:42501')
+      || test_harness.line('kg 059: ...but can rename their own', test_harness.as_user(h1, 'authenticated',
+           format($q$with u as (update public.venues set name = 'Kgtest Home Kitchen' where owner_id = %L returning 1) select count(*)::text from u$q$, h1)), '1')
+      || test_harness.line('kg 059: the geohash is filled in by the database', (select geohash from public.venues where id = v1), 'dr5nd8n')
+      || test_harness.line('kg 059: the app can write only these columns of a venue (no outside place id, no flag that makes it public)',
+           (select string_agg(attname, ',' order by attnum) from pg_attribute where attrelid = 'public.venues'::regclass and attnum > 0 and not attisdropped and has_column_privilege('authenticated', 'public.venues', attname, 'insert'))
+           || ' / ' || (select string_agg(attname, ',' order by attnum) from pg_attribute where attrelid = 'public.venues'::regclass and attnum > 0 and not attisdropped and has_column_privilege('authenticated', 'public.venues', attname, 'update')),
+           'owner_id,name,venue_type,latitude,longitude,neighborhood,city,country,created_via / name,venue_type,latitude,longitude,neighborhood,city,country,is_active,updated_at')
+      || test_harness.line('kg 059: a person is limited to 100 private venues', (
+           select test_harness.try('insert into public.venues (owner_id, name, venue_type, created_via) select ' || quote_literal(h5) || ', ''Kgtest Cap '' || g, ''home_kitchen'', ''owner'' from generate_series(1, 100) g')
+             || '/' || test_harness.as_user(h5, 'authenticated',
+                format($q$with i as (insert into public.venues (owner_id, name, venue_type, created_via) values (%L, 'Kgtest Cap 101', 'home_kitchen', 'owner') returning 1) select count(*)::text from i$q$, h5))), 'ok/ERR:23514');
+    delete from public.venues where owner_id = h5;
+    insert into public.venue_menu_items (venue_id, canonical_dish_id, item_name) values (v1, d1, 'Kgtest Murgh Masala'), (vp, d1, 'Kgtest Murgh Masala');
+    insert into public.venues (owner_id, name, venue_type, created_via, city) values (h2, 'Kgtest H2 Home', 'home_kitchen', 'owner', 'Kgtestville');
+    v_rep := v_rep
+      || test_harness.line('kg 059: menu items follow the venue: a public one is visible to a stranger, a private one is not', test_harness.as_user(o, 'authenticated',
+           $q$select count(*)::text from public.venue_menu_items$q$) || '/' || test_harness.as_user(h1, 'authenticated', $q$select count(*)::text from public.venue_menu_items$q$), '1/2')
+      || test_harness.line('kg 059: ...and the app cannot write a menu', has_table_privilege('authenticated', 'public.venue_menu_items', 'insert,update,delete,truncate')::text, 'false')
+      || test_harness.line('kg 059: a place name and city find one public venue', (select method || ':' || confidence from public.kg_resolve_venue('Kgtest Spice Route', 'Kgtestville', null, null, null)), 'name_city:0.95')
+      || test_harness.line('kg 059: two venues with the same name in a city mean not sure', (select count(*)::text from public.kg_resolve_venue('Kgtest Twin Dhaba', 'Kgtestville', 40.6, -74.5, null)), '0')
+      || test_harness.line('kg 059: a nearly right name close by is found by position', (select method from public.kg_resolve_venue('Kgtest Spice Rout', 'Nowhere', 40.5188, -74.4122, null)), 'geo_name')
+      || test_harness.line('kg 059: ...but not when it is too far away', (select count(*)::text from public.kg_resolve_venue('Kgtest Spice Rout', 'Nowhere', 40.5300, -74.4121, null)), '0')
+      || test_harness.line('kg 059: a meal at home never matches a public venue', (select count(*)::text from public.kg_resolve_venue('Kgtest Spice Route', 'Kgtestville', 40.5187, -74.4121, 'home')), '0')
+      || test_harness.line('kg 059: ...nor a meal at someone else''s place', (select count(*)::text from public.kg_resolve_venue('Kgtest Spice Route', 'Kgtestville', 40.5187, -74.4121, 'someone-else')), '0')
+      || test_harness.line('kg 059: a private venue is never matched', (select count(*)::text from public.kg_resolve_venue('Kgtest Home Kitchen', 'Kgtestville', null, null, null)), '0');
+    update public.venues set is_active = false where id = v1;
+    v_rep := v_rep || test_harness.line('kg 059: a venue that is switched off is not matched', (select count(*)::text from public.kg_resolve_venue('Kgtest Spice Route', 'Kgtestville', null, null, null)), '0');
+    update public.venues set is_active = true where id = v1;
+
+    -- ---------- 060: a saved meal is recognised (by the trigger) ----------
+    insert into public.entries (id, owner_id, status, food, place_name, city, rating, ate_on, reason, place_type, meal_type, made_by, cuisine, would_eat_again) values
+      (ea, h1, 'complete', 'Kgtest Murgh Masala', 'Kgtest Spice Route', 'Kgtestville', 5, current_date, 'Birthday', 'restaurant', 'dinner', 'chef-restaurant', 'indian-restaurant', 'yes');
+    insert into public.entries (id, owner_id, status, food, place_name, city, rating, ate_on, reason, place_type) values
+      (ep, h1, 'complete', 'Kgtest Murgh Masala with naan', 'kgtest spice route', 'KGTESTVILLE', 5, current_date, 'birthday', 'restaurant'),
+      (eh, h1, 'complete', 'Kgtest Murgh Masala', 'Kgtest Spice Route', 'Kgtestville', 5, current_date, 'birthday', 'home'),
+      (es, h1, 'complete', 'Kgtest Murgh Masala', 'Kgtest Spice Route', 'Kgtestville', 5, current_date, 'birthday', 'someone-else');
+    insert into public.entries (id, owner_id, status, food, place_name, rating, ate_on, place_type, coords) values
+      (eg, h1, 'complete', 'Kgtest Dal Masala', 'Kgtest Spice Rout', 4, current_date, 'restaurant', '{"lat":40.5188,"lon":-74.4122}');
+    insert into public.entries (id, owner_id, status) values (ed, h1, 'draft');
+    insert into public.entries (id, owner_id, status, food, place_name, city, rating, ate_on, place_type) values
+      (ex, h1, 'complete', 'Kgteaz', 'Nowhere Kgtest', 'Kgtestville', 3, current_date, 'restaurant');
+    v_rep := v_rep
+      || test_harness.line('kg 060: a saved meal gets its dish and its venue', (select dish_method || ':' || dish_confidence || '/' || venue_method || ':' || venue_confidence from public.entry_resolutions where entry_id = ea), 'exact:1.00/name_city:0.95')
+      || test_harness.line('kg 060: ...a dish inside a sentence and a place in capitals', (select dish_method || ':' || dish_confidence || '/' || venue_method || ':' || venue_confidence from public.entry_resolutions where entry_id = ep), 'phrase:0.95/name_city:0.95')
+      || test_harness.line('kg 060: ...a meal at home gets its dish but never a venue', (select dish_method || '/' || venue_method || ':' || coalesce(venue_id::text, 'none') from public.entry_resolutions where entry_id = eh), 'exact/none:none')
+      || test_harness.line('kg 060: ...nor a meal at someone else''s place', (select venue_method || ':' || coalesce(venue_id::text, 'none') from public.entry_resolutions where entry_id = es), 'none:none')
+      || test_harness.line('kg 060: ...a venue can be found by position when the city is missing', (select dish_method || '/' || venue_method from public.entry_resolutions where entry_id = eg), 'exact/geo_name')
+      || test_harness.line('kg 060: ...a draft with nothing in it is kept, unresolved', (select dish_method || '/' || venue_method from public.entry_resolutions where entry_id = ed), 'none/none')
+      || test_harness.line('kg 060: ...the owner can read their resolutions, a stranger cannot', test_harness.as_user(h1, 'authenticated',
+           $q$select count(*)::text from public.entry_resolutions where entry_id::text like 'e9000000%'$q$) || '/' || test_harness.as_user(o, 'authenticated',
+           $q$select count(*)::text from public.entry_resolutions where entry_id::text like 'e9000000%'$q$), '7/0')
+      || test_harness.line('kg 060: ...and nobody can write one from the app', has_table_privilege('authenticated', 'public.entry_resolutions', 'insert,update,delete,truncate')::text || '/' || has_table_privilege('anon', 'public.entry_resolutions', 'select')::text, 'false/false')
+      || test_harness.line('kg 060: the meal log reads in the graph''s words (occasion, meal time, who made it, cuisine family, would order again)', test_harness.as_user(h1, 'authenticated',
+           format($q$select occasion || '/' || meal_time || '/' || creator_type || '/' || cuisine_family || '/' || would_order_again::text from public.kg_meal_facts where entry_id = %L$q$, ea)), 'birthday/dinner/restaurant_chef/indian/true')
+      || test_harness.line('kg 060: ...and a stranger sees none of it', test_harness.as_user(o, 'authenticated',
+           $q$select count(*)::text from public.kg_meal_facts where entry_id::text like 'e9000000%'$q$), '0')
+      || test_harness.line('kg 060: spice level must be 1 to 5', test_harness.try(format($q$update public.entries set spice_level = 6 where id = %L$q$, ea)) || '/' || test_harness.try(format($q$update public.entries set spice_level = 3 where id = %L$q$, ea)), 'ERR:23514/ok')
+      || test_harness.line('kg 060: the new column does not break reading the whole journal', test_harness.as_user(h1, 'authenticated', $q$select count(*)::text from (select * from public.entries) s$q$), '7')
+      || test_harness.line('kg 060: ...nor the journal check', test_harness.as_user(h1, 'authenticated', $q$select n::text from public.journal_digest()$q$), '7');
+
+    -- the resolver follows the text, keeps a person's correction, and never stops a save
+    insert into public.entries (id, owner_id, status, food, place_name, city, rating, ate_on, place_type) values
+      (eu, h5, 'complete', 'Kgtest Pulao', 'Nowhere Kgtest', 'Kgtestville', 4, current_date, 'restaurant');
+    v_got := test_harness.as_user(h5, 'authenticated', format($q$select public.kg_set_entry_dish(%L, %L)::text$q$, eu, dvar));
+    v_rep := v_rep
+      || test_harness.line('kg 060: a person can say which dish a meal was', v_got, '')
+      || test_harness.line('kg 060: ...it is recorded as theirs', (select dish_method || ':' || dish_confidence || ':' || (select slug from public.canonical_dishes where id = canonical_dish_id) from public.entry_resolutions where entry_id = eu), 'user:1.00:kgt-sindhi-pulao')
+      || test_harness.line('kg 060: a stranger cannot', test_harness.as_user(o, 'authenticated', format($q$select public.kg_set_entry_dish(%L, %L)::text$q$, eu, dvar)), 'ERR:42501')
+      || test_harness.line('kg 060: an unknown dish is refused', test_harness.as_user(h5, 'authenticated', format($q$select public.kg_set_entry_dish(%L, %L)::text$q$, eu, 'ffffffff-ffff-4fff-8fff-ffffffffffff'::uuid)), 'ERR:22023')
+      || test_harness.line('kg 060: a signed-out person cannot', test_harness.as_user(null, 'anon', format($q$select public.kg_set_entry_dish(%L, %L)::text$q$, eu, dvar)), 'ERR:42501');
+    update public.canonical_dishes set review_status = 'rejected' where id = d2;
+    v_rep := v_rep || test_harness.line('kg 060: a rejected dish is refused', test_harness.as_user(h5, 'authenticated', format($q$select public.kg_set_entry_dish(%L, %L)::text$q$, eu, d2)), 'ERR:22023');
+    update public.canonical_dishes set review_status = 'draft' where id = d2;
+    update public.entries set place_name = 'Kgtest Spice Route' where id = eu;
+    v_rep := v_rep || test_harness.line('kg 060: changing only the place keeps the person''s dish and looks at the venue again',
+      (select dish_method || ':' || (select slug from public.canonical_dishes where id = canonical_dish_id) || '/' || venue_method from public.entry_resolutions where entry_id = eu), 'user:kgt-sindhi-pulao/name_city');
+    update public.entries set food = 'Kgtest Dal Masala' where id = eu;
+    v_rep := v_rep || test_harness.line('kg 060: changing the dish text starts again', (select dish_method || ':' || (select slug from public.canonical_dishes where id = canonical_dish_id) from public.entry_resolutions where entry_id = eu), 'exact:kgt-dal');
+    perform public.kg_resolve_entry(eu, false);
+    v_got := test_harness.as_user(h5, 'authenticated', format($q$select public.kg_set_entry_dish(%L, null)::text$q$, eu));
+    v_rep := v_rep || test_harness.line('kg 060: the person can also say none of these', v_got || '/' ||
+      (select dish_method || ':' || coalesce(canonical_dish_id::text, 'none') from public.entry_resolutions where entry_id = eu), '/user:none');
+    update public.entries set food = 'Kgtest Pulao' where id = eu;
+    v_rep := v_rep || test_harness.line('kg 060: ...and a changed dish text clears that as well', (select dish_method || ':' || coalesce((select slug from public.canonical_dishes where id = canonical_dish_id), 'none') from public.entry_resolutions where entry_id = eu), 'exact:kgt-pulao');
+
+    begin   -- a broken resolver must not stop a meal from being saved (undone straight away, with the broken function)
+      create or replace function public.kg_match_dish(p_text text) returns table (dish_id uuid, method text, confidence numeric)
+      language plpgsql as $b$ begin raise exception 'boom'; end $b$;
+      insert into public.entries (id, owner_id, status, food, place_name, rating, ate_on) values ('e9000000-0000-4000-8000-0000000000ff', h5, 'complete', 'Kgtest Murgh Masala', 'x', 3, current_date);
+      v_got := 'saved:' || (select count(*) from public.entries where id = 'e9000000-0000-4000-8000-0000000000ff')::text
+                        || ' resolved:' || (select count(*) from public.entry_resolutions where entry_id = 'e9000000-0000-4000-8000-0000000000ff')::text;
+      raise exception 'UNDO_BOOM';
+    exception when others then
+      if sqlerrm <> 'UNDO_BOOM' then v_got := 'ERR:' || sqlstate || ' ' || sqlerrm; end if;
+    end;
+    v_rep := v_rep || test_harness.line('kg 060: a failing resolver never stops a meal from being saved', v_got, 'saved:1 resolved:0');
+
+    insert into public.entry_resolutions (entry_id, canonical_dish_id, dish_method, dish_confidence) values (ex, dx, 'exact', 1.00)
+      on conflict (entry_id) do update set canonical_dish_id = excluded.canonical_dish_id, dish_method = 'exact', dish_confidence = 1.00;
+    v_got := test_harness.try(format($q$delete from public.canonical_dishes where id = %L$q$, dx));
+    v_rep := v_rep
+      || test_harness.line('kg 060: a dish can be deleted from the reference list: the meal stays and loses its dish', v_got
+           || '/' || (select count(*)::text || ':' || coalesce(max(canonical_dish_id::text), 'none') from public.entry_resolutions where entry_id = ex), 'ok/1:none');
+
+    -- ---------- 060: the community numbers ----------
+    v_door  := format($q$select coalesce(string_agg(grain || ':' || unique_household_count || ':' || avg_rating || ':' || top_occasions::text || ':' || repeat_order_rate, ';' order by grain), 'none') from public.bb_community_dishes(null, null, array[%L]::uuid[])$q$, d1);
+    v_door2 := format($q$select coalesce(string_agg(grain || ':' || unique_household_count, ';' order by grain), 'none') from public.bb_community_dishes(null, null, array[%L]::uuid[])$q$, d2);
+    insert into public.entries (id, owner_id, status, food, place_name, city, rating, ate_on, reason, place_type) values
+      (eb, h2, 'complete', 'Kgtest Murgh Masala', 'Kgtest Spice Route', 'Kgtestville', 4, current_date, 'birthday', 'restaurant'),
+      (e5, h5, 'complete', 'Kgtest Murgh Masala', 'Kgtest Spice Route', 'Kgtestville', 5, current_date, 'birthday', 'home');
+    v_rep := v_rep
+      || test_harness.line('kg 060: community: two households (one of them eating twice) and one meal at home are not three households', test_harness.as_user(o, 'authenticated', v_door), 'none');
+    insert into public.entries (id, owner_id, status, food, place_name, city, rating, ate_on, reason, place_type) values
+      (ec, h3, 'complete', 'Kgtest Murgh Masala', 'Kgtest Spice Route', 'Kgtestville', 3, current_date, 'comfort', 'restaurant');
+    v_rep := v_rep
+      || test_harness.line('kg 060: community: three households make a row, each household counts once (average of households, not of meals), and an occasion only two households gave is not named',
+           test_harness.as_user(o, 'authenticated', v_door), 'neighborhood:3:4.0:{}:0.33;venue:3:4.0:{}:0.33')
+      || test_harness.line('kg 060: community: a signed-out person cannot ask', test_harness.as_user(null, 'anon', v_door), 'ERR:42501')
+      || test_harness.line('kg 060: community: nobody can read the view itself', test_harness.as_user(o, 'authenticated', $q$select count(*)::text from public.community_dish_consensus$q$) || '/'
+           || has_table_privilege('authenticated', 'public.community_dish_consensus', 'select')::text || '/' || has_table_privilege('anon', 'public.community_dish_consensus', 'select')::text, 'ERR:42501/false/false')
+      || test_harness.line('kg 060: community: the door returns no person, meal, date or note (its columns are exactly these)', (select pg_get_function_result(p.oid) from pg_proc p where p.proname = 'bb_community_dishes' and p.pronamespace = 'public'::regnamespace),
+           'TABLE(grain text, venue_id uuid, venue_name text, venue_type text, city text, neighborhood text, canonical_dish_id uuid, dish_name text, cuisine_region text, unique_household_count integer, avg_rating numeric, top_occasions text[], repeat_order_rate numeric)')
+      || test_harness.line('kg 060: community: more than 50 dishes in one question is refused', test_harness.as_user(o, 'authenticated',
+           format($q$select coalesce(string_agg(grain, ','), 'none') from public.bb_community_dishes(null, null, array[%L]::uuid[] || (select array_agg(gen_random_uuid()) from generate_series(1, 50)))$q$, d1)), 'none');
+
+    -- one thing at a time takes a household away; each must bring the row down to nothing, and putting it back must bring it up again
+    update public.profiles set account_paused = true where id = h3;
+    v_rep := v_rep || test_harness.line('kg 060: community: a paused household is left out', test_harness.as_user(o, 'authenticated', v_door), 'none');
+    update public.profiles set account_paused = false where id = h3;
+    update public.profiles set deletion_requested_at = now() where id = h3;
+    v_rep := v_rep || test_harness.line('kg 060: community: a household that asked to be erased is left out', test_harness.as_user(o, 'authenticated', v_door), 'none');
+    update public.profiles set deletion_requested_at = null where id = h3;
+    update public.entries set status = 'draft' where id = eb;
+    v_rep := v_rep || test_harness.line('kg 060: community: a draft is not counted', test_harness.as_user(o, 'authenticated', v_door), 'none');
+    update public.entries set status = 'complete', rating = null where id = eb;
+    v_rep := v_rep || test_harness.line('kg 060: community: a meal with no rating is not counted', test_harness.as_user(o, 'authenticated', v_door), 'none');
+    update public.entries set rating = 4 where id = eb;
+    update public.entry_resolutions set dish_confidence = 0.70 where entry_id = eb;
+    v_rep := v_rep || test_harness.line('kg 060: community: a dish recognised with less than 0.80 is not counted', test_harness.as_user(o, 'authenticated', v_door), 'none');
+    update public.entry_resolutions set dish_confidence = 1.00 where entry_id = eb;
+    update public.canonical_dishes set review_status = 'rejected' where id = d1;
+    v_rep := v_rep || test_harness.line('kg 060: community: a rejected dish is not counted', test_harness.as_user(o, 'authenticated', v_door), 'none');
+    update public.canonical_dishes set review_status = 'draft' where id = d1;
+    update public.venues set is_active = false where id = v1;
+    v_rep := v_rep || test_harness.line('kg 060: community: a venue that is switched off is not counted', test_harness.as_user(o, 'authenticated', v_door), 'none');
+    update public.venues set is_active = true where id = v1;
+    update public.entry_resolutions set venue_id = vp where entry_id in (ea, ep, eb, ec);
+    v_rep := v_rep
+      || test_harness.line('kg 060: community: a private venue never reaches the numbers, even if a resolution pointed at it', test_harness.as_user(o, 'authenticated', v_door)
+           || '/' || test_harness.as_user(o, 'authenticated', format($q$select count(*)::text from public.bb_community_dishes(null, null, null, %L)$q$, vp)), 'none/0');
+    update public.entry_resolutions set venue_id = v1 where entry_id in (ea, ep, eb, ec);
+    v_rep := v_rep || test_harness.line('kg 060: community: with everything put back the row is back', test_harness.as_user(o, 'authenticated', v_door), 'neighborhood:3:4.0:{}:0.33;venue:3:4.0:{}:0.33');
+
+    insert into public.entries (id, owner_id, status, food, place_name, city, rating, ate_on, reason, place_type) values
+      (e4, h4, 'complete', 'Kgtest Murgh Masala', 'Kgtest Spice Route', 'Kgtestville', 5, current_date, 'birthday', 'restaurant');
+    v_rep := v_rep
+      || test_harness.line('kg 060: community: a fourth household, and an occasion now given by three different households is named', test_harness.as_user(o, 'authenticated', v_door), 'neighborhood:4:4.3:{birthday}:0.25;venue:4:4.3:{birthday}:0.25');
+    -- three households eating at a place that only one of them has as a private venue never match it
+    insert into public.entries (owner_id, status, food, place_name, city, rating, ate_on, reason, place_type)
+      select u, 'complete', 'Kgtest Murgh Masala', 'Kgtest Home Kitchen', 'Kgtestville', 5, current_date, 'birthday', 'restaurant' from unnest(array[h1, h2, h4]) u;
+    v_rep := v_rep || test_harness.line('kg 060: community: meals at a place that is only somebody''s private venue never get a venue',
+      (select count(*)::text from public.entry_resolutions r join public.entries e on e.id = r.entry_id where e.place_name = 'Kgtest Home Kitchen' and r.venue_id is not null), '0');
+
+    -- the same dish across one neighbourhood, one meal in each of three venues: no venue has three, the neighbourhood does
+    update public.entries set rating = 4 where id = eg;
+    insert into public.entries (owner_id, status, food, place_name, city, rating, ate_on, place_type) values
+      (h2, 'complete', 'Kgtest Dal Masala', 'Kgtest Spice Garden', 'Kgtestville', 4, current_date, 'restaurant'),
+      (h3, 'complete', 'Kgtest Dal Masala', 'Kgtest Tandoor House', 'Kgtestville', 4, current_date, 'restaurant');
+    v_rep := v_rep || test_harness.line('kg 060: community: three households in one neighbourhood, one per venue, make a neighbourhood row and no venue row', test_harness.as_user(o, 'authenticated', v_door2), 'neighborhood:3');
+    update public.venues set neighborhood = 'Elsewhere' where id = v3;
+    v_rep := v_rep || test_harness.line('kg 060: ...and when one of them is in another neighbourhood there is nothing', test_harness.as_user(o, 'authenticated', v_door2), 'none');
+    update public.venues set neighborhood = 'Kgtest Heights' where id = v3;
+
+    -- ---------- 060: who a meal was with ----------
+    insert into public.shares (entry_id, shared_by, shared_with, status) values (ea, h1, cp, 'accepted'), (ep, h1, h3, 'accepted'), (eh, h1, h2, 'accepted'), (e4, h4, h1, 'accepted');
+    insert into public.blocks (blocker_id, blocked_id, kind) values (h1, h2, 'mute'), (h4, h1, 'block');
+    v_rep := v_rep
+      || test_harness.line('kg 060: companions: a recipient of a meal reads it in the graph''s words too', test_harness.as_user(cp, 'authenticated',
+           format($q$select occasion from public.kg_meal_facts where entry_id = %L$q$, ea)), 'birthday')
+      || test_harness.line('kg 060: ...and its resolution', test_harness.as_user(cp, 'authenticated', format($q$select dish_method from public.entry_resolutions where entry_id = %L$q$, ea)), 'exact')
+      || test_harness.line('kg 060: companions: the owner can add a connection', test_harness.as_user(h1, 'authenticated',
+           format($q$with i as (insert into public.meal_companions (entry_id, companion_user_id, relationship_tag) values (%L, %L, 'friend') returning 1) select count(*)::text from i$q$, ea, cp)), '1')
+      || test_harness.line('kg 060: ...and another', test_harness.as_user(h1, 'authenticated',
+           format($q$with i as (insert into public.meal_companions (entry_id, companion_user_id, relationship_tag) values (%L, %L, 'colleague') returning 1) select count(*)::text from i$q$, ea, h3)), '1')
+      || test_harness.line('kg 060: ...or just a relationship (no name is stored for people who are not on the app)', test_harness.as_user(h1, 'authenticated',
+           format($q$with i as (insert into public.meal_companions (entry_id, relationship_tag) values (%L, 'mom') returning 1) select count(*)::text from i$q$, ea)), '1')
+      || test_harness.line('kg 060: ...but not a stranger', test_harness.as_user(h1, 'authenticated',
+           format($q$with i as (insert into public.meal_companions (entry_id, companion_user_id, relationship_tag) values (%L, %L, 'friend') returning 1) select count(*)::text from i$q$, ea, o)), 'ERR:42501')
+      || test_harness.line('kg 060: ...not themselves', test_harness.as_user(h1, 'authenticated',
+           format($q$with i as (insert into public.meal_companions (entry_id, companion_user_id, relationship_tag) values (%L, %L, 'friend') returning 1) select count(*)::text from i$q$, ea, h1)), 'ERR:42501')
+      || test_harness.line('kg 060: ...not someone who blocked them', test_harness.as_user(h1, 'authenticated',
+           format($q$with i as (insert into public.meal_companions (entry_id, companion_user_id, relationship_tag) values (%L, %L, 'friend') returning 1) select count(*)::text from i$q$, ea, h4)), 'ERR:42501')
+      || test_harness.line('kg 060: ...not someone they muted', test_harness.as_user(h1, 'authenticated',
+           format($q$with i as (insert into public.meal_companions (entry_id, companion_user_id, relationship_tag) values (%L, %L, 'friend') returning 1) select count(*)::text from i$q$, ea, h2)), 'ERR:42501')
+      || test_harness.line('kg 060: ...and only the owner adds (a connection who can read the meal cannot)', test_harness.as_user(cp, 'authenticated',
+           format($q$with i as (insert into public.meal_companions (entry_id, relationship_tag) values (%L, 'friend') returning 1) select count(*)::text from i$q$, ea)), 'ERR:42501')
+      || test_harness.line('kg 060: ...the same person twice on one meal is refused', test_harness.as_user(h1, 'authenticated',
+           format($q$with i as (insert into public.meal_companions (entry_id, companion_user_id, relationship_tag) values (%L, %L, 'friend') returning 1) select count(*)::text from i$q$, ea, cp)), 'ERR:23505')
+      || test_harness.line('kg 060: ...an unknown relationship is refused', test_harness.as_user(h1, 'authenticated',
+           format($q$with i as (insert into public.meal_companions (entry_id, relationship_tag) values (%L, 'uncle') returning 1) select count(*)::text from i$q$, ea)), 'ERR:23514')
+      || test_harness.line('kg 060: the table holds a person only as an id (no names, phones or emails)', (select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns
+           where table_schema = 'public' and table_name = 'meal_companions'), 'id,entry_id,companion_user_id,relationship_tag,created_at')
+      || test_harness.line('kg 060: the owner sees all three links, the tagged person only their own, a stranger none', test_harness.as_user(h1, 'authenticated', $q$select count(*)::text from public.meal_companions$q$)
+           || '/' || test_harness.as_user(cp, 'authenticated', $q$select count(*)::text from public.meal_companions$q$) || '/' || test_harness.as_user(o, 'authenticated', $q$select count(*)::text from public.meal_companions$q$), '3/1/0')
+      || test_harness.line('kg 060: a tagged person cannot change the tag', test_harness.as_user(cp, 'authenticated',
+           $q$with u as (update public.meal_companions set relationship_tag = 'partner' returning 1) select count(*)::text from u$q$), '0')
+      || test_harness.line('kg 060: nobody can repoint a link to another person', test_harness.as_user(h1, 'authenticated',
+           format($q$with u as (update public.meal_companions set companion_user_id = %L returning 1) select count(*)::text from u$q$, h3)), 'ERR:42501')
+      || test_harness.line('kg 060: the owner can change a tag', test_harness.as_user(h1, 'authenticated',
+           $q$with u as (update public.meal_companions set relationship_tag = 'partner' where companion_user_id is null returning 1) select count(*)::text from u$q$), '1')
+      || test_harness.line('kg 060: a stranger cannot remove a link', test_harness.as_user(o, 'authenticated', $q$with u as (delete from public.meal_companions returning 1) select count(*)::text from u$q$), '0')
+      || test_harness.line('kg 060: a tagged person can remove themselves from a meal', test_harness.as_user(cp, 'authenticated', $q$with u as (delete from public.meal_companions returning 1) select count(*)::text from u$q$), '1');
+    v_rep := v_rep
+      || test_harness.line('kg 060: ...which leaves the other links alone', (select count(*)::text from public.meal_companions where entry_id = ea), '2')
+      || test_harness.line('kg 060: the owner can remove any link', test_harness.as_user(h1, 'authenticated',
+           format($q$with u as (delete from public.meal_companions where companion_user_id = %L returning 1) select count(*)::text from u$q$, h3)), '1');
+    -- a meal that is not shared with the tagged person: the tag is the owner's note; the person cannot see it, so cannot remove it
+    insert into public.meal_companions (entry_id, companion_user_id, relationship_tag) values (es, h3, 'friend');
+    v_got := test_harness.as_user(h3, 'authenticated', $q$select count(*)::text from public.meal_companions$q$);
+    v_rep := v_rep || test_harness.line('kg 060: a link on a meal that is not shared with the tagged person stays out of their sight (seeing it would show them the meal)', v_got, '0');
+    v_got := test_harness.as_user(h3, 'authenticated', format($q$with u as (delete from public.meal_companions where companion_user_id = %L returning 1) select count(*)::text from u$q$, h3));
+    v_rep := v_rep || test_harness.line('kg 060: a tagged person can remove their own link even on a meal not shared with them (today: a delete with a filter matches nothing, one with no filter removes it; an owner decision)',
+           v_got || '/' || (select count(*)::text from public.meal_companions where entry_id = es), '1/0', null, true);
+    -- twelve links at most on one meal
+    insert into public.meal_companions (entry_id, relationship_tag) select ea, 'friend' from generate_series(1, 11);
+    v_rep := v_rep || test_harness.line('kg 060: at most twelve links on one meal', (select count(*)::text from public.meal_companions where entry_id = ea) || '/' || test_harness.as_user(h1, 'authenticated',
+           format($q$with i as (insert into public.meal_companions (entry_id, relationship_tag) values (%L, 'friend') returning 1) select count(*)::text from i$q$, ea)), '12/ERR:23514');
+
+    -- ---------- 060: what to add to the reference lists next ----------
+    insert into public.entries (owner_id, status, food, place_name, city, rating, ate_on, place_type)
+      select u, 'complete', 'Kgtest Unknownium', 'Kgtest Unlisted Cafe', 'Kgtestville', 4, current_date, 'restaurant' from unnest(array[h3, h4, h5]) u;
+    insert into public.entries (owner_id, status, food, place_name, city, rating, ate_on, place_type)
+      select u, 'complete', 'Kgtest Rareium', 'Kgtest Rare Place', 'Kgtestville', 4, current_date, 'restaurant' from unnest(array[h1, h2]) u;
+    insert into public.entries (owner_id, status, food, place_name, city, rating, ate_on, place_type)
+      select u, 'complete', 'Kgtest Murgh Masala', 'Kgtest Home Only', 'Kgtestville', 4, current_date, 'home' from unnest(array[h1, h2, h4]) u;   -- three households, all at home: never a candidate
+    v_rep := v_rep
+      || test_harness.line('kg 060: admin lists: text three households typed shows, text two typed does not', test_harness.as_user(ad, 'authenticated',
+           $q$select coalesce(string_agg(term_norm || ':' || households, ',' order by term_norm), 'none') from public.admin_kg_unresolved_terms(500) where term_norm like 'kgtest%'$q$), 'kgtest unknownium:3')
+      || test_harness.line('kg 060: ...places likewise (text only, however it was typed), and never a meal at home', test_harness.as_user(ad, 'authenticated',
+           $q$select coalesce(string_agg(place_name || ':' || households, ',' order by place_name), 'none') from public.admin_kg_venue_candidates(500) where place_name like 'Kgtest%'$q$), 'Kgtest Home Kitchen:3,Kgtest Unlisted Cafe:3')
+      || test_harness.line('kg 060: ...an ordinary person gets nothing from either', test_harness.as_user(h1, 'authenticated',
+           $q$select (select count(*) from public.admin_kg_unresolved_terms(500))::text || '/' || (select count(*) from public.admin_kg_venue_candidates(500))::text$q$), '0/0')
+      || test_harness.line('kg 060: ...and they name no person (their columns are exactly these)', (select string_agg(p.proname || '=' || pg_get_function_result(p.oid), ' ; ' order by p.proname) from pg_proc p
+           where p.pronamespace = 'public'::regnamespace and p.proname in ('admin_kg_unresolved_terms', 'admin_kg_venue_candidates')),
+           'admin_kg_unresolved_terms=TABLE(term_norm text, households bigint, meals bigint) ; admin_kg_venue_candidates=TABLE(place_name text, city text, households bigint, meals bigint, avg_rating numeric)');
+
+    -- ---------- 060: the catch-up for meals saved before the graph existed ----------
+    select count(*) into n_before from public.entry_resolutions;
+    select count(*) into n_free from public.entries e where not exists (select 1 from public.entry_resolutions r where r.entry_id = e.id);
+    v_rep := v_rep
+      || test_harness.line('kg 060: the catch-up is for the service role only', test_harness.as_user(h1, 'authenticated', $q$select entries_seen::text from public.kg_backfill_resolutions(3, true, false)$q$), 'ERR:42501');
+    v_got := test_harness.as_user(null, 'service_role', $q$select entries_seen::text || '/' || applied::text from public.kg_backfill_resolutions(3, true, false)$q$);
+    v_rep := v_rep || test_harness.line('kg 060: ...by default it only counts and writes nothing', v_got || '/' || ((select count(*) from public.entry_resolutions) - n_before)::text, '3/false/0');
+    v_got := test_harness.as_user(null, 'service_role', $q$select entries_seen::text || '/' || applied::text from public.kg_backfill_resolutions(3, false, false)$q$);
+    v_rep := v_rep || test_harness.line('kg 060: ...asked to write, it writes only that batch', v_got || '/' || ((select count(*) from public.entry_resolutions) - n_before)::text, '3/true/' || least(3, n_free)::text);
+
+    -- ---------- 060: leaving, and deleting a meal ----------
+    delete from public.entries where id = es;
+    v_rep := v_rep || test_harness.line('kg 060: deleting a meal takes its resolution and its companion links with it', (select count(*)::text from public.entry_resolutions where entry_id = es)
+           || '/' || (select count(*)::text from public.meal_companions where entry_id = es), '0/0');
+    insert into public.meal_companions (entry_id, companion_user_id, relationship_tag) values (eh, h3, 'friend');
+    delete from auth.users where id = h3;
+    v_rep := v_rep || test_harness.line('kg 060: when a tagged person leaves, the link stays with the relationship and loses the person', (select count(*)::text || ':' || count(companion_user_id)::text || ':' || max(relationship_tag) from public.meal_companions where entry_id = eh), '1:0:friend');
+    delete from auth.users where id = h2;
+    v_rep := v_rep || test_harness.line('kg 060: when a person leaves their meals, resolutions and private venues go with them', (select count(*)::text from public.entries where owner_id = h2)
+           || '/' || (select count(*)::text from public.venues where owner_id = h2) || '/' || (select count(*)::text from public.entry_resolutions r where not exists (select 1 from public.entries e where e.id = r.entry_id)), '0/0/0');
+
+    -- ---------- the whole surface ----------
+    v_rep := v_rep
+      || test_harness.line('kg 058-059: the reference tables link to no person (the one link is a private venue to its owner)',
+           (select coalesce(string_agg(distinct cl.relname || '->' || fl.relname, ',' order by cl.relname || '->' || fl.relname), '') from pg_constraint c join pg_class cl on cl.oid = c.conrelid join pg_class fl on fl.oid = c.confrelid
+             where c.contype = 'f' and cl.relnamespace = 'public'::regnamespace
+               and cl.relname in ('kg_sources', 'canonical_ingredients', 'canonical_dishes', 'dish_ingredients', 'dish_components', 'dish_aliases', 'venues', 'venue_menu_items') and fl.relname in ('profiles', 'users')),
+           'venues->profiles')
+      || test_harness.line('kg 058-060: a signed-out person can call no knowledge-graph function', (select coalesce(string_agg(p.proname, ',' order by p.proname), '') from pg_proc p
+           where p.pronamespace = 'public'::regnamespace and (p.proname like 'kg\_%' or p.proname in ('admin_kg_unresolved_terms', 'admin_kg_venue_candidates', 'bb_community_dishes', 'venues_private_cap', 'meal_companions_cap', 'entries_kg_resolve'))
+             and has_function_privilege('anon', p.oid, 'execute')), '')
+      || test_harness.line('kg 058-060: ...and nobody signed in can call the resolver, the triggers or the catch-up', (select coalesce(string_agg(p.proname, ',' order by p.proname), '') from pg_proc p
+           where p.pronamespace = 'public'::regnamespace and p.proname in ('kg_resolve_entry', 'entries_kg_resolve', 'kg_backfill_resolutions', 'venues_private_cap', 'meal_companions_cap')
+             and has_function_privilege('authenticated', p.oid, 'execute')), '');
+
+    raise exception 'UNDO_KG';   -- throw the throw-away people and data away
+  exception when others then
+    if sqlerrm <> 'UNDO_KG' then
+      v_rep := v_rep || 'FAIL  kg checks crashed: ' || sqlerrm || E'\n';
+    end if;
+  end;
+  return v_rep;
+end
+$kg$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -840,6 +1318,9 @@ begin
     for v_chk in select c.relname from pg_class c
                   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v')
                     and has_table_privilege('authenticated', c.oid, 'select')
+                    -- the knowledge graph's reference data (058, 059) is readable by every signed-in person on purpose: it names no person.
+                    -- kg_checks() proves that, and what a stranger may and may not see of venues. (They hold nothing on a masked copy, and rows once real data is loaded.)
+                    and c.relname not in ('kg_sources', 'canonical_ingredients', 'canonical_dishes', 'dish_ingredients', 'dish_components', 'dish_aliases', 'kg_dish_terms', 'venues', 'venue_menu_items')
                   order by c.relname loop
       v_rep := v_rep || test_harness.line('open reads: a stranger sees nothing of anyone else in ' || v_chk.relname,
         test_harness.as_user(kz, 'authenticated', format('select count(*)::text from public.%I', v_chk.relname)),
@@ -3012,6 +3493,11 @@ begin
           || test_harness.line('051: ...and a second run changes nothing', (select count(*)::text from public.profiles where home_address is not null or home_coords is not null
                or family_members <> '[]'::jsonb or (birthday is not null and extract(year from birthday) <> 2000) or (anniversary is not null and extract(year from anniversary) <> 2000)), '0');
       end;
+    end if;
+
+    -- ---------- the knowledge graph (058 to 060): its own function, so it can also be run alone ----------
+    if to_regprocedure('public.bb_community_dishes(text, text, uuid[], uuid, integer)') is not null then
+      v_rep := v_rep || test_harness.kg_checks();
     end if;
 
     raise exception 'UNDO_MATRIX';   -- throw the throw-away people away

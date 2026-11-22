@@ -61,11 +61,12 @@ as $$
              regexp_replace(
                translate(lower(coalesce(p, '')),
                          'áàâäãåāăąçćčďéèêëēėęěíìîïīįıñńňóòôöõøōőśšşťúùûüūůűųýÿźżž',
-                         'aaaaaaaaacccdeeeeeeeeiiiiiiinnnooooooosssstuuuuuuuuyyzzz'),
+                         'aaaaaaaaacccdeeeeeeeeiiiiiiinnnoooooooossstuuuuuuuuyyzzz'),
                '[''’`]', '', 'g'),
              '\s*&\s*', ' and ', 'g'),
            '[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e\s]+', ' ', 'g')), '')
 $$;
+revoke all on function public.kg_norm(text) from public, anon;
 grant execute on function public.kg_norm(text) to authenticated;
 
 -- ---------- 1. the licence register ----------

@@ -81,6 +81,12 @@ as $$
            + cos(radians(p_lat1)) * cos(radians(p_lat2)) * power(sin(radians(p_lng2 - p_lng1) / 2), 2)))) end
 $$;
 
+-- pure helpers: signed-in people only (the venue columns below are computed with them as the person who writes the row)
+revoke all on function public.kg_geohash(double precision, double precision, integer) from public, anon;
+grant execute on function public.kg_geohash(double precision, double precision, integer) to authenticated;
+revoke all on function public.kg_distance_m(double precision, double precision, double precision, double precision) from public, anon;
+grant execute on function public.kg_distance_m(double precision, double precision, double precision, double precision) to authenticated;
+
 -- ---------- 2. venues ----------
 create table if not exists public.venues (
   id               uuid primary key default gen_random_uuid(),

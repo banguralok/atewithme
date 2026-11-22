@@ -24,6 +24,14 @@ database, not in the app. A "protected function" runs with the database's own ri
   `events` (page views and a few actions, per person), `job_runs` (the daily deletion sweep and the upload check), `upload_checks` (what the upload check found in each stored file), `legal_acceptances` (who agreed to
   which version of the Terms and Privacy Policy, and that they are 18 or older), `blocked_email_domains` (throw-away mail services
   refused at sign-up), `admin_audit_log` (what admins did; nobody can edit it), `admins`, `user_roles`.
+* The food knowledge graph (migrations 058 to 060; on the beta stage, **not yet on production**): reference tables nobody can write from
+  the app (`kg_sources`, `canonical_ingredients`, `canonical_dishes`, `dish_ingredients`, `dish_components`, `dish_aliases`, the view
+  `kg_dish_terms`), venues (`venues`, public ones written only by us, private ones by their owner; `venue_menu_items`), and the social
+  layer: `entry_resolutions` (a private link from each meal to a dish and a venue, written by a trigger on `entries`),
+  `meal_companions` (connections only, ids not names), the view `kg_meal_facts`, and the community numbers
+  (`community_dish_consensus`, closed to everyone; the only door is `bb_community_dishes()`, which shows a slice only when three
+  different households logged it). `entries.spice_level` is the one new column on an existing table. Behaviour is proved by
+  `test_harness.kg_checks()` (147 checks, part of `run_matrix`).
 * What is deleted, handed over or kept when an account is erased is in `supabase/functions/run-scheduled-deletions/core.mjs` and
   on the public page `delete-account.html`.
 
