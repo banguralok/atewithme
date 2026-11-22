@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:5536ce3e33159a4f'::text $k$;
+language sql immutable as $k$ select 'sha256:1d5b950f3f0101f2'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -2180,7 +2180,7 @@ begin
                select string_agg(p.proname, ',' order by p.proname collate "C") from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')),
                -- includes the four push-notification functions (054): migration 054 is on the beta stage ahead of its release, and they were reviewed there
-               'accept_legal_terms,accept_share,admin_abuse_signals,admin_block_email_domain,admin_funnel,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_rate_limit_changes,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_second_factor_state,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_set_second_factor_required,admin_sharing,admin_unblock_email_domain,admin_weekly,ai_take_slot,bb_can_see_person,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,get_notification_prefs,register_push_device,remove_push_device,report_possible_duplicate,resolve_duplicate_by_removing_mine,set_notification_prefs')
+               'accept_legal_terms,accept_share,admin_abuse_signals,admin_block_email_domain,admin_funnel,admin_kg_unresolved_terms,admin_kg_venue_candidates,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_rate_limit_changes,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_second_factor_state,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_set_second_factor_required,admin_sharing,admin_unblock_email_domain,admin_weekly,ai_take_slot,bb_can_see_person,bb_community_dishes,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,get_notification_prefs,kg_set_entry_dish,register_push_device,remove_push_device,report_possible_duplicate,resolve_duplicate_by_removing_mine,set_notification_prefs')
           || test_harness.line('review: every admin function checks that the caller is an admin', (
                select coalesce(string_agg(p.proname, ','), '') from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname like 'admin\_%'

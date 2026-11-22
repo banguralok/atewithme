@@ -1,0 +1,96 @@
+// The knowledge graph's rules (migrations 058, 059, 060). The database behaviour is proved on the beta stage by
+// supabase/tests/harness.sql; these pin the SHAPE of the migrations so a later edit cannot quietly weaken a rule:
+// the licence guard, the three-household floor, the private-venue rule, and "the resolver never calls the AI".
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+const L1 = read('supabase/migrations/058_kg_layer1_taxonomy.sql');
+const L2 = read('supabase/migrations/059_kg_layer2_venues.sql');
+const L3 = read('supabase/migrations/060_kg_layer3_social_graph.sql');
+const KIT = read('supabase/tests/harness.sql');
+const code = (sql) => sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');   // the SQL without its comment lines
+
+test('licence guard: only three sources can exist, and FoodOn rows must say CC BY 4.0', () => {
+  assert.match(L1, /id\s+text primary key check \(id in \('foodon', 'curated', 'llm_curated'\)\)/);
+  const licenceChecks = L1.match(/\(source = 'foodon' and licence = 'CC-BY-4\.0'\) or \(source in \('curated', 'llm_curated'\) and licence = 'internal'\)/g) || [];
+  assert.equal(licenceChecks.length, 3, 'ingredients, dishes and aliases carry the same provenance rule');
+  assert.match(L1, /foodon_uri\s+text unique check \(foodon_uri ~ '\^http:\/\/purl\\\.obolibrary\\\.org\/obo\/FOODON_\[0-9\]\+\$'\)/);
+});
+
+test('nothing from FKG.in or any non-commercial source is loaded: no migration inserts one', () => {
+  for (const sql of [L1, L2, L3]) {
+    assert.doesNotMatch(code(sql), /fkg\.in|ashoka|CC-BY-NC|foodkg|recipe1m/i, 'non-commercial or unverified data must not appear in executable SQL');
+  }
+  assert.match(L1, /Nothing from FKG\.in/);
+});
+
+test('every layer 1 table is readable by signed-in people and writable by nobody from the app', () => {
+  assert.match(L1, /array\['kg_sources', 'canonical_ingredients', 'canonical_dishes', 'dish_ingredients', 'dish_components', 'dish_aliases'\]/);
+  assert.match(L1, /revoke all on public\.%I from public, anon, authenticated/);
+  assert.match(L1, /grant select on public\.%I to authenticated/);
+  assert.doesNotMatch(code(L1), /for (insert|update|delete|all)/i, 'no write policy on reference data');
+});
+
+test('dietary flags cannot contradict each other', () => {
+  for (const rule of [`not vegan or vegetarian`, `origin not in ('dairy', 'egg') or not vegan`, `not ('gluten' = any (allergens)) or not gluten_free`,
+    `not jain or (vegetarian and origin <> 'egg')`]) assert.ok(L1.includes(rule), `lost rule: ${rule}`);
+});
+
+test('a home kitchen can only be a private venue, and a private venue carries no outside place id', () => {
+  assert.match(L2, /venue_type <> 'home_kitchen' or owner_id is not null/);
+  assert.match(L2, /owner_id is null or \(created_via = 'owner' and google_place_id is null and foursquare_id is null and osm_id is null\)/);
+  assert.match(L2, /for select to authenticated using \(owner_id is null or owner_id = \(select auth\.uid\(\)\)\)/);
+  // what a person may write on their own venue is a short column list, not the whole row
+  assert.match(L2, /grant insert \(owner_id, name, venue_type, latitude, longitude, neighborhood, city, country, created_via\) on public\.venues to authenticated/);
+});
+
+test('the venue resolver never matches a private venue, and never for a meal at home or at someone else\'s place', () => {
+  assert.match(L2, /p_place_type in \('home', 'someone-else'\) then return/);
+  const resolver = L2.slice(L2.indexOf('create or replace function public.kg_resolve_venue'));
+  assert.equal((resolver.match(/v\.owner_id is null/g) || []).length, 2, 'both match paths look at public venues only');
+});
+
+test('the community numbers: three households, per slice, in the database, behind one door', () => {
+  const view = L3.slice(L3.indexOf('create or replace view public.community_dish_consensus'), L3.indexOf('create or replace function public.bb_community_dishes'));
+  assert.equal((view.match(/having count\(\*\) >= 3/g) || []).length, 2, 'both grains: venue and neighbourhood');
+  assert.equal((view.match(/having count\(distinct b\.owner_id\) >= 3/g) || []).length, 2, 'top occasions have their own floor, in both grains');
+  assert.match(view, /v\.owner_id is null and v\.is_active/, 'public venues only');
+  assert.match(view, /not p\.account_paused and p\.deletion_requested_at is null/, 'paused and leaving people are left out');
+  assert.match(view, /coalesce\(r\.dish_confidence, 0\) >= 0\.80/);
+  assert.match(L3, /revoke all on public\.community_dish_consensus from public, anon, authenticated;/);
+  assert.doesNotMatch(code(L3), /grant [^;]*on public\.community_dish_consensus/);
+  const fn = L3.slice(L3.indexOf('create or replace function public.bb_community_dishes'), L3.indexOf('create or replace function public.admin_kg_unresolved_terms'));
+  assert.match(fn, /c\.unique_household_count >= 3/, 'the floor is asserted again at the door');
+  assert.match(fn, /least\(coalesce\(p_limit, 25\), 50\)/);
+  assert.match(fn, /revoke all on function public\.bb_community_dishes\(text, text, uuid\[\], uuid, integer\) from public, anon;/);
+  // the view must not return who, when or anything of a person
+  const columns = view.slice(view.indexOf("select 'venue'::text as grain")).match(/as (\w+)/g).map((s) => s.slice(3));
+  for (const forbidden of ['owner_id', 'entry_id', 'created_at', 'ate_on', 'reflection', 'companion']) assert.ok(!columns.includes(forbidden), `column leaked: ${forbidden}`);
+});
+
+test('the resolver calls no AI, never blocks a save, and a person cannot write a resolution directly', () => {
+  for (const sql of [L1, L2, L3]) assert.doesNotMatch(code(sql), /gemini|ai_take_slot|ai_usage|net\.http/i);
+  assert.match(L3, /exception when others then\s+null;/);
+  assert.match(L3, /revoke all on public\.entry_resolutions from public, anon, authenticated;\s*grant select on public\.entry_resolutions to authenticated;/);
+  assert.match(L3, /revoke all on function public\.kg_resolve_entry\(uuid, boolean\) from public, anon, authenticated;/);
+  assert.match(L3, /revoke all on function public\.entries_kg_resolve\(\) from public, anon, authenticated;/);
+  assert.match(L3, /grant execute on function public\.kg_backfill_resolutions\(integer, boolean, boolean\) to service_role;/);
+  assert.match(L3, /p_dry_run boolean default true/, 'the catch-up is a dry run unless asked otherwise');
+});
+
+test('companions: connections only, no names for people outside the app, and a companion can leave', () => {
+  assert.match(L3, /companion_user_id in \(select public\.bb_visible_people\(\)\)/);
+  assert.match(L3, /companion_user_id <> \(select auth\.uid\(\)\)/);
+  assert.match(L3, /on delete set null/);
+  const table = L3.slice(L3.indexOf('create table if not exists public.meal_companions'), L3.indexOf('create index if not exists meal_companions_entry_idx'));
+  assert.doesNotMatch(table, /\b(label|name|phone|email)\b\s+text/, 'migration 051 stopped collecting names of people outside the app');
+  assert.match(L3, /for delete to authenticated using \(public\.bb_owns_entry\(entry_id\) or companion_user_id = \(select auth\.uid\(\)\)\)/);
+});
+
+test('the beta test kit pins the new callable functions', () => {
+  for (const name of ['admin_kg_unresolved_terms', 'admin_kg_venue_candidates', 'bb_community_dishes', 'kg_set_entry_dish']) {
+    assert.ok(new RegExp(`[,']${name}[,']`).test(KIT), `kit lost: ${name}`);
+  }
+});
