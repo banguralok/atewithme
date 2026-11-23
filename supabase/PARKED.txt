@@ -5,3 +5,9 @@
 # Rule: a migration listed here must never be in supabase/migrations on a branch that is deployed (multiuser-edition, main).
 # scripts/release_status.py, which the push gate runs, refuses the push if one is. To un-park: merge the branch only when the
 # owner says, re-run the beta tests (the beta stage is kept equal to production while a change is parked), then delete the line.
+#
+# Exception, owner decision 2026-11-22: the knowledge graph (058 to 060) stays APPLIED on the beta stage, so beta is ahead of production by these three
+# until the owner says the structure has matured. Proofs for other changes run on a beta that already has them; compare_structure.py will list the knowledge-graph objects as differences until it gets an ignore flag (add one before the next production change needs a beta proof).
+058_kg_layer1_taxonomy | kg/food-ontology | 2026-11-22 | owner: knowledge graph stays on the beta stage only until its structure has matured (proven on beta, not applied to production)
+059_kg_layer2_venues | kg/food-ontology | 2026-11-22 | owner: knowledge graph stays on the beta stage only until its structure has matured (proven on beta, not applied to production)
+060_kg_layer3_social_graph | kg/food-ontology | 2026-11-22 | owner: knowledge graph stays on the beta stage only until its structure has matured (proven on beta, not applied to production)
