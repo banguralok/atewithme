@@ -126,3 +126,35 @@ test('the beta test kit runs the knowledge-graph checks inside the matrix and le
   assert.match(KIT, /c\.relname not in \('kg_sources', 'canonical_ingredients', 'canonical_dishes', 'dish_ingredients', 'dish_components', 'dish_aliases', 'kg_dish_terms', 'venues', 'venue_menu_items'\)/);
   assert.match(KIT, /the reference tables link to no person/, 'and that those tables name no person is checked instead');
 });
+
+// The structure comparison (scripts/compare_structure.py --ignore-kg) leaves the knowledge graph out by name while it is parked on the
+// beta stage. A knowledge-graph migration that adds an object the flag does not know would show up as drift in every later comparison,
+// so this fails until scripts/compare_structure.py (KG_RELATIONS, KG_FUNCTIONS) is extended.
+test('--ignore-kg covers every object the knowledge-graph migrations create', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { readdirSync } = await import('node:fs');
+  const files = readdirSync(new URL('../supabase/migrations/', import.meta.url)).filter((f) => /^\d+_kg_.*\.sql$/.test(f));
+  assert.ok(files.length >= 3, 'the knowledge-graph migrations are there');
+  const cases = [];   // [category, a line shaped like the fingerprint query prints it, what it is]
+  for (const f of files) {
+    const sql = code(read(`supabase/migrations/${f}`));
+    for (const m of sql.matchAll(/create table (?:if not exists )?public\.(\w+)/gi)) cases.push(['tables', `${m[1]} [rls=true,force=false]`, `${f}: table ${m[1]}`]);
+    for (const m of sql.matchAll(/create (?:or replace )?view public\.(\w+)/gi)) cases.push(['views', `${m[1]} options=- def=000000000000`, `${f}: view ${m[1]}`]);
+    for (const m of sql.matchAll(/create (?:or replace )?function public\.(\w+)\(/gi)) cases.push(['functions', `${m[1]}(x text) definer=true volatility=v config=- body=000000000000 can_call=-`, `${f}: function ${m[1]}`]);
+    for (const m of sql.matchAll(/create (?:unique )?index (?:if not exists )?(\w+)\s+on public\.(\w+)/gi)) cases.push(['indexes', `${m[2]} CREATE INDEX ${m[1]} ON public.${m[2]} USING btree (x)`, `${f}: index ${m[1]}`]);
+    for (const m of sql.matchAll(/create policy "([^"]+)" on public\.(\w+)/gi)) cases.push(['policies', `public.${m[2]} ${m[1]} SELECT {authenticated} using=true check=-`, `${f}: policy ${m[1]}`]);
+    for (const m of sql.matchAll(/create trigger (\w+)[^;]*? on public\.(\w+)/gi)) cases.push(['triggers', `CREATE TRIGGER ${m[1]} AFTER INSERT ON public.${m[2]} FOR EACH ROW EXECUTE FUNCTION ${m[1]}()`, `${f}: trigger ${m[1]}`]);
+    for (const m of sql.matchAll(/alter table public\.(\w+) add column (?:if not exists )?(\w+)/gi)) cases.push(['columns', `${m[1]}.${m[2]} smallint`, `${f}: column ${m[1]}.${m[2]}`]);
+    for (const m of sql.matchAll(/alter table public\.(\w+) add constraint (\w+)/gi)) cases.push(['constraints', `${m[1]} ${m[2]} CHECK (true)`, `${f}: constraint ${m[2]}`]);
+    for (const m of sql.matchAll(/create extension (?:if not exists )?(\w+)/gi)) cases.push(['extensions', m[1], `${f}: extension ${m[1]}`]);
+    for (const m of sql.matchAll(/^grant [^;]*? on public\.(\w+) to authenticated/gim)) cases.push(['table_grants', `${m[1]} authenticated SELECT`, `${f}: grant on ${m[1]}`]);
+  }
+  assert.ok(cases.length > 60, `the migrations were read (${cases.length} objects)`);
+  const script = 'import json,sys,importlib.util\nsp=importlib.util.spec_from_file_location("c",sys.argv[1]);c=importlib.util.module_from_spec(sp);sp.loader.exec_module(c)\n' +
+    'print(json.dumps([c.is_kg(a,b) for a,b in json.load(sys.stdin)]))';
+  const r = spawnSync('python3', ['-I', '-c', script, new URL('../scripts/compare_structure.py', import.meta.url).pathname], { input: JSON.stringify(cases.map((c) => [c[0], c[1]])), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const covered = JSON.parse(r.stdout);
+  const missed = cases.filter((_, i) => !covered[i]).map((c) => c[2]);
+  assert.deepEqual(missed, [], 'extend KG_RELATIONS / KG_FUNCTIONS in scripts/compare_structure.py for these');
+});

@@ -7,7 +7,7 @@
 # owner says, re-run the beta tests (the beta stage is kept equal to production while a change is parked), then delete the line.
 #
 # Exception, owner decision 2026-11-22: the knowledge graph (058 to 060) stays APPLIED on the beta stage, so beta is ahead of production by these three
-# until the owner says the structure has matured. Proofs for other changes run on a beta that already has them; compare_structure.py will list the knowledge-graph objects as differences until it gets an ignore flag (add one before the next production change needs a beta proof).
+# until the owner says the structure has matured. Proofs for other changes run on a beta that already has them; compare_structure.py leaves the knowledge-graph objects out with `--ignore-kg` (owner decision 2026-11-24: for now and for later knowledge-graph work, until the owner says otherwise; see "The parked food knowledge graph" in ENVIRONMENTS.md). Pass it, with --ignore-test-kit and --ignore-hackathon, in every beta-versus-production comparison.
 058_kg_layer1_taxonomy | kg/food-ontology | 2026-11-22 | owner: knowledge graph stays on the beta stage only until its structure has matured (proven on beta, not applied to production)
 059_kg_layer2_venues | kg/food-ontology | 2026-11-22 | owner: knowledge graph stays on the beta stage only until its structure has matured (proven on beta, not applied to production)
 060_kg_layer3_social_graph | kg/food-ontology | 2026-11-22 | owner: knowledge graph stays on the beta stage only until its structure has matured (proven on beta, not applied to production)

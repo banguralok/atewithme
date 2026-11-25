@@ -64,8 +64,8 @@ Better Stack or similar, free tiers exist), and a billing alert on the Gemini ke
 5. Add the entry to RELEASE_NOTES.md (template in supabase/RELEASING.md; the eleventh release entry is a worked example), then push (`git push origin multiuser-edition`).
 6. Smoke test as a real person: sign up (both boxes), log a meal with a photo, share it with a second account, accept it, delete the meal,
    open Insights as admin. Then `node scripts/screen-sweep.mjs` against the live address is optional (it needs a demo server: use beta).
-7. Compare structures: run supabase/ci/structure_fingerprint.sql on beta and production and `python3 scripts/compare_structure.py beta.json prod.json`:
-   they should now be identical apart from the platform helper `rls_auto_enable`.
+7. Compare structures: run supabase/ci/structure_fingerprint.sql on beta and production and `python3 scripts/compare_structure.py beta.json prod.json --ignore-test-kit --ignore-hackathon --ignore-kg`:
+   they should now be identical apart from the platform helper `rls_auto_enable` (and any migration still waiting for production).
 
 ## 5. A person asks about their data
 
