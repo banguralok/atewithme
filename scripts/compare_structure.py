@@ -2,11 +2,18 @@
 
     python3 scripts/compare_structure.py beta.json prod.json
     python3 scripts/compare_structure.py beta.json prod.json --ignore-test-kit
-    python3 scripts/compare_structure.py beta.json prod.json --ignore-test-kit --ignore-hackathon
+    python3 scripts/compare_structure.py beta.json prod.json --ignore-test-kit --ignore-hackathon --ignore-kg
 
 --ignore-hackathon leaves out objects of the unrelated hackathon apps that share the beta stage for now (public.tw_* tables and
 anything else whose name starts with tw_; see "Unrelated projects on the beta stage" in supabase/ENVIRONMENTS.md). They are not
 part of 8w/me and are not drift. It is off by default, so nothing is hidden unless you ask.
+
+--ignore-kg leaves out the food knowledge graph (migrations 058 to 060 and any later knowledge-graph migration), which the owner keeps
+on the beta stage only until its structure has matured (supabase/PARKED.txt). It matches by name only: the tables and views listed in
+KG_RELATIONS (and everything hanging off them: columns, constraints, indexes, policies, triggers, grants), the functions named kg_*,
+admin_kg_*, bb_community_dishes and the three trigger functions, the columns and constraint the knowledge graph added to entries,
+and the pg_trgm extension. It is off by default. When a new knowledge-graph migration adds an object whose name is not covered, add
+it here (tests/kg-schema.test.mjs fails on the knowledge-graph branch until you do) and remove this flag when the owner un-parks it.
 
 Each file is the single value returned by supabase/ci/structure_fingerprint.sql (run read-only on that project). Prints, for each
 category, what is only in the first, what is only in the second. Exit status 0 when they are identical, 1 when they differ
@@ -18,6 +25,31 @@ import sys
 
 # a name that starts with tw_ (TerraWatch) and is not the tail of a longer word: public.tw_orgs, tw_orgs.id ... but not "network_"
 HACKATHON = re.compile(r'(?<![A-Za-z0-9])tw_[a-z0-9_]+')
+
+# Food knowledge graph (migrations 058 to 060, parked on the beta stage; supabase/PARKED.txt). Keep in step with those migrations.
+KG_RELATIONS = (
+    'kg_sources', 'canonical_ingredients', 'canonical_dishes', 'dish_ingredients', 'dish_components', 'dish_aliases', 'kg_dish_terms',
+    'venues', 'venue_menu_items', 'entry_resolutions', 'meal_companions', 'kg_meal_facts', 'community_dish_consensus',
+)
+KG_FUNCTIONS = r'(?:kg_[a-z0-9_]+|admin_kg_[a-z0-9_]+|bb_community_dishes|entries_kg_resolve|venues_private_cap|meal_companions_cap)'
+_REL = '(?:' + '|'.join(KG_RELATIONS) + ')'
+KG_PATTERNS = {
+    'tables': re.compile(r'^' + _REL + r' \['),
+    'columns': re.compile(r'^(?:' + _REL + r'\.|entries\.spice_level )'),
+    'constraints': re.compile(r'^(?:' + _REL + r' |entries entries_spice_level_chk )'),
+    'indexes': re.compile(r'^' + _REL + r' '),
+    'policies': re.compile(r'^public\.' + _REL + r' '),
+    'triggers': re.compile(r'(?: ON public\.' + _REL + r' | TRIGGER entries_kg_resolve )'),
+    'functions': re.compile(r'^' + KG_FUNCTIONS + r'\('),
+    'views': re.compile(r'^' + _REL + r' options='),
+    'table_grants': re.compile(r'^' + _REL + r' '),
+    'extensions': re.compile(r'^pg_trgm$'),
+}
+
+
+def is_kg(cat, line):
+    pat = KG_PATTERNS.get(cat)
+    return bool(pat and pat.search(line))
 
 
 def load(path):
@@ -44,6 +76,7 @@ def main(argv):
     a, b = load(args[0]), load(args[1])
     ignore_kit = '--ignore-test-kit' in argv
     ignore_hack = '--ignore-hackathon' in argv
+    ignore_kg = '--ignore-kg' in argv
     differ = 0
     for cat in sorted(set(a) | set(b)):
         ia, ib = a.get(cat, []), b.get(cat, [])
@@ -53,6 +86,9 @@ def main(argv):
         if ignore_hack:
             ia = [x for x in ia if not HACKATHON.search(x)]
             ib = [x for x in ib if not HACKATHON.search(x)]
+        if ignore_kg:
+            ia = [x for x in ia if not is_kg(cat, x)]
+            ib = [x for x in ib if not is_kg(cat, x)]
         only_a = sorted(set(ia) - set(ib))
         only_b = sorted(set(ib) - set(ia))
         if not only_a and not only_b:
