@@ -45,6 +45,15 @@ The beta stage database also holds objects of **two unrelated hackathon projects
 - **Plan:** the owner moves both projects to their own Supabase account later. Only after the owner confirms they work there is anything removed from beta, and only on the owner's explicit go.
 - **Why not a third project now:** the free plan allows two active projects per account (production and beta use both).
 
+## The parked food knowledge graph (058 to 060)
+
+Beta is ahead of production by the food knowledge graph (migrations 058 to 060, `supabase/PARKED.txt`): ten tables, three views, twenty functions, three triggers, their policies, indexes and grants, the column `entries.spice_level` with its check, and the `pg_trgm` extension. The owner keeps it on beta only until its structure has matured, and said (2026-11-24) to leave it out of the structure comparison **for now and for any later knowledge-graph work, until the owner says otherwise**.
+
+- **How:** `python3 scripts/compare_structure.py beta.json prod.json --ignore-test-kit --ignore-hackathon --ignore-kg`. The flag matches by name only: the tables and views in `KG_RELATIONS` (and everything hanging off them), functions named `kg_*`, `admin_kg_*`, `bb_community_dishes` and the three trigger helpers, and what the knowledge graph added to `entries`. It is off by default; nothing is hidden unless asked.
+- **Checked on 2026-11-24** against the real structures: with the three flags the only differences between beta and production are migration 054 (push notifications, waiting for production) and the platform helper `rls_auto_enable`; no knowledge-graph object was left showing and no other object was hidden.
+- **Keeping it true:** a knowledge-graph migration (`NNN_kg_*.sql`) that adds an object the flag does not know makes `tests/kg-schema.test.mjs` fail ("--ignore-kg covers every object ...") until `KG_RELATIONS` / `KG_FUNCTIONS` in `scripts/compare_structure.py` are extended. `tests/compare-structure-kg.test.mjs` needs no knowledge-graph file, so it also runs on a branch that does not carry the migrations.
+- **Ending it:** when the owner un-parks the knowledge graph and it reaches production, stop passing `--ignore-kg` and delete `KG_RELATIONS`, `KG_FUNCTIONS`, `KG_PATTERNS`, `is_kg`, the flag and its two test files; the comparison should then show no knowledge-graph difference.
+
 ## Using the app against the beta stage in a browser
 
 ```bash
