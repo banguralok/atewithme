@@ -574,11 +574,16 @@ const AteWithMeAI = (() => {
     if (err && err.code === 'TOO_LARGE') {
       return 'That is too much to send to the AI in one go. Try a smaller question or fewer photos.';
     }
+    // The person is never told which AI provider is behind this (owner's decision, 2026-11-28).
+    const plain = (t) => String(t || '').replace(/Gemini/gi, 'The AI').replace(/\bThe AI proxy\b/g, 'The AI').replace(/the AI the AI/gi, 'the AI');
     if (err && err.code === 'NETWORK') {
-      return `Couldn't reach the AI. ${(err.message || '').replace('Could not reach the AI proxy — ', '') || 'Check your connection and try again.'}`;
+      if (/took too long/i.test(err.message || '')) {
+        return 'The AI is taking longer than usual to read this. Please try again in a moment — or type what you ate and carry on, nothing is lost.';
+      }
+      return `Couldn't reach the AI. ${plain((err.message || '').replace('Could not reach the AI proxy — ', '')) || 'Check your connection and try again.'}`;
     }
     if (err && err.code === 'API_ERROR') {
-      return `The AI proxy hit an error: ${err.message || 'unknown'}.`;
+      return `The AI hit an error: ${plain(err.message) || 'unknown'}.`;
     }
     return "Something went wrong — try rephrasing, or try again in a moment.";
   }

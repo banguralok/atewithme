@@ -9,26 +9,34 @@ Legend: **Fix** = small bug, no design needed · **Build** = new behaviour, need
 |---|---|---|---|---|
 | 1 | Voice to text misses accents, pronunciations, dialects | Build | Browser SpeechRecognition only; already on ROADMAP ("voice accuracy"). Quick win: let the person pick a language/dialect (e.g. English-India); real fix is server-side transcription | open |
 | 2 | HEIC copied from iPhone to Mac → "format not supported"; same photo from the phone works | Fix | HEIC→JPEG conversion exists in js/labels.js (heic2any); needs the failing file to reproduce | open (need file) |
-| 3 | Text in a box does not wrap properly on the phone | Fix | Screenshot was mentioned but not attached | open (need screenshot) |
-| 4 | AI photo reading is slow, then "Couldn't reach AI, Gemini took too long"; don't name the AI tool; fix the timeouts | Fix + Build | Wording is in supabase/functions/gemini-proxy/core.mjs (3 places, 504). Timeout cause to investigate (image size sent, model, retry, background fill-in) | open |
+| 3 | Text in a box does not wrap properly on the phone | Fix | Screenshot was mentioned but not attached | 🟡 fixed in the code (branch field-test-release-1): the "what made it so good" box now shows two lines so its hint wraps, and the password-confirm hint is shorter |
+| 4 | AI photo reading is slow, then "Couldn't reach AI, Gemini took too long"; don't name the AI tool; fix the timeouts | Fix + Build | Wording is in supabase/functions/gemini-proxy/core.mjs (3 places, 504). Timeout cause to investigate (image size sent, model, retry, background fill-in) | 🟡 wording fixed in the code (no provider name shown). Timeouts still open: one real call on production took 32.7 s for a 4 KB text request, so the model is slow, not the photo; the proxy lets the app set nothing but the answer format, so the fix is server-side (lower the model's thinking level) = edge-function change, beta first |
 | 5 | Photo's date and place not read from metadata (old photo shows as today; location asked for) | Build | No EXIF reading exists in js/. Touches policy: reading a photo's embedded location must be in the privacy policy / DATA_MAP. iOS Safari often strips location from picked photos | open |
-| 6 | "Who made it" shows "Something Else", should read "Someone else" | Fix | The shared "Something else" free-text option in js/capture.js (single-choice groups) | open |
+| 6 | "Who made it" shows "Something Else", should read "Someone else" | Fix | The shared "Something else" free-text option in js/capture.js (single-choice groups) | 🟡 fixed in the code: reads "Someone else" in Who made it |
 | 7 | "Gulab Jamun Muffin" not split into Gulab Jamun + Muffin from the central library; user must be able to edit | Build | Ties to the food ontology; ROADMAP | open |
 | 8 | Same for recipes: show the canonical recipe, let the user modify | Build | As 7 | open |
 | 9 | If they say they watched YouTube / a food channel, ask for the URL | Build | Small; trigger on the text | open |
 | 10 | Food item → disable "drink", and vice versa | Fix | | open |
 | 11 | Half-star ratings (2.5, 3.5, 4.5), max 5 | Build | js/capture.js stars are whole numbers; check the stored rating column/constraints (may need a migration) | open |
-| 12 | After "Skip" in the cleanup screen, go back to My entries | Fix | | open |
-| 13 | Review-cleanups badge should vanish by itself once handled | Fix | | open |
-| 14 | Food graph on the phone cannot be panned, only zoomed | Fix | js/graph-view.js | open |
+| 12 | After "Skip" in the cleanup screen, go back to My entries | Fix | | 🟡 fixed in the code: Skip and Merge on the clean-up page remember the choice and return to My entries when nothing is left |
+| 13 | Review-cleanups badge should vanish by itself once handled | Fix | | 🟡 fixed in the code: a skipped group no longer counts for the banner on My entries |
+| 14 | Food graph on the phone cannot be panned, only zoomed | Fix | js/graph-view.js | 🟡 fixed in the code: a drag on a node now pans/pinches like the empty space (taps still select) |
 | 15 | Graph nodes and edges: rethink what to show and how | Design | | open |
 | 16 | Graph at hundreds/thousands of entries | Design | Grouping, limits, search | open |
-| 17 | "AI insights" on the graph page: needed? we already have one elsewhere | Design | Recommend removing the duplicate once checked | open |
-| 18 | Why can the knowledge-graph nodes be moved? | Design | Recommend locking them | open |
+| 17 | "AI insights" on the graph page: needed? we already have one elsewhere | Design | Recommend removing the duplicate once checked | 🟡 checked: "What your graph noticed" is rule-based (taste match, friend-loved places with Want to try, signature dishes) and is kept; the separate "✨ AI Insights / Generate Insights" block on Stats (sent the whole journal to the AI, generic output) is removed in the code, per the owner's decision |
+| 18 | Why can the knowledge-graph nodes be moved? | Design | Recommend locking them | 🟡 done in the code: nodes are locked (owner agreed) |
 | 19 | Encourage logging; special incentive for adding ingredients and recipes (fuel for the ontology) | Design | | open |
 | 20 | Is the restaurant name picked from photo metadata or GPS? (thought not) | Build | | open |
 | 21 | Exact dish name from the restaurant's published menu; what the restaurant says it contains, spice level, veg/non-veg/vegan, calories | Build | External data; licensing/scraping to be checked | open |
 | 22 | Trips section not fully tested | Test | | open |
 | 23 | "What to try" recommendations from friends and groups plus own entries not tested | Test | | open |
 | 24 | "Where should we eat" from other users / inner circle: only name + count, nothing to open; show circle vs other user, their rating and why/what they liked (not what was ordered) | Build | Privacy rules for sharing apply | open |
-| 25 | "Your patterns": only Mon/Wed/Fri shown, first column cut off, marks drawn past the end of the months | Fix | | open |
+| 25 | "Your patterns": only Mon/Wed/Fri shown, first column cut off, marks drawn past the end of the months | Fix | | 🟡 fixed in the code: the month names and the squares now share the same columns (before, the names used a narrower column width than the squares, so on a phone the squares ran far past the month names) |
+
+## Decisions and notes from the owner (2026-11-28)
+
+- #24: show what people ordered. Without it the recommendation is useless. Build: dishes shown per place, marked circle vs other user, with star rating and the reason if given. Privacy default proposed: dish names and ratings may be shown for other users without a name; a person's free-text reason is shown only for inner circle unless that person chose to share publicly (to be confirmed against the privacy policy before building).
+- #18 agreed (nodes locked). #17: check first, remove if nothing great (done, see table).
+- #10: no food/drink toggle exists in the app today (only an optional "And to drink?" text on the dish sheet); need the owner to say where it was seen.
+- #2: the HEIC sample arrived through chat already converted to JPEG with no metadata, so it cannot reproduce the error; need the original .heic file on this Mac.
+- #7, #8, #20, #21: owner asked which free "gold standard" food database to use; answer given in chat (FoodOn + Wikidata + Open Food Facts taxonomies + USDA FoodData Central; check licences first).

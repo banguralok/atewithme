@@ -310,8 +310,11 @@ document.addEventListener('atewithme:ready', async () => {
   // ============================================================
   function autosizeFallback() {
     if (window.CSS && CSS.supports && CSS.supports('field-sizing', 'content')) return;
-    el.text.style.height = 'auto';
-    el.text.style.height = `${el.text.scrollHeight}px`;
+    [el.text, el.feel].forEach((box) => {
+      if (!box) return;
+      box.style.height = 'auto';
+      box.style.height = `${box.scrollHeight}px`;
+    });
   }
 
   function syncFill() {
@@ -341,6 +344,7 @@ document.addEventListener('atewithme:ready', async () => {
   // The feeling lives in its own field so it never has to be squeezed into the
   // dish name. Same data as the "What made it great?" sheet (entry.reflection).
   el.feel.addEventListener('input', () => {
+    autosizeFallback();
     entry.reflection = el.feel.value.trim() ? el.feel.value : null;
     touch('reflection');
     renderPreview();
@@ -743,7 +747,7 @@ document.addEventListener('atewithme:ready', async () => {
   }
 
   // a single-choice chip group with a "Something else" free-text option
-  function single(containerId, map, field, { other = false, otherInputId, onPick, label = (v, l) => l } = {}) {
+  function single(containerId, map, field, { other = false, otherLabel = 'Something else', otherInputId, onPick, label = (v, l) => l } = {}) {
     const box = $(containerId);
     const otherWrap = otherInputId ? $(`${otherInputId}-wrap`) : null;
     const otherInput = otherInputId ? $(otherInputId) : null;
@@ -752,7 +756,7 @@ document.addEventListener('atewithme:ready', async () => {
       const known = isKnown(map, value);
       const isOther = other && (otherOpen[field] || (!!value && !known));
       const items = Object.entries(map).map(([v, l]) => `<button type="button" class="chip" data-v="${esc(v)}" aria-pressed="${value === v}">${esc(label(v, l))}</button>`);
-      if (other) items.push(`<button type="button" class="chip" data-v="__other" aria-pressed="${isOther}">✏️ Something else</button>`);
+      if (other) items.push(`<button type="button" class="chip" data-v="__other" aria-pressed="${isOther}">✏️ ${esc(otherLabel)}</button>`);
       box.innerHTML = items.join('');
       if (otherWrap) {
         otherWrap.hidden = !isOther;
@@ -1002,7 +1006,7 @@ document.addEventListener('atewithme:ready', async () => {
     <div class="field-group" id="m-name-section" hidden><label class="field-label" for="m-name">Their name <span class="muted" style="font-weight:400">(optional)</span></label>
       <input id="m-name" class="text-input" type="text" maxlength="250" placeholder="e.g. Aunt Priya, or Olive Garden" autocomplete="off"></div>`,
     { populate: () => { makerChips.render(); $('m-name').value = entry.madeByName || ''; madeSync(); } });
-  const makerChips = single('m-chips', MAKER_TYPE_LABELS, 'madeBy', { other: true, otherInputId: 'm-other', onPick: () => madeSync() });
+  const makerChips = single('m-chips', MAKER_TYPE_LABELS, 'madeBy', { other: true, otherLabel: 'Someone else', otherInputId: 'm-other', onPick: () => madeSync() });
   function madeSync() {
     $('m-name-section').hidden = !entry.madeBy;
     $('m-hint').textContent = auto.has('madeBy') && entry.madeBy === 'chef-restaurant' ? 'This place looked like a restaurant, so we guessed — tap another if that\'s not right.' : '';
