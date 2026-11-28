@@ -238,7 +238,7 @@ const AteWithMeGraphView = (() => {
             <button type="button" class="kg-zoom-btn kg-zoom-fit" data-zoom="reset" aria-label="Reset zoom" title="Fit everything (0)" hidden>Fit</button>
           </div>
           <p class="kg-empty" id="kg-empty" hidden></p>
-          <p class="kg-hint" id="kg-hint">Tap a node · drag to rearrange · pinch to zoom</p>
+          <p class="kg-hint" id="kg-hint">Tap a node · pinch to zoom · drag to move around once zoomed in</p>
           <p class="sr-only" id="kg-desc"></p>
           <p class="sr-only" id="kg-live" role="status" aria-live="polite"></p>
         </div>
@@ -439,7 +439,7 @@ const AteWithMeGraphView = (() => {
         g.addEventListener('keydown', (ev) => {
           if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(n.id); }
         });
-        g.addEventListener('pointerdown', (ev) => startDrag(ev, n.id));
+        g.addEventListener('click', () => select(n.id));
       });
 
       // start from the centre and fly out, unless motion is off
@@ -687,58 +687,8 @@ const AteWithMeGraphView = (() => {
       stage.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center' });
     }
 
-    // ---------- dragging ----------
-
-    function startDrag(ev, id) {
-      if (ev.button !== 0) return;
-      const sn = S.sim.by.get(id);
-      const rec = E.nodes.get(id);
-      if (!sn || !rec) return;
-      const rect = svg.getBoundingClientRect();
-      const k = S.z.k;
-      S.drag = { id, k, sx: ev.clientX, sy: ev.clientY, moved: false, rect, ox: sn.x - (ev.clientX - rect.left) / k, oy: sn.y - (ev.clientY - rect.top) / k, pid: ev.pointerId };
-      try { rec.g.setPointerCapture(ev.pointerId); } catch (err) { /* synthetic pointer */ }
-      const move = (e) => {
-        const d = S.drag;
-        if (!d || e.pointerId !== d.pid) return;
-        if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5) return;
-        if (!d.moved) { d.moved = true; sn.fixed = true; stage.classList.add('is-dragging', 'has-touched'); runLive(); }
-        sn.x = clamp(d.ox + (e.clientX - d.rect.left) / d.k, sn.r + 6, S.W - sn.r - 6);
-        sn.y = clamp(d.oy + (e.clientY - d.rect.top) / d.k, sn.r + 6, S.H - sn.r - 6);
-        S.live = 40;
-      };
-      const up = (e) => {
-        const d = S.drag;
-        if (!d || e.pointerId !== d.pid) return;
-        rec.g.removeEventListener('pointermove', move);
-        rec.g.removeEventListener('pointerup', up);
-        rec.g.removeEventListener('pointercancel', up);
-        stage.classList.remove('is-dragging');
-        S.drag = null;
-        if (!d.moved) { select(id); return; }
-        if (id !== 'you') sn.fixed = false;
-        else sn.fixed = true;
-        S.live = 50;
-      };
-      rec.g.addEventListener('pointermove', move);
-      rec.g.addEventListener('pointerup', up);
-      rec.g.addEventListener('pointercancel', up);
-    }
-
-    // A little simulation that runs only while something is being dragged, then stops.
-    function runLive() {
-      if (S.liveOn) return;
-      S.liveOn = true;
-      S.live = 40;
-      const tick = () => {
-        S.sim.step(0.28);
-        paint(livePositions());
-        S.live -= 1;
-        if (S.live > 0 || S.drag) requestAnimationFrame(tick);
-        else { S.liveOn = false; layoutLabels(); }
-      };
-      requestAnimationFrame(tick);
-    }
+    // Nodes are locked in place on purpose (owner's decision, 2026-11-28): a tap selects, and a drag
+    // anywhere — on a node or on empty space — moves the whole picture once it is zoomed in.
 
     // ---------- chrome around the stage ----------
 
@@ -993,11 +943,13 @@ const AteWithMeGraphView = (() => {
       return null;
     };
     svg.addEventListener('pointerdown', (ev) => {
-      if (ev.target.closest('.kg-node')) return;
       touches.set(ev.pointerId, stagePoint(ev));
-      try { svg.setPointerCapture(ev.pointerId); } catch (err) { /* synthetic pointer */ }
       gesture = gestureFrom();
-      if (gesture) stage.classList.add('is-panning');
+      if (gesture) {
+        // Only capture the pointer when it really is a pan or pinch, so a plain tap still lands on its node.
+        try { svg.setPointerCapture(ev.pointerId); } catch (err) { /* synthetic pointer */ }
+        stage.classList.add('is-panning');
+      }
     });
     svg.addEventListener('pointermove', (ev) => {
       if (!touches.has(ev.pointerId)) return;

@@ -20,6 +20,22 @@ document.addEventListener('atewithme:ready', async () => {
     return group.names.slice().sort().join('|');
   }
 
+  // Same storage keys as the banner on My entries, so a group the person has dealt with (merged or
+  // skipped) stops counting there without them having to tap the banner's X.
+  function rememberDismissed(storageKey, key) {
+    try {
+      const set = new Set(JSON.parse(localStorage.getItem(storageKey) || '[]'));
+      set.add(key);
+      localStorage.setItem(storageKey, JSON.stringify(Array.from(set)));
+    } catch (e) { /* storage unavailable: the banner just stays until dismissed */ }
+  }
+
+  // When the last open group has been merged or skipped there is nothing left to do here, so go back.
+  function leaveIfAllHandled() {
+    const open = document.querySelectorAll('.dedupe-group-card:not([data-handled])');
+    if (open.length === 0) setTimeout(() => { window.location.href = 'entries.html'; }, 900);
+  }
+
   function clearEmptyNote() {
     const note = groupsEl.querySelector('[data-empty-note]');
     if (note) note.remove();
@@ -76,6 +92,8 @@ document.addEventListener('atewithme:ready', async () => {
         mergeBtn.disabled = true;
         skipBtn.disabled = true;
         nameInput.disabled = true;
+        card.dataset.handled = '1';
+        leaveIfAllHandled();
       });
 
       skipBtn.addEventListener('click', () => {
@@ -83,6 +101,9 @@ document.addEventListener('atewithme:ready', async () => {
         mergeBtn.disabled = true;
         skipBtn.disabled = true;
         nameInput.disabled = true;
+        rememberDismissed('atewithme:dedupeDismissed', groupKey(group));
+        card.dataset.handled = '1';
+        leaveIfAllHandled();
       });
     });
   }
@@ -206,6 +227,8 @@ document.addEventListener('atewithme:ready', async () => {
         mergeBtn.disabled = true;
         skipBtn.disabled = true;
         nameInput.disabled = true;
+        card.dataset.handled = '1';
+        leaveIfAllHandled();
       });
 
       skipBtn.addEventListener('click', () => {
@@ -213,6 +236,9 @@ document.addEventListener('atewithme:ready', async () => {
         mergeBtn.disabled = true;
         skipBtn.disabled = true;
         nameInput.disabled = true;
+        rememberDismissed('atewithme:peopleDedupeDismissed', peopleGroupKey(group));
+        card.dataset.handled = '1';
+        leaveIfAllHandled();
       });
     });
   }

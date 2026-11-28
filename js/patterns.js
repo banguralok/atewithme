@@ -229,9 +229,13 @@ const AteWithMePatterns = (() => {
     `;
     host.appendChild(grid);
 
+    // The month names and the squares must share exactly the same columns (same count, same
+    // minimum width, same gap — see .cal-heat in the stylesheet). Before, the names used plain
+    // 1fr columns that grew to fit their text, so on a phone they drifted far left of their squares.
     const cells = grid.querySelector('.cal-cells');
-    cells.style.gridTemplateColumns = `repeat(${columns.length}, 1fr)`;
-    grid.querySelector('.cal-months').style.gridTemplateColumns = `repeat(${columns.length}, 1fr)`;
+    grid.style.setProperty('--cal-cols', columns.length);
+    cells.style.gridTemplateColumns = `repeat(${columns.length}, minmax(var(--cal-cell), 1fr))`;
+    grid.querySelector('.cal-months').style.gridTemplateColumns = `repeat(${columns.length}, minmax(var(--cal-cell), 1fr))`;
 
     columns.forEach((column, colIndex) => {
       column.forEach((day, rowIndex) => {
