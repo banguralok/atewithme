@@ -30,7 +30,7 @@ Legend: **Fix** = small bug, no design needed · **Build** = new behaviour, need
 | 21 | Exact dish name from the restaurant's published menu; what the restaurant says it contains, spice level, veg/non-veg/vegan, calories | Build | External data; licensing/scraping to be checked | open |
 | 22 | Trips section not fully tested | Test | | open |
 | 23 | "What to try" recommendations from friends and groups plus own entries not tested | Test | | open |
-| 24 | "Where should we eat" from other users / inner circle: only name + count, nothing to open; show circle vs other user, their rating and why/what they liked (not what was ordered) | Build | Privacy rules for sharing apply | open |
+| 24 | "Where should we eat" from other users / inner circle: only name + count, nothing to open; show circle vs other user, their rating and why/what they liked, and what was ordered | Build | Privacy rules for sharing apply | 🟡 circle part built in the code, not deployed: each place opens to show the dish, stars, who and why (what they liked, their note) for every meal in your circle, with the two best dishes on the closed card and a source badge on every card. **Other 8w/me households part waits for the owner (see below).** |
 | 25 | "Your patterns": only Mon/Wed/Fri shown, first column cut off, marks drawn past the end of the months | Fix | | 🟡 fixed in the code: the month names and the squares now share the same columns (before, the names used a narrower column width than the squares, so on a phone the squares ran far past the month names) |
 
 ## Decisions and notes from the owner (2026-11-28)
@@ -40,3 +40,10 @@ Legend: **Fix** = small bug, no design needed · **Build** = new behaviour, need
 - #10: no food/drink toggle exists in the app today (only an optional "And to drink?" text on the dish sheet); need the owner to say where it was seen.
 - #2: the HEIC sample arrived through chat already converted to JPEG with no metadata, so it cannot reproduce the error; need the original .heic file on this Mac.
 - #7, #8, #20, #21: owner asked which free "gold standard" food database to use; answer given in chat (FoodOn + Wikidata + Open Food Facts taxonomies + USDA FoodData Central; check licences first).
+
+### #24 follow-up, 2026-11-29: the "other households" part is not built yet, and why
+- Owner confirmed the default (dish names + ratings for other users, no names; free-text reasons for the inner circle only).
+- Checked before building: the Privacy Policy and the data map say nothing about other households seeing aggregated place ratings (migration 011 already does this), and the Terms allow showing your content to the people you choose to share with. Showing a dish and rating from one household to strangers is a wider use than the policy describes, so it needs the owner's decision (and probably a policy sentence and a new Terms version) before any database change.
+- Today's numbers (production and beta, counts only): 6 places are logged by 3+ households; 48 dishes at those places; 4 of them logged by 2 households; none by 3. A floor of 3 households per dish would show nothing today; a floor of 2 would show 4 dishes; no floor shows 48 single-household dishes, which is the option closest to publishing one family's journal. Free text in `food` can also hold personal words, which a floor of 2+ households filters out.
+- Not building the rating-with-reason for strangers: there is no "share publicly" setting, and none will be invented.
+
