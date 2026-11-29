@@ -1955,6 +1955,19 @@
   .rec-meta { display: block; margin-block-start: 2px; font-size: .83rem; color: var(--text-3); }
   .rec-why { margin: 8px 0 0; font-size: .9rem; color: var(--text); }
   .rec-source { display: inline-block; margin-block-start: 8px; font-size: .84rem; font-weight: 600; color: var(--accent); }
+  .rec-badge { display: inline-block; margin-block-end: 6px; padding: 2px 8px; border-radius: 999px; font: 600 .66rem var(--font-mono); letter-spacing: .08em; text-transform: uppercase; background: var(--surface-2, var(--line)); color: var(--text-2); }
+  .rec-badge-circle, .rec-badge-you { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+  .rec-peek { display: block; margin-block-start: 6px; font-size: .9rem; color: var(--text); }
+  .rec-expand > summary { display: block; position: relative; padding-inline-end: 28px; cursor: pointer; list-style: none; }
+  .rec-expand > summary::-webkit-details-marker { display: none; }
+  .rec-expand > summary::after { content: ""; position: absolute; inset-inline-end: 4px; inset-block-start: 8px; inline-size: 8px; block-size: 8px; border-inline-end: 2px solid var(--text-3); border-block-end: 2px solid var(--text-3); rotate: 45deg; transition: rotate .15s ease; }
+  .rec-expand[open] > summary::after { rotate: -135deg; inset-block-start: 14px; }
+  .rec-detail { margin-block-start: 12px; padding-block-start: 4px; border-block-start: 1px solid var(--line); }
+  .rec-meal { padding-block: 10px; }
+  .rec-meal + .rec-meal { border-block-start: 1px dashed var(--line); }
+  .rec-meal-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+  .rec-dish { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+  .rec-stars { letter-spacing: .06em; color: var(--accent); white-space: nowrap; }
 
   /* ---------- Year in review ---------- */
   .year-photo-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-block-end: 24px; }

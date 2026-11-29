@@ -9,10 +9,80 @@
 // database (migration 011), not here — a privacy rule written in JavaScript
 // is a suggestion, since anyone can open the console and ignore it.
 
+// Which kind of claim a card is, said on the card itself: the section heading
+// is not enough once cards are read one at a time.
+const REC_SOURCES = {
+  circle: { cls: 'rec-badge-circle', label: 'Your circle' },
+  you: { cls: 'rec-badge-you', label: 'You' },
+  told: { cls: 'rec-badge-circle', label: 'Told to you' },
+  others: { cls: 'rec-badge-others', label: 'Other 8w/me households' },
+};
+
+function recBadge(source) {
+  const s = REC_SOURCES[source];
+  return s ? `<span class="rec-badge ${escapeHtml(s.cls)}">${escapeHtml(s.label)}</span>` : '';
+}
+
+function recClip(text, max) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
+}
+
+// One meal inside an expanded place: what was ordered, how it was rated, why,
+// and (for the circle) who. Everything here comes from an entry the viewer can
+// already open in full, so showing it inline gives away nothing new.
+function recMealRow(meal) {
+  const dish = recClip(meal.food, 90) || 'A meal here';
+  const qualities = (meal.likedQualities || []).filter((q) => q && q !== 'other').map(likedQualityLabel);
+  if (meal.likedOther) qualities.push(recClip(meal.likedOther, 40));
+  const note = recClip(meal.reflection, 200);
+  const why = [qualities.join(' · '), note ? `“${note}”` : ''].filter(Boolean).join(' ');
+  const stars = ratingStarsLabel(meal.rating);
+  return `
+    <div class="rec-meal">
+      <div class="rec-meal-head">
+        <strong class="rec-dish">${escapeHtml(dish)}</strong>
+        ${stars ? `<span class="rec-stars" role="img" aria-label="${escapeHtml(String(Math.round(meal.rating)))} out of 5">${stars}</span>` : ''}
+      </div>
+      ${meal.byName ? `<span class="rec-meta">${escapeHtml(meal.byName)}</span>` : ''}
+      ${why ? `<p class="rec-why">${escapeHtml(why)}</p>` : ''}
+      ${meal.href ? `<a class="rec-source" href="${escapeHtml(meal.href)}">${escapeHtml(meal.linkLabel || 'See the meal')}</a>` : ''}
+    </div>
+  `;
+}
+
+// A place you can tap to see what was ordered there. The two best dishes are
+// also written on the closed card, because "somewhere good" with no dish on it
+// is not a recommendation.
+function recPlaceCard(opts) {
+  const meals = opts.meals.slice(0, 5);
+  // Two different dishes, not the same one twice from two people.
+  const seenDish = new Set();
+  const peek = meals
+    .filter((m) => { const k = recClip(m.food, 40).toLowerCase(); if (seenDish.has(k)) return false; seenDish.add(k); return true; })
+    .slice(0, 2)
+    .map((m) => `${recClip(m.food, 40) || 'A meal'} ${ratingStarsLabel(m.rating)}`.trim())
+    .join(' · ');
+  return `
+    <details class="rec-card rec-expand">
+      <summary>
+        <span class="rec-card-main">
+          ${recBadge(opts.source)}
+          <strong class="rec-name">${escapeHtml(opts.name)}</strong>
+          ${opts.meta ? `<span class="rec-meta">${escapeHtml(opts.meta)}</span>` : ''}
+          ${peek ? `<span class="rec-peek">${escapeHtml(peek)}</span>` : ''}
+        </span>
+      </summary>
+      <div class="rec-detail">${meals.map(recMealRow).join('')}</div>
+    </details>
+  `;
+}
+
 function recCard(opts) {
   return `
     <div class="rec-card">
       <div class="rec-card-main">
+        ${recBadge(opts.source)}
         <strong class="rec-name">${escapeHtml(opts.name)}</strong>
         ${opts.meta ? `<span class="rec-meta">${escapeHtml(opts.meta)}</span>` : ''}
         ${opts.why ? `<p class="rec-why">${escapeHtml(opts.why)}</p>` : ''}
@@ -55,11 +125,25 @@ document.addEventListener('atewithme:ready', async () => {
   // Two sources, both of which are somebody you know actually vouching:
   // a meal they shared with you and rated well, and a wish they put on your
   // list. Your own repeat visits count too — past you is in the circle.
-  function renderCircle(city) {
+  // Each place opens to show what was ordered there, how it was rated and why.
+  const nameById = new Map();
+  async function loadNames() {
+    const ids = Array.from(new Set(allVisible.map((e) => e.ownerId).filter((id) => id && id !== myId && !nameById.has(id))));
+    if (!ids.length) return;
+    try {
+      const people = await AteWithMeStorage.getDirectoryEntries(ids);
+      people.forEach((p) => nameById.set(p.id, p.name || 'Someone in your circle'));
+    } catch (err) { /* the cards still work without names */ }
+  }
+
+  const byBestThenRecent = (a, b) => (b.rating || 0) - (a.rating || 0)
+    || String(b.ateOn || '').localeCompare(String(a.ateOn || ''));
+
+  async function renderCircle(city) {
     const host = document.getElementById('rec-circle');
     const wanted = (city || '').trim().toLowerCase();
+    await loadNames();
 
-    const directory = new Map();
     const cards = [];
 
     const shared = allVisible.filter((e) => (
@@ -69,23 +153,33 @@ document.addEventListener('atewithme:ready', async () => {
     const bySharedPlace = new Map();
     shared.forEach((e) => {
       const key = e.placeName.toLowerCase();
-      if (!bySharedPlace.has(key)) bySharedPlace.set(key, { place: e.placeName, city: cityOf(e), best: e });
-      const rec = bySharedPlace.get(key);
-      if (e.rating > rec.best.rating) rec.best = e;
+      if (!bySharedPlace.has(key)) bySharedPlace.set(key, { place: e.placeName, city: cityOf(e), meals: [] });
+      bySharedPlace.get(key).meals.push(e);
     });
-    bySharedPlace.forEach((rec) => {
-      cards.push(recCard({
-        name: rec.place,
-        meta: [rec.city, ratingStarsLabel(rec.best.rating)].filter(Boolean).join(' · '),
-        why: 'Shared with you by someone in your circle.',
-        link: { href: `entry-view.html?id=${encodeURIComponent(rec.best.id)}`, label: 'See their meal' },
-      }));
-    });
+    Array.from(bySharedPlace.values())
+      .map((rec) => ({ ...rec, meals: rec.meals.sort(byBestThenRecent) }))
+      .sort((a, b) => b.meals[0].rating - a.meals[0].rating || b.meals.length - a.meals.length)
+      .slice(0, 6)
+      .forEach((rec) => {
+        const people = new Set(rec.meals.map((m) => m.ownerId)).size;
+        cards.push(recPlaceCard({
+          source: 'circle',
+          name: rec.place,
+          meta: [rec.city, `${rec.meals.length} ${rec.meals.length === 1 ? 'meal' : 'meals'} from ${people} ${people === 1 ? 'person' : 'people'} in your circle`].filter(Boolean).join(' · '),
+          meals: rec.meals.map((m) => ({
+            ...m,
+            byName: nameById.get(m.ownerId) || 'Someone in your circle',
+            href: `entry-view.html?id=${encodeURIComponent(m.id)}`,
+            linkLabel: 'See their meal',
+          })),
+        }));
+      });
 
     wishes.filter((w) => w.status === 'open' && w.recommendedBy
       && (!wanted || String(w.city || '').toLowerCase() === wanted))
       .forEach((w) => {
         cards.push(recCard({
+          source: 'told',
           name: w.title,
           meta: [w.city, 'on your list'].filter(Boolean).join(' · '),
           why: `${w.recommendedBy} recommended it${w.note ? ` — ${w.note}` : ''}.`,
@@ -103,21 +197,27 @@ document.addEventListener('atewithme:ready', async () => {
       && (!wanted || String(cityOf(e) || '').toLowerCase() === wanted)
     )).forEach((e) => {
       const key = e.placeName.toLowerCase();
-      if (!mineByPlace.has(key)) mineByPlace.set(key, { place: e.placeName, city: cityOf(e), visits: 0, total: 0 });
+      if (!mineByPlace.has(key)) mineByPlace.set(key, { place: e.placeName, city: cityOf(e), visits: 0, total: 0, meals: [] });
       const rec = mineByPlace.get(key);
       rec.visits += 1;
       rec.total += e.rating;
+      rec.meals.push(e);
     });
     Array.from(mineByPlace.values())
       .filter((r) => r.visits >= 2)
       .sort((a, b) => (b.total / b.visits) - (a.total / a.visits) || b.visits - a.visits)
       .slice(0, 4)
       .forEach((r) => {
-        cards.push(recCard({
+        cards.push(recPlaceCard({
+          source: 'you',
           name: r.place,
           meta: [r.city, `${r.visits} visits`, ratingStarsLabel(Math.round(r.total / r.visits))].filter(Boolean).join(' · '),
-          why: "You've been back more than once and rated it well.",
-          link: { href: `entries.html?place=${encodeURIComponent(r.place)}`, label: 'Your meals there' },
+          meals: r.meals.sort(byBestThenRecent).map((m) => ({
+            ...m,
+            byName: '',
+            href: `entry-view.html?id=${encodeURIComponent(m.id)}`,
+            linkLabel: 'Open this entry',
+          })),
         }));
       });
 
@@ -127,7 +227,7 @@ document.addEventListener('atewithme:ready', async () => {
         : 'Nothing from your circle yet — this fills up as people share meals and add to your list.');
       return false;
     }
-    host.innerHTML = `<div class="rec-list">${cards.slice(0, 8).join('')}</div>`;
+    host.innerHTML = `<div class="rec-list">${cards.slice(0, 10).join('')}</div>`;
     return true;
   }
 
@@ -152,6 +252,7 @@ document.addEventListener('atewithme:ready', async () => {
     }
 
     host.innerHTML = `<div class="rec-list">${rows.map((r) => recCard({
+      source: 'others',
       name: r.placeName,
       meta: [r.city, r.cuisine ? cuisineLabel(r.cuisine).replace(/^[^ ]+ /, '') : null,
         `${r.avgRating} average`].filter(Boolean).join(' · '),
@@ -196,7 +297,7 @@ document.addEventListener('atewithme:ready', async () => {
     const want = wantInput.value.trim();
     status.textContent = '';
     status.classList.remove('error');
-    const circleHasResults = renderCircle(city);
+    const circleHasResults = await renderCircle(city);
     const aggregateHasResults = await renderAggregate(city);
 
     // The web tier stays behind a button most of the time — it is the only
