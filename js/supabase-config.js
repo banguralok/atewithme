@@ -2,8 +2,8 @@
 // Unlike the Gemini key, the anon key is *meant* to be public — Row
 // Level Security (see supabase/schema.sql) is what actually protects
 // data, not this key's secrecy. Safe to commit once filled in.
-const SUPABASE_URL = 'https://gbuuolhtsfzsaldsprfl.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_8Q3wepYXXRAAsjPaF07i3Q_BuXZ2jjd';
+const SUPABASE_URL = 'https://wsalcbjmbhfirczzwvpq.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_LWDVgK8mLLolPCT6Tax2qw__0EtkvG7';
 
 // Every request the app sends to Supabase goes through this. A READ (GET or HEAD) that Supabase
 // refuses for a moment (429 too many requests/connections, 502/503/504) or that fails on the
@@ -67,3 +67,14 @@ const awmRetryingFetch = (() => {
 })();
 
 const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { global: { fetch: awmRetryingFetch } });
+
+// ---- BETA SITE ONLY (added by scripts/make-beta-branch.mjs; never on the live site) ----
+if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', () => {
+  document.title = '[BETA] ' + document.title;
+  const tag = document.createElement('div');
+  tag.setAttribute('role', 'note');
+  tag.textContent = 'BETA \u00b7 test data, not the real app';
+  tag.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:2147483647;padding:4px 10px;border-radius:999px;'
+    + 'background:#b00020;color:#fff;font:600 12px/1.4 system-ui,sans-serif;letter-spacing:.02em;pointer-events:none;opacity:.92';
+  document.body.appendChild(tag);
+});
