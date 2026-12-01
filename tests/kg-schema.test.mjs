@@ -9,6 +9,7 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const L1 = read('supabase/migrations/058_kg_layer1_taxonomy.sql');
 const L2 = read('supabase/migrations/059_kg_layer2_venues.sql');
 const L3 = read('supabase/migrations/060_kg_layer3_social_graph.sql');
+const L4 = read('supabase/migrations/061_kg_open_sources_wikidata_usda.sql');
 const KIT = read('supabase/tests/harness.sql');
 const code = (sql) => sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');   // the SQL without its comment lines
 
@@ -20,7 +21,7 @@ test('licence guard: only three sources can exist, and FoodOn rows must say CC B
 });
 
 test('nothing from FKG.in or any non-commercial source is loaded: no migration inserts one', () => {
-  for (const sql of [L1, L2, L3]) {
+  for (const sql of [L1, L2, L3, L4]) {
     assert.doesNotMatch(code(sql), /fkg\.in|ashoka|CC-BY-NC|foodkg|recipe1m/i, 'non-commercial or unverified data must not appear in executable SQL');
   }
   assert.match(L1, /Nothing from FKG\.in/);
@@ -125,6 +126,54 @@ test('the beta test kit runs the knowledge-graph checks inside the matrix and le
   assert.match(KIT, /v_rep := v_rep \|\| test_harness\.kg_checks\(\);/, 'run_matrix calls the knowledge-graph checks');
   assert.match(KIT, /c\.relname not in \('kg_sources', 'canonical_ingredients', 'canonical_dishes', 'dish_ingredients', 'dish_components', 'dish_aliases', 'kg_dish_terms', 'venues', 'venue_menu_items'\)/);
   assert.match(KIT, /the reference tables link to no person/, 'and that those tables name no person is checked instead');
+});
+
+// 061 adds Wikidata and USDA FoodData Central (both CC0) to the three sources 058 allowed. The licence guard is exact: one licence per source.
+test('061: exactly five sources can exist, and the id check is replaced (058 is not edited)', () => {
+  assert.match(L4, /alter table public\.kg_sources drop constraint if exists kg_sources_id_check;/, '058 wrote the check inline, so Postgres named it kg_sources_id_check');
+  assert.match(L4, /add constraint kg_sources_id_chk check \(id in \('foodon', 'wikidata', 'usda_fdc', 'curated', 'llm_curated'\)\)/);
+  assert.match(L1, /check \(id in \('foodon', 'curated', 'llm_curated'\)\)/, 'the applied migration still says what it said');
+  const ids = [...code(L4).matchAll(/^\s*\('([a-z_]+)', '[^']+', '(?:CC0-1\.0|CC-BY-4\.0|internal)'/gm)].map((m) => m[1]);
+  assert.deepEqual(ids, ['wikidata', 'usda_fdc'], 'only the two new sources are registered here');
+});
+
+test('061: each source has exactly one licence, on dishes, ingredients and aliases (USDA on ingredients only)', () => {
+  const sql = code(L4).replace(/\s+/g, ' ');
+  const pair = (table) => {
+    const m = sql.match(new RegExp(`alter table public\\.${table} add constraint ${table}_licence_chk check \\((.*?)\\); (?:alter|--|$)`));
+    assert.ok(m, `${table} licence check`);
+    return m[1];
+  };
+  const ing = pair('canonical_ingredients');
+  assert.match(ing, /source = 'foodon' and licence = 'CC-BY-4\.0'/);
+  assert.match(ing, /source in \('wikidata', 'usda_fdc'\) and licence = 'CC0-1\.0'/);
+  assert.match(ing, /source in \('curated', 'llm_curated'\) and licence = 'internal'/);
+  for (const t of ['canonical_dishes', 'dish_aliases']) {
+    const c = pair(t);
+    assert.match(c, /source = 'wikidata' and licence = 'CC0-1\.0'/, `${t}: Wikidata is CC0`);
+    assert.doesNotMatch(c, /usda_fdc/, `${t}: USDA data is for ingredients only`);
+    assert.match(c, /source = 'foodon' and licence = 'CC-BY-4\.0'/);
+    assert.match(c, /source in \('curated', 'llm_curated'\) and licence = 'internal'/);
+  }
+});
+
+test('061: a row names its item, a mapped row says who mapped it, and a missing alias address fails (it must not pass as unknown)', () => {
+  const sql = code(L4).replace(/\s+/g, ' ');
+  assert.match(sql, /wikidata_qid ~ '\^Q\[1-9\]\[0-9\]\{0,11\}\$'/);
+  assert.match(sql, /usda_fdc_id between 1 and 99999999/);
+  assert.match(sql, /\(source <> 'wikidata' or wikidata_qid is not null\) and \(wikidata_qid is null or source = 'wikidata' or external_ids \? 'wikidata_mapped_by'\)/);
+  assert.match(sql, /\(source <> 'usda_fdc' or usda_fdc_id is not null\) and \(usda_fdc_id is null or source = 'usda_fdc' or external_ids \? 'usda_fdc_mapped_by'\)/);
+  assert.match(sql, /coalesce\(source_uri ~ '\^https:\/\/www\\\.wikidata\\\.org\/wiki\/Q\[1-9\]\[0-9\]\{0,11\}\$', false\)/, 'a null address would otherwise pass the check');
+  assert.doesNotMatch(sql, /create (or replace )?function|create policy|grant |revoke /i, 'no function, policy or grant changes: reference data only');
+});
+
+test('061: the register says what may be taken from each source, and the kit tests the new rules', () => {
+  assert.match(L4, /Never text from Wikipedia \(share-alike\)/);
+  assert.match(L4, /never written by an AI model from memory/);
+  assert.match(L4, /do not load Branded Foods rows|Do not load Branded Foods rows/);
+  assert.match(KIT, /kg 061: licence: a source outside the five/);
+  assert.match(KIT, /kg 061: a Wikidata alias must name its Wikidata item/);
+  assert.match(KIT, /kg 061: licence pairs are exact on ingredients and aliases too/);
 });
 
 // The structure comparison (scripts/compare_structure.py --ignore-kg) leaves the knowledge graph out by name while it is parked on the
