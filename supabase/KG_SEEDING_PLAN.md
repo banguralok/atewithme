@@ -17,7 +17,7 @@ come from any country (2026-11-30); standard input by drop-down or auto-complete
 
 ## 2. Database work (beta only, in this order)
 
-**062 cuisines, diet markers, scripts** (small, reference data only)
+**062 cuisines, diet markers, scripts** (DONE on the beta stage 2026-12-01, proof recorded; 47 cuisines drafted by an AI helper and marked draft until you review them)
 - `kg_cuisines`: one row per cuisine people can pick (about 50 to start): slug, display name, a coarse family, optional parent (Hyderabadi
   under Indian), country code, aliases, review status, source and licence like every other reference table. Signed-in people read it; nobody
   writes it from the app.

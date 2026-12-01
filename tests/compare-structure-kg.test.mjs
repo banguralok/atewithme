@@ -46,6 +46,12 @@ const kgExtra = {
   table_grants: ['venues authenticated DELETE,INSERT,SELECT,UPDATE', 'kg_dish_terms authenticated SELECT'],
   extensions: ['pg_trgm'],
 };
+// 062 (2026-12-01): the cuisine list and the columns it added, in the same shapes
+kgExtra.tables.push('kg_cuisines [rls=true,force=false]');
+kgExtra.columns.push('kg_cuisines.slug text not null', 'canonical_ingredients.diet_markers text[] not null default \'{}\'::text[]');
+kgExtra.constraints.push('canonical_dishes canonical_dishes_cuisine_family_fkey FOREIGN KEY (cuisine_family) REFERENCES kg_cuisines(slug)', 'kg_cuisines kg_cuisines_pkey PRIMARY KEY (slug)');
+kgExtra.policies.push('public.kg_cuisines kg_cuisines: signed-in people can read it SELECT {authenticated} using=true check=-');
+kgExtra.table_grants.push('kg_cuisines authenticated SELECT');
 const merge = (a, b) => Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map((k) => [k, [...(a[k] || []), ...(b[k] || [])]]));
 const prod = write('prod.json', base);
 const beta = write('beta.json', merge(base, kgExtra));

@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:f68754b60c34d780'::text $k$;
+language sql immutable as $k$ select 'sha256:e81af5c5ff6daf9e'::text $k$;
 
 -- Runs one statement as the current role and says how it went: 'ok' or 'ERR:<sqlstate>'. Used by kg_checks() for attempts made as the
 -- database owner (the people-level attempts go through as_user).
@@ -545,7 +545,7 @@ begin
       || test_harness.line('kg 058-059: the reference tables link to no person (the one link is a private venue to its owner)',
            (select coalesce(string_agg(distinct cl.relname || '->' || fl.relname, ',' order by cl.relname || '->' || fl.relname), '') from pg_constraint c join pg_class cl on cl.oid = c.conrelid join pg_class fl on fl.oid = c.confrelid
              where c.contype = 'f' and cl.relnamespace = 'public'::regnamespace
-               and cl.relname in ('kg_sources', 'canonical_ingredients', 'canonical_dishes', 'dish_ingredients', 'dish_components', 'dish_aliases', 'venues', 'venue_menu_items') and fl.relname in ('profiles', 'users')),
+               and cl.relname in ('kg_sources', 'canonical_ingredients', 'canonical_dishes', 'dish_ingredients', 'dish_components', 'dish_aliases', 'kg_cuisines', 'venues', 'venue_menu_items') and fl.relname in ('profiles', 'users')),
            'venues->profiles')
       || test_harness.line('kg 058-060: a signed-out person can call no knowledge-graph function', (select coalesce(string_agg(p.proname, ',' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and (p.proname like 'kg\_%' or p.proname in ('admin_kg_unresolved_terms', 'admin_kg_venue_candidates', 'bb_community_dishes', 'venues_private_cap', 'meal_companions_cap', 'entries_kg_resolve'))
@@ -629,6 +629,49 @@ begin
            (select coalesce(string_agg(distinct cl.relname || '->' || fl.relname, ',' order by cl.relname || '->' || fl.relname), '') from pg_constraint c join pg_class cl on cl.oid = c.conrelid join pg_class fl on fl.oid = c.confrelid
              where c.contype = 'f' and cl.relnamespace = 'public'::regnamespace
                and cl.relname in ('kg_sources', 'canonical_ingredients', 'canonical_dishes', 'dish_ingredients', 'dish_components', 'dish_aliases') and fl.relname in ('profiles', 'users')), '');
+
+    -- ---------- 062: the cuisine list, diet markers, more scripts ----------
+    v_rep := v_rep
+      || test_harness.line('kg 062: a signed-in person can read the cuisine list', test_harness.as_user(h1, 'authenticated',
+           $q$select (count(*) between 45 and 80)::text from public.kg_cuisines$q$), 'true')
+      || test_harness.line('kg 062: ...a signed-out person cannot', test_harness.as_user(null, 'anon', $q$select count(*)::text from public.kg_cuisines$q$), 'ERR:42501')
+      || test_harness.line('kg 062: ...and nobody can write it from the app', has_table_privilege('authenticated', 'public.kg_cuisines', 'insert,update,delete,truncate')::text || '/' || has_table_privilege('anon', 'public.kg_cuisines', 'select,insert,update,delete,truncate')::text, 'false/false')
+      || test_harness.line('kg 062: the ten old cuisine words are all on the list',
+           (select count(*)::text from public.kg_cuisines where slug in ('indian', 'italian', 'chinese', 'thai', 'mexican', 'japanese', 'mediterranean', 'american', 'continental', 'other')), '10')
+      || test_harness.line('kg 062: no cuisine name or other name is claimed by two cuisines (a typed word must mean one thing)',
+           (select count(*)::text from (select term from (select slug, public.kg_norm(slug) as term from public.kg_cuisines union select slug, name_norm from public.kg_cuisines
+                                         union select slug, public.kg_norm(a) from public.kg_cuisines, unnest(aliases) a) t group by term having count(distinct slug) > 1) x), '0')
+      || test_harness.line('kg 062: the cuisine mapper: the app''s old words, names people type, the list''s own words, nothing and nonsense',
+           (select string_agg(coalesce(public.kg_cuisine_family(v), 'NULL'), ',' order by n) from (values (1, 'indian-home'), (2, 'indian-restaurant'), (3, 'street-food'), (4, 'Argentine'), (5, 'South Indian'), (6, 'norway'), (7, 'zzz'),
+              (8, 'other'), (9, 'korean'), (10, 'Tex-Mex'), (11, 'Sri Lankan'), (12, 'sri-lankan'), (13, null)) m(n, v)),
+           'indian,indian,NULL,argentine,indian,norwegian,NULL,other,korean,mexican,sri-lankan,sri-lankan,NULL')
+      || test_harness.line('kg 062: ...it works for a signed-in person (it reads the list as them) and not for the signed-out', test_harness.as_user(h1, 'authenticated', $q$select public.kg_cuisine_family('Argentine')$q$)
+           || '/' || test_harness.as_user(null, 'anon', $q$select public.kg_cuisine_family('Argentine')$q$), 'argentine/ERR:42501')
+      || test_harness.line('kg 062: a dish can have any cuisine on the list, and only those',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence, cuisine_family) values ('kgt-c1', 'Cprobe Korean', 'dish', 'curated', 'internal', 'korean')$q$)
+           || '/' || test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence, cuisine_family) values ('kgt-c2', 'Cprobe Klingon', 'dish', 'curated', 'internal', 'klingon')$q$), 'ok/ERR:23503')
+      || test_harness.line('kg 062: a cuisine on the list must be ours (curated or AI-drafted, internal), in a known group, with a plain slug and a name of its own',
+           test_harness.try($q$insert into public.kg_cuisines (slug, name, group_name, source, licence) values ('kgt-z1', 'Cprobe Z1', 'other', 'curated', 'CC0-1.0')$q$)
+           || '/' || test_harness.try($q$insert into public.kg_cuisines (slug, name, group_name, source, licence) values ('kgt-z2', 'Cprobe Z2', 'mars', 'curated', 'internal')$q$)
+           || '/' || test_harness.try($q$insert into public.kg_cuisines (slug, name, group_name, source, licence) values ('Bad Slug', 'Cprobe Z3', 'other', 'curated', 'internal')$q$)
+           || '/' || test_harness.try($q$insert into public.kg_cuisines (slug, name, group_name, source, licence) values ('kgt-z4', 'indian', 'south-asian', 'curated', 'internal')$q$)
+           || '/' || test_harness.try($q$insert into public.kg_cuisines (slug, name, group_name, source, licence) values ('kgt-z5', 'Cprobe Z5', 'other', 'wikidata', 'CC0-1.0')$q$),
+           'ERR:23514/ERR:23514/ERR:23514/ERR:23505/ERR:23514')
+      || test_harness.line('kg 062: a new cuisine can be added with an insert (no migration), and is then a valid cuisine for a dish',
+           test_harness.try($q$insert into public.kg_cuisines (slug, name, group_name, source, licence) values ('kgt-z6', 'Cprobe Z6', 'other', 'curated', 'internal')$q$)
+           || '/' || test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence, cuisine_family) values ('kgt-c3', 'Cprobe Z6 dish', 'dish', 'curated', 'internal', 'kgt-z6')$q$), 'ok/ok')
+      || test_harness.line('kg 062: diet markers: pork on a vegetarian ingredient, gelatin on a vegetarian one and a marker that is not a plain fact (halal) are refused',
+           test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, diet_markers) values ('kgt-m1', 'Cprobe M1', 'plant', true, false, true, false, 'curated', 'internal', '{pork}')$q$)
+           || '/' || test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, diet_markers) values ('kgt-m2', 'Cprobe M2', 'plant', true, false, true, false, 'curated', 'internal', '{gelatin}')$q$)
+           || '/' || test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, diet_markers) values ('kgt-m3', 'Cprobe M3', 'animal', false, false, true, false, 'curated', 'internal', '{halal}')$q$),
+           'ERR:23514/ERR:23514/ERR:23514')
+      || test_harness.line('kg 062: ...while a meat ingredient with pork, and a vegan ingredient with alcohol, are accepted',
+           test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, diet_markers) values ('kgt-m4', 'Cprobe M4', 'animal', false, false, true, false, 'curated', 'internal', '{pork}')$q$)
+           || '/' || test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, diet_markers) values ('kgt-m5', 'Cprobe M5', 'plant', true, true, true, false, 'curated', 'internal', '{alcohol}')$q$), 'ok/ok')
+      || test_harness.line('kg 062: an alias can be in Chinese, Japanese or Korean script (han, kana, hangul), and not in an unknown one',
+           test_harness.try($q$insert into public.dish_aliases (dish_id, alias, language, script, source, licence) select id, 'cprobe han', 'zh', 'han', 'curated', 'internal' from public.canonical_dishes where slug = 'kgt-c1'$q$)
+           || '/' || test_harness.try($q$insert into public.dish_aliases (dish_id, alias, language, script, source, licence) select id, 'cprobe hangul', 'ko', 'hangul', 'curated', 'internal' from public.canonical_dishes where slug = 'kgt-c1'$q$)
+           || '/' || test_harness.try($q$insert into public.dish_aliases (dish_id, alias, language, script, source, licence) select id, 'cprobe klingon', 'tlh', 'klingon', 'curated', 'internal' from public.canonical_dishes where slug = 'kgt-c1'$q$), 'ok/ok/ERR:23514');
 
     raise exception 'UNDO_KG';   -- throw the throw-away people and data away
   exception when others then
@@ -1396,7 +1439,7 @@ begin
                     and has_table_privilege('authenticated', c.oid, 'select')
                     -- the knowledge graph's reference data (058, 059) is readable by every signed-in person on purpose: it names no person.
                     -- kg_checks() proves that, and what a stranger may and may not see of venues. (They hold nothing on a masked copy, and rows once real data is loaded.)
-                    and c.relname not in ('kg_sources', 'canonical_ingredients', 'canonical_dishes', 'dish_ingredients', 'dish_components', 'dish_aliases', 'kg_dish_terms', 'venues', 'venue_menu_items')
+                    and c.relname not in ('kg_sources', 'canonical_ingredients', 'canonical_dishes', 'dish_ingredients', 'dish_components', 'dish_aliases', 'kg_dish_terms', 'kg_cuisines', 'venues', 'venue_menu_items')
                   order by c.relname loop
       v_rep := v_rep || test_harness.line('open reads: a stranger sees nothing of anyone else in ' || v_chk.relname,
         test_harness.as_user(kz, 'authenticated', format('select count(*)::text from public.%I', v_chk.relname)),
