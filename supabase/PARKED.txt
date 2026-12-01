@@ -6,8 +6,9 @@
 # scripts/release_status.py, which the push gate runs, refuses the push if one is. To un-park: merge the branch only when the
 # owner says, re-run the beta tests (the beta stage is kept equal to production while a change is parked), then delete the line.
 #
-# Exception, owner decision 2026-11-22: the knowledge graph (058 to 060) stays APPLIED on the beta stage, so beta is ahead of production by these three
+# Exception, owner decision 2026-11-22: the knowledge graph (058 to 061) stays APPLIED on the beta stage, so beta is ahead of production by these four
 # until the owner says the structure has matured. Proofs for other changes run on a beta that already has them; compare_structure.py leaves the knowledge-graph objects out with `--ignore-kg` (owner decision 2026-11-24: for now and for later knowledge-graph work, until the owner says otherwise; see "The parked food knowledge graph" in ENVIRONMENTS.md). Pass it, with --ignore-test-kit and --ignore-hackathon, in every beta-versus-production comparison.
 058_kg_layer1_taxonomy | parked/kg-food-ontology | 2026-11-22 | owner: knowledge graph stays on the beta stage only until its structure has matured (proven on beta, not applied to production)
 059_kg_layer2_venues | parked/kg-food-ontology | 2026-11-22 | owner: knowledge graph stays on the beta stage only until its structure has matured (proven on beta, not applied to production)
 060_kg_layer3_social_graph | parked/kg-food-ontology | 2026-11-22 | owner: knowledge graph stays on the beta stage only until its structure has matured (proven on beta, not applied to production)
+061_kg_open_sources_wikidata_usda | parked/kg-food-ontology | 2026-11-30 | owner: part of the knowledge graph, stays on the beta stage only (Wikidata and USDA FoodData Central as licensed sources; proven on beta, not applied to production)

@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:511b7edf4ba1aa92'::text $k$;
+language sql immutable as $k$ select 'sha256:f68754b60c34d780'::text $k$;
 
 -- Runs one statement as the current role and says how it went: 'ok' or 'ERR:<sqlstate>'. Used by kg_checks() for attempts made as the
 -- database owner (the people-level attempts go through as_user).
@@ -187,7 +187,7 @@ begin
            $q$with u as (delete from public.canonical_dishes returning 1) select count(*)::text from u$q$), 'ERR:42501')
       || test_harness.line('kg 058: a signed-out person cannot read the dish list', test_harness.as_user(null, 'anon',
            $q$select count(*)::text from public.canonical_dishes$q$), 'ERR:42501')
-      || test_harness.line('kg 058: licence: a source other than FoodOn, curated or llm_curated cannot be registered (FKG.in stays out)',
+      || test_harness.line('kg 061: licence: a source outside the five (FoodOn, Wikidata, USDA, curated, llm_curated) cannot be registered (FKG.in stays out)',
            test_harness.try($q$insert into public.kg_sources (id, name, licence, attribution) values ('fkg_in', 'FKG.in', 'CC-BY-NC-ND-4.0', 'x')$q$), 'ERR:23514')
       || test_harness.line('kg 058: licence: a FoodOn row must say CC-BY-4.0',
            test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence) values ('kgt-lic1', 'Kgtest Lic1', 'dish', 'foodon', 'internal')$q$), 'ERR:23514')
@@ -553,6 +553,82 @@ begin
       || test_harness.line('kg 058-060: ...and nobody signed in can call the resolver, the triggers or the catch-up', (select coalesce(string_agg(p.proname, ',' order by p.proname), '') from pg_proc p
            where p.pronamespace = 'public'::regnamespace and p.proname in ('kg_resolve_entry', 'entries_kg_resolve', 'kg_backfill_resolutions', 'venues_private_cap', 'meal_companions_cap')
              and has_function_privilege('authenticated', p.oid, 'execute')), '');
+
+    -- ---------- 061: Wikidata and USDA FoodData Central ----------
+    v_rep := v_rep
+      || test_harness.line('kg 061: the licence register holds exactly the five allowed sources, each with its licence',
+           (select string_agg(id || ':' || licence, ',' order by id) from public.kg_sources), 'curated:internal,foodon:CC-BY-4.0,llm_curated:internal,usda_fdc:CC0-1.0,wikidata:CC0-1.0')
+      || test_harness.line('kg 061: ...and the two new ones carry the line to show where their data is shown',
+           (select count(*)::text from public.kg_sources where id in ('wikidata', 'usda_fdc') and attribution like 'Contains data from%'), '2')
+      || test_harness.line('kg 061: a sixth source cannot be registered, whatever its licence',
+           test_harness.try($q$insert into public.kg_sources (id, name, licence, attribution) values ('openfood', 'Open food', 'CC0-1.0', 'x')$q$), 'ERR:23514')
+      || test_harness.line('kg 061: a Wikidata dish with its Q-number and CC0 is accepted',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence, wikidata_qid) values ('kgt-w1', 'Wdprobe Alpha', 'dish', 'wikidata', 'CC0-1.0', 'Q4201')$q$), 'ok')
+      || test_harness.line('kg 061: ...a second dish may use the same Q-number (a general dish and a regional one)',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence, wikidata_qid) values ('kgt-w2', 'Wdprobe Beta', 'dish', 'wikidata', 'CC0-1.0', 'Q4201')$q$), 'ok')
+      || test_harness.line('kg 061: ...but a Wikidata dish must say CC0, not internal',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence, wikidata_qid) values ('kgt-w3', 'Wdprobe Gamma', 'dish', 'wikidata', 'internal', 'Q4202')$q$), 'ERR:23514')
+      || test_harness.line('kg 061: ...nor CC-BY-4.0',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence, wikidata_qid) values ('kgt-w3', 'Wdprobe Gamma', 'dish', 'wikidata', 'CC-BY-4.0', 'Q4202')$q$), 'ERR:23514')
+      || test_harness.line('kg 061: ...and must carry its Q-number',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence) values ('kgt-w3', 'Wdprobe Gamma', 'dish', 'wikidata', 'CC0-1.0')$q$), 'ERR:23514')
+      || test_harness.line('kg 061: a FoodOn row must still say CC-BY-4.0, not CC0',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence) values ('kgt-w3', 'Wdprobe Gamma', 'dish', 'foodon', 'CC0-1.0')$q$), 'ERR:23514')
+      || test_harness.line('kg 061: a curated row must still say internal, not CC0',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence) values ('kgt-w3', 'Wdprobe Gamma', 'dish', 'curated', 'CC0-1.0')$q$), 'ERR:23514')
+      || test_harness.line('kg 061: a curated dish cannot carry a Q-number unless it says who mapped it',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence, wikidata_qid) values ('kgt-w4', 'Wdprobe Delta', 'dish', 'curated', 'internal', 'Q4203')$q$), 'ERR:23514')
+      || test_harness.line('kg 061: ...and with the mapper named it is accepted',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence, wikidata_qid, external_ids) values ('kgt-w4', 'Wdprobe Delta', 'dish', 'curated', 'internal', 'Q4203', '{"wikidata_mapped_by":"a person"}')$q$), 'ok')
+      || test_harness.line('kg 061: a Q-number must look like one (lower case, zero, letters after the digits, too many digits)',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence, wikidata_qid) values ('kgt-w5', 'Wdprobe Eps', 'dish', 'wikidata', 'CC0-1.0', 'q12')$q$)
+           || '/' || test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence, wikidata_qid) values ('kgt-w5', 'Wdprobe Eps', 'dish', 'wikidata', 'CC0-1.0', 'Q0')$q$)
+           || '/' || test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence, wikidata_qid) values ('kgt-w5', 'Wdprobe Eps', 'dish', 'wikidata', 'CC0-1.0', 'Q12a')$q$)
+           || '/' || test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence, wikidata_qid) values ('kgt-w5', 'Wdprobe Eps', 'dish', 'wikidata', 'CC0-1.0', 'Q1234567890123')$q$),
+           'ERR:23514/ERR:23514/ERR:23514/ERR:23514')
+      || test_harness.line('kg 061: USDA data is for ingredients only: a USDA dish is refused',
+           test_harness.try($q$insert into public.canonical_dishes (slug, name, course_type, source, licence) values ('kgt-w6', 'Wdprobe Zeta', 'dish', 'usda_fdc', 'CC0-1.0')$q$), 'ERR:23514')
+      || test_harness.line('kg 061: a USDA ingredient with its FDC number and CC0 is accepted',
+           test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, usda_fdc_id) values ('kgt-w7', 'Wdprobe Rice', 'plant', true, true, true, false, 'usda_fdc', 'CC0-1.0', 168878)$q$), 'ok')
+      || test_harness.line('kg 061: ...but not without the FDC number, with a licence other than CC0, or with a number that cannot be one',
+           test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence) values ('kgt-w8', 'Wdprobe Salt', 'mineral', true, true, true, true, 'usda_fdc', 'CC0-1.0')$q$)
+           || '/' || test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, usda_fdc_id) values ('kgt-w8', 'Wdprobe Salt', 'mineral', true, true, true, true, 'usda_fdc', 'internal', 5)$q$)
+           || '/' || test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, usda_fdc_id) values ('kgt-w8', 'Wdprobe Salt', 'mineral', true, true, true, true, 'usda_fdc', 'CC0-1.0', 0)$q$)
+           || '/' || test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, usda_fdc_id) values ('kgt-w8', 'Wdprobe Salt', 'mineral', true, true, true, true, 'usda_fdc', 'CC0-1.0', 100000000)$q$),
+           'ERR:23514/ERR:23514/ERR:23514/ERR:23514')
+      || test_harness.line('kg 061: a curated ingredient cannot carry an FDC number or a Q-number unless it says who mapped it',
+           test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, usda_fdc_id) values ('kgt-w9', 'Wdprobe Oil', 'plant', true, true, true, false, 'curated', 'internal', 5)$q$)
+           || '/' || test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, wikidata_qid) values ('kgt-w9', 'Wdprobe Oil', 'plant', true, true, true, false, 'curated', 'internal', 'Q4204')$q$),
+           'ERR:23514/ERR:23514')
+      || test_harness.line('kg 061: ...and with the mapper named both are accepted',
+           test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, usda_fdc_id, external_ids) values ('kgt-w9', 'Wdprobe Oil', 'plant', true, true, true, false, 'curated', 'internal', 5, '{"usda_fdc_mapped_by":"a person"}')$q$)
+           || '/' || test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, wikidata_qid, external_ids) values ('kgt-wa', 'Wdprobe Ghee', 'dairy', true, false, true, false, 'curated', 'internal', 'Q4205', '{"wikidata_mapped_by":"a person"}')$q$),
+           'ok/ok')
+      || test_harness.line('kg 061: a Wikidata alias must name its Wikidata item (none, another site, a different licence: all refused; the right one accepted)',
+           test_harness.try($q$insert into public.dish_aliases (dish_id, alias, language, source, licence) select id, 'wdprobe one', 'hi', 'wikidata', 'CC0-1.0' from public.canonical_dishes where slug = 'kgt-w1'$q$)
+           || '/' || test_harness.try($q$insert into public.dish_aliases (dish_id, alias, language, source, licence, source_uri) select id, 'wdprobe two', 'hi', 'wikidata', 'CC0-1.0', 'https://example.org/wiki/Q4201' from public.canonical_dishes where slug = 'kgt-w1'$q$)
+           || '/' || test_harness.try($q$insert into public.dish_aliases (dish_id, alias, language, source, licence, source_uri) select id, 'wdprobe three', 'hi', 'wikidata', 'internal', 'https://www.wikidata.org/wiki/Q4201' from public.canonical_dishes where slug = 'kgt-w1'$q$)
+           || '/' || test_harness.try($q$insert into public.dish_aliases (dish_id, alias, language, source, licence, source_uri) select id, 'wdprobe four', 'hi', 'wikidata', 'CC0-1.0', 'https://www.wikidata.org/wiki/Q4201' from public.canonical_dishes where slug = 'kgt-w1'$q$),
+           'ERR:23514/ERR:23514/ERR:23514/ok')
+      || test_harness.line('kg 061: a Wikidata ingredient with its Q-number and CC0 is accepted; without the Q-number, or with a malformed one, it is refused',
+           test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, wikidata_qid) values ('kgt-we', 'Wdprobe Cumin', 'spice_herb', true, true, true, true, 'wikidata', 'CC0-1.0', 'Q4207')$q$)
+           || '/' || test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence) values ('kgt-wf', 'Wdprobe Clove', 'spice_herb', true, true, true, true, 'wikidata', 'CC0-1.0')$q$)
+           || '/' || test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, wikidata_qid) values ('kgt-wf', 'Wdprobe Clove', 'spice_herb', true, true, true, true, 'wikidata', 'CC0-1.0', 'q4208')$q$),
+           'ok/ERR:23514/ERR:23514')
+      || test_harness.line('kg 061: licence pairs are exact on ingredients and aliases too (curated with CC0, FoodOn with CC0, Wikidata with internal, a curated alias with CC0: all refused)',
+           test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence) values ('kgt-wb', 'Wdprobe Salt B', 'mineral', true, true, true, true, 'curated', 'CC0-1.0')$q$)
+           || '/' || test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence) values ('kgt-wc', 'Wdprobe Salt C', 'mineral', true, true, true, true, 'foodon', 'CC0-1.0')$q$)
+           || '/' || test_harness.try($q$insert into public.canonical_ingredients (slug, name, origin, vegetarian, vegan, gluten_free, jain, source, licence, wikidata_qid) values ('kgt-wd', 'Wdprobe Salt D', 'mineral', true, true, true, true, 'wikidata', 'internal', 'Q4206')$q$)
+           || '/' || test_harness.try($q$insert into public.dish_aliases (dish_id, alias, language, source, licence) select id, 'wdprobe five', 'hi', 'curated', 'CC0-1.0' from public.canonical_dishes where slug = 'kgt-w1'$q$),
+           'ERR:23514/ERR:23514/ERR:23514/ERR:23514')
+      || test_harness.line('kg 061: a signed-in person can read the new identifier columns (Q-numbers are public facts)', test_harness.as_user(h1, 'authenticated',
+           $q$select count(*)::text from public.canonical_dishes where wikidata_qid = 'Q4201'$q$), '2')
+      || test_harness.line('kg 061: ...but cannot write one', test_harness.as_user(h1, 'authenticated',
+           $q$with u as (update public.canonical_dishes set wikidata_qid = 'Q1' returning 1) select count(*)::text from u$q$), 'ERR:42501')
+      || test_harness.line('kg 061: the new columns hold no person: the reference tables still link to nobody but a venue owner',
+           (select coalesce(string_agg(distinct cl.relname || '->' || fl.relname, ',' order by cl.relname || '->' || fl.relname), '') from pg_constraint c join pg_class cl on cl.oid = c.conrelid join pg_class fl on fl.oid = c.confrelid
+             where c.contype = 'f' and cl.relnamespace = 'public'::regnamespace
+               and cl.relname in ('kg_sources', 'canonical_ingredients', 'canonical_dishes', 'dish_ingredients', 'dish_components', 'dish_aliases') and fl.relname in ('profiles', 'users')), '');
 
     raise exception 'UNDO_KG';   -- throw the throw-away people and data away
   exception when others then
