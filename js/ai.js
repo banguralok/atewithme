@@ -29,6 +29,20 @@ const AteWithMeAI = (() => {
     },
   };
 
+  // The form the AI fills in. With the knowledge-graph flag off (every live page) this is the fixed object above, unchanged.
+  // With it on (beta stage only), the cuisine list is widened to the knowledge graph's cuisines (js/labels.js); the old values
+  // keep their names (indian-home, indian-restaurant, street-food stay), and plain "indian" is held back until the owner decides.
+  function entrySchema() {
+    if (typeof AWM_KG_ON === 'undefined' || !AWM_KG_ON || typeof kgCuisineList !== 'function') return ENTRY_EXTRACTION_SCHEMA;
+    const base = ENTRY_EXTRACTION_SCHEMA.properties.cuisine.enum;
+    const extra = kgCuisineList().map((r) => r[0]).filter((slug) => !KG_HELD_BACK.includes(slug) && !base.includes(slug));
+    const values = [...base.filter((v) => v !== 'other'), ...extra, 'other'];
+    return {
+      ...ENTRY_EXTRACTION_SCHEMA,
+      properties: { ...ENTRY_EXTRACTION_SCHEMA.properties, cuisine: { ...ENTRY_EXTRACTION_SCHEMA.properties.cuisine, enum: values } },
+    };
+  }
+
   function buildPrompt(text, context) {
     const trimmedText = (text || '').trim();
     const descriptionLine = trimmedText
@@ -47,6 +61,9 @@ const AteWithMeAI = (() => {
       '- If a field has an "Other" variant (e.g. cuisineOther), only use it when the value doesn\'t fit the fixed options, describing it in a couple of words.',
       '- For rating, only infer 1-5 when sentiment is clearly expressed (e.g. "loved it" -> 5, "it was okay" -> 3, "hated it" -> 1); otherwise leave null.',
       '- If a photo is attached, use it to identify the food, and its cuisine/plating if visually clear — but don\'t guess fields a photo can\'t show (who was there, why, etc.) unless the text also supports them.',
+      ...(typeof AWM_KG_ON !== 'undefined' && AWM_KG_ON
+        ? ['- For cuisine, pick the most specific fixed option that fits. Indian food is indian-home (made at home) or indian-restaurant, never a regional name; use "other" only when nothing fits.']
+        : []),
       '',
       descriptionLine,
     ].join('\n');
@@ -158,7 +175,7 @@ const AteWithMeAI = (() => {
       contents: [{ parts }],
       generationConfig: {
         responseMimeType: 'application/json',
-        responseSchema: ENTRY_EXTRACTION_SCHEMA,
+        responseSchema: entrySchema(),
       },
     });
 
@@ -584,6 +601,7 @@ const AteWithMeAI = (() => {
   }
 
   return {
+    entrySchema,
     extractEntryFromText,
     askAboutJournal,
     generateInsights,

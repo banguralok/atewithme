@@ -235,6 +235,111 @@ const CUISINE_LABELS = {
   'continental': '🍞 Continental',
 };
 
+// ---------- the food knowledge graph (PARKED: beta stage only, see supabase/PARKED.txt) ----------
+// ONE flag decides whether any knowledge-graph code runs anywhere in the app: AWM_KG_ON, true only when this page's configured
+// Supabase project is exactly the beta stage. On the live project it is false, every knowledge-graph helper returns early and
+// the app behaves as it always has. (This is the only place in js/ that names the beta project; tests/kg-app.test.mjs checks that.)
+// The beta project's host is only COMPARED here, never called: this file makes no request to it (the page's own Supabase client does that,
+// through js/supabase-config.js), which is why the "outside addresses" test has nothing to say about it.
+const AWM_KG_ON = (() => {
+  try { const u = new URL(SUPABASE_URL); return u.protocol === 'https:' && u.hostname === 'wsalcbjmbhfirczzwvpq.supabase.co'; } catch (e) { return false; }   // no SUPABASE_URL (a page without the config, a test) = off
+})();
+
+// A copy of public.kg_cuisines (slug, name, group, aliases) taken from the beta stage on 2026-12-01 (47 draft rows). It is the
+// AI form's list, the fallback when the table cannot be read, and what names a stored slug on pages that never load the table.
+// js/kg.js swaps in the live table when it can; adding a cuisine is a row in the table, not a code change.
+const KG_CUISINES_STATIC = [
+  ['indian', 'Indian', 'south-asian', 'north indian|south indian|punjabi|gujarati|rajasthani|bengali|maharashtrian|marathi|kerala|keralan|hyderabadi|goan|mughlai|tamil|andhra|kashmiri|udupi|konkani|odia|assamese'],
+  ['italian', 'Italian', 'european', 'italy|sicilian|tuscan|neapolitan|roman'],
+  ['chinese', 'Chinese', 'east-asian', 'cantonese|sichuan|szechuan|hunan|shanghainese|dim sum|hong kong'],
+  ['thai', 'Thai', 'southeast-asian', 'thailand'],
+  ['mexican', 'Mexican', 'latin-american', 'mexico|tex mex|oaxacan|yucatecan'],
+  ['japanese', 'Japanese', 'east-asian', 'japan'],
+  ['mediterranean', 'Mediterranean', 'european', ''],
+  ['american', 'American', 'north-american', 'usa|us|southern|soul food|bbq|barbecue|cajun|creole|new england|californian'],
+  ['continental', 'Continental', 'european', ''],
+  ['korean', 'Korean', 'east-asian', 'korea|korean bbq'],
+  ['vietnamese', 'Vietnamese', 'southeast-asian', 'vietnam'],
+  ['filipino', 'Filipino', 'southeast-asian', 'philippine|philippines|pinoy'],
+  ['indonesian', 'Indonesian', 'southeast-asian', 'indonesia|balinese|javanese'],
+  ['malaysian', 'Malaysian', 'southeast-asian', 'malaysia|singaporean|nyonya|peranakan'],
+  ['taiwanese', 'Taiwanese', 'east-asian', 'taiwan'],
+  ['pakistani', 'Pakistani', 'south-asian', 'pakistan'],
+  ['bangladeshi', 'Bangladeshi', 'south-asian', 'bangladesh'],
+  ['sri-lankan', 'Sri Lankan', 'south-asian', 'sri lanka|ceylonese'],
+  ['nepali', 'Nepali', 'south-asian', 'nepalese|nepal'],
+  ['middle-eastern', 'Middle Eastern', 'middle-eastern', 'middle east|arab|arabic|levantine|syrian|jordanian|palestinian|israeli|egyptian|iraqi|yemeni|gulf'],
+  ['lebanese', 'Lebanese', 'middle-eastern', 'lebanon'],
+  ['turkish', 'Turkish', 'middle-eastern', 'turkey'],
+  ['persian', 'Persian', 'middle-eastern', 'iranian|iran'],
+  ['french', 'French', 'european', 'france|provencal'],
+  ['spanish', 'Spanish', 'european', 'spain|catalan|basque|tapas'],
+  ['portuguese', 'Portuguese', 'european', 'portugal'],
+  ['greek', 'Greek', 'european', 'greece'],
+  ['german', 'German', 'european', 'germany|bavarian'],
+  ['british', 'British', 'european', 'english|scottish|welsh|irish|uk|pub food'],
+  ['polish', 'Polish', 'european', 'poland'],
+  ['russian', 'Russian', 'european', 'russia|ukrainian|eastern european'],
+  ['norwegian', 'Norwegian', 'european', 'norway'],
+  ['nordic', 'Nordic', 'european', 'scandinavian|swedish|danish|finnish|icelandic'],
+  ['canadian', 'Canadian', 'north-american', 'canada'],
+  ['argentine', 'Argentine', 'latin-american', 'argentina|argentinian|argentinean'],
+  ['brazilian', 'Brazilian', 'latin-american', 'brazil'],
+  ['peruvian', 'Peruvian', 'latin-american', 'peru'],
+  ['colombian', 'Colombian', 'latin-american', 'colombia'],
+  ['latin-american', 'Latin American', 'latin-american', 'south american|central american|latin|salvadoran|guatemalan|honduran|venezuelan|chilean|ecuadorian|bolivian|uruguayan|nicaraguan|costa rican|panamanian'],
+  ['caribbean', 'Caribbean', 'caribbean', 'west indian|haitian|trinidadian|dominican|puerto rican|bahamian|barbadian'],
+  ['cuban', 'Cuban', 'caribbean', 'cuba'],
+  ['jamaican', 'Jamaican', 'caribbean', 'jamaica'],
+  ['ethiopian', 'Ethiopian', 'african', 'ethiopia|eritrean'],
+  ['nigerian', 'Nigerian', 'african', 'nigeria|west african|ghanaian|senegalese'],
+  ['moroccan', 'Moroccan', 'african', 'morocco|north african|tunisian|algerian'],
+  ['african', 'African', 'african', 'south african|east african|kenyan|somali|sudanese'],
+  ['other', 'Other', 'other', 'fusion|mixed|international'],
+];
+const KG_GROUP_ICON = {
+  'south-asian': '🍛', 'east-asian': '🥢', 'southeast-asian': '🍜', 'european': '🥖', 'latin-american': '🌮',
+  'north-american': '🍔', 'middle-eastern': '🧆', 'caribbean': '🏝️', 'african': '🍲', 'other': '🍽️',
+};
+// Not offered as a new stored value: plain "indian" waits for the owner's decision on indian-home / indian-restaurant (the two
+// chips keep their values), and "other" is what the "More cuisines" box is for. A stored "indian" still shows its name.
+const KG_HELD_BACK = ['indian', 'other'];
+const KG_CUISINE_CACHE_KEY = 'awm.kg.cuisines.v1';
+
+let kgLiveCuisines = null;            // the table as last read (this tab, or the browser's saved copy); null = not read yet
+let kgLiveCuisinesRead = false;
+function kgCleanCuisineRows(rows) {
+  if (!Array.isArray(rows)) return null;
+  const out = [];
+  rows.forEach((r) => {
+    if (Array.isArray(r) && typeof r[0] === 'string' && /^[a-z0-9][a-z0-9-]{0,60}$/.test(r[0]) && typeof r[1] === 'string' && r[1].trim()) {
+      out.push([r[0], r[1].trim().slice(0, 80), typeof r[2] === 'string' ? r[2].slice(0, 40) : 'other', typeof r[3] === 'string' ? r[3].slice(0, 600) : '']);
+    }
+  });
+  return out.length ? out : null;
+}
+function kgCuisineList() {
+  if (!AWM_KG_ON) return [];
+  if (!kgLiveCuisinesRead) {
+    kgLiveCuisinesRead = true;
+    try { kgLiveCuisines = kgCleanCuisineRows(JSON.parse(localStorage.getItem(KG_CUISINE_CACHE_KEY) || 'null')); } catch (e) { kgLiveCuisines = null; }
+  }
+  return kgLiveCuisines || KG_CUISINES_STATIC;
+}
+function kgSetCuisineList(rows) {
+  const clean = kgCleanCuisineRows(rows);
+  if (!clean) return false;
+  kgLiveCuisines = clean; kgLiveCuisinesRead = true;
+  try { localStorage.setItem(KG_CUISINE_CACHE_KEY, JSON.stringify(clean)); } catch (e) { /* private mode: this tab still has it */ }
+  return true;
+}
+// "Korean" for the stored value "korean" (null when the value is not a slug on the list: free text is left as typed)
+function kgCuisineRow(value) {
+  if (!AWM_KG_ON || typeof value !== 'string') return null;
+  return kgCuisineList().find((r) => r[0] === value) || null;
+}
+function kgCuisineLabelOf(row) { return `${KG_GROUP_ICON[row[2]] || '🍽️'} ${row[1]}`; }
+
 const TIME_OF_DAY_LABELS = {
   'early-morning': '🌅 Early Morning',
   'morning': '🌤️ Morning',
@@ -445,7 +550,10 @@ function mealTypeLabel(value) {
 
 function cuisineLabel(value) {
   if (!value) return '';
-  return CUISINE_LABELS[value] || `✏️ ${value}`;
+  if (CUISINE_LABELS[value]) return CUISINE_LABELS[value];
+  const kg = kgCuisineRow(value);          // null unless the knowledge-graph flag is on and the value is a slug on the list
+  if (kg) return kgCuisineLabelOf(kg);
+  return `✏️ ${value}`;
 }
 
 function timeOfDayLabel(value) {

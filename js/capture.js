@@ -64,6 +64,10 @@ document.addEventListener('atewithme:ready', async () => {
   const touched = new Set();            // fields a person set by hand (smart fill never overwrites these)
   const auto = new Set();               // fields filled in for them (smart fill, suggestions) — shown with a sparkle
   const otherOpen = {};                 // "Something else" text boxes that are open
+  // Knowledge-graph helpers (beta stage only, parked): off everywhere else, and then none of the code below runs.
+  const kgOn = typeof AWM_KG_ON !== 'undefined' && AWM_KG_ON === true && typeof AteWithMeKG !== 'undefined' && AteWithMeKG.enabled
+    && typeof AteWithMeSuggest !== 'undefined';
+  let kgPendingDish = null;             // { id, name }: a dish the person tapped in the suggestions, confirmed on the saved meal
   let reasonHint = '';
   let datePickOpen = false;
   let usedSmartFill = false;
@@ -147,6 +151,11 @@ document.addEventListener('atewithme:ready', async () => {
       let ok = false;
       try { ok = await AteWithMeStorage.saveEntry(snapshot(final)); } catch (err) { ok = false; }
       if (ok) savedSeq = Math.max(savedSeq, seq);
+      if (ok && kgOn && kgPendingDish && entry.id && entry.food.trim() === kgPendingDish.name) {
+        // best effort, never blocks or changes the save: the database confirms the dish only on the person's own meal
+        const pending = kgPendingDish;
+        AteWithMeKG.setDish(entry.id, pending.id).then((done) => { if (done && kgPendingDish === pending) kgPendingDish = null; });
+      }
       indicator(ok ? 'saved' : 'error');
       if (ok && final) { storedStatus = 'complete'; }
       return ok;
@@ -330,6 +339,7 @@ document.addEventListener('atewithme:ready', async () => {
     if (entry.foodSource === 'menu' && entry.food.trim() !== entry.menuDishName) {
       entry.foodSource = null; entry.menuUrl = null; entry.menuDishDescription = null;
     }
+    if (kgPendingDish && entry.food.trim() !== kgPendingDish.name) kgPendingDish = null;
     touch('food');
     autosizeFallback();
     syncFill();
@@ -358,6 +368,26 @@ document.addEventListener('atewithme:ready', async () => {
     if (words(el.text.value) >= 4 && !usedSmartFill) smartFill();
     else if (el.text.value.trim()) finish();
   });
+
+  // ---------- dish-name suggestions (beta stage only) ----------
+  // Your own past dishes first, then the knowledge graph's dishes. Tapping one fills the name (and, once the meal is saved,
+  // confirms the dish on it); typing on, or pressing Enter with nothing chosen, works exactly as before.
+  if (kgOn) {
+    AteWithMeSuggest.attach({
+      input: el.text, listLabel: 'Dish suggestions', minChars: 2,
+      getItems: async (ctx) => {
+        if (words(ctx.text) > 4) return [];                       // a whole story: leave it to Smart fill
+        const own = AteWithMeKG.ownDishes(await getAllEntries(), ctx.text);
+        const reference = await AteWithMeKG.searchDishes(ctx.text);
+        const seenNames = new Set(own.map((o) => AteWithMeKG.norm(o.label)));
+        return [...own, ...reference.filter((r) => !seenNames.has(AteWithMeKG.norm(r.label)))].slice(0, 7);
+      },
+      onPick: (item) => {
+        entry.food = item.value; el.text.value = item.value; kgPendingDish = item.id ? { id: item.id, name: item.value.trim() } : null;
+        touch('food'); autosizeFallback(); syncFill(); renderPreview(); updateSaveState(); scheduleSave();
+      },
+    });
+  }
 
   // ---------- smart fill (what Smart Entry did, merged into the box) ----------
   async function smartFill() {
@@ -782,6 +812,64 @@ document.addEventListener('atewithme:ready', async () => {
     return { render };
   }
 
+  // The cuisine field on the beta stage: the same chips as always, plus a search over the knowledge graph's cuisine list where
+  // "Something else" used to be. A tapped suggestion stores the list's value; anything else typed is kept exactly as typed (and
+  // becomes the list's value only when it is exactly a cuisine's name). Opening an entry never changes its cuisine.
+  function cuisinePicker(containerId, field, otherInputId) {
+    const box = $(containerId);
+    const wrap = $(`${otherInputId}-wrap`);
+    const input = $(otherInputId);
+    input.placeholder = 'Search cuisines, or type your own…';
+    input.setAttribute('aria-label', 'Search cuisines, or type your own');
+    const chip = (v, label, pressed) => `<button type="button" class="chip" data-v="${esc(v)}" aria-pressed="${pressed}">${esc(label)}</button>`;
+    function render() {
+      const value = entry[field];
+      const inChips = isKnown(CUISINE_LABELS, value);
+      const row = value && !inChips ? kgCuisineRow(value) : null;
+      const typed = !!value && !inChips && !row;
+      const isOpen = !!otherOpen[field] || typed;
+      const items = Object.entries(CUISINE_LABELS).map(([v, l]) => chip(v, l, value === v));
+      if (row) items.push(chip(row[0], kgCuisineLabelOf(row), true));
+      items.push(`<button type="button" class="chip" data-v="__other" aria-pressed="${isOpen}">🔎 More cuisines</button>`);
+      box.innerHTML = items.join('');
+      wrap.hidden = !isOpen;
+      if (isOpen && document.activeElement !== input) input.value = typed ? value : (input.value || '');
+    }
+    function choose(value) {
+      otherOpen[field] = false;
+      entry[field] = value; touch(field);
+      input.value = '';
+      render(); afterSheetChange();
+    }
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-v]'); if (!b) return;
+      const v = b.dataset.v;
+      if (v === '__other') { otherOpen[field] = true; render(); input.focus(); return; }
+      otherOpen[field] = false;
+      entry[field] = entry[field] === v ? null : v;    // tapping the selected one clears it
+      touch(field); render(); afterSheetChange();
+    });
+    input.addEventListener('input', () => {
+      entry[field] = input.value.trim() || null; touch(field);
+      render();                       // typing replaces a chosen chip's value, so the chips must stop showing it as chosen
+      afterSheetChange(false);
+    });
+    input.addEventListener('change', () => {
+      const slug = AteWithMeKG.resolveTypedCuisine(kgCuisineList(), input.value);
+      if (slug) choose(slug);
+    });
+    AteWithMeSuggest.attach({
+      input, container: wrap, minChars: 1, listLabel: 'Matching cuisines',
+      getItems: async (ctx) => AteWithMeKG.matchCuisines(kgCuisineList(), ctx.text).map((m) => ({ label: m.label, sub: m.hint ? `also “${m.hint}”` : '', value: m.value })),
+      onPick: (item) => choose(item.value),
+    });
+    const hint = document.createElement('p'); hint.className = 'field-sublabel'; hint.textContent = 'Not on the list? Keep typing: it is saved just as you wrote it.';
+    wrap.appendChild(hint);
+    AteWithMeKG.refreshCuisines().then((ok) => { if (ok) render(); });
+    render();
+    return { render };
+  }
+
   function afterSheetChange(rerender = true) { renderPreview(); updateSaveState(); syncFeel(); scheduleSave(); if (rerender) renderTiles(); }
 
   // ---------- WHEN ----------
@@ -1044,7 +1132,31 @@ document.addEventListener('atewithme:ready', async () => {
       <div class="file-preview" id="d-file-preview"><img class="file-preview-thumb" id="d-file-thumb" alt="" hidden><div class="file-preview-icon" id="d-file-icon" hidden></div><span class="file-preview-name" id="d-file-name"></span><button type="button" class="file-preview-remove" id="d-file-rm" aria-label="Remove attached file">✕</button></div>
       <p class="upload-status" id="d-file-status"></p></div>`,
     { populate: dishRender });
-  const cuisineChips = single('d-cuisine', CUISINE_LABELS, 'cuisine', { other: true, otherInputId: 'd-cuisine-other' });
+  const cuisineChips = kgOn
+    ? cuisinePicker('d-cuisine', 'cuisine', 'd-cuisine-other')
+    : single('d-cuisine', CUISINE_LABELS, 'cuisine', { other: true, otherInputId: 'd-cuisine-other' });
+  if (kgOn) {
+    // the word being typed in "What was it made of?": your own past ingredients, then the knowledge graph's
+    const ingredients = $('d-ingredients');
+    AteWithMeSuggest.attach({
+      input: ingredients, token: true, listLabel: 'Ingredient suggestions', minChars: 2,
+      getItems: async (ctx) => {
+        const own = AteWithMeKG.ownIngredients(await getAllEntries(), ctx.text);
+        const reference = await AteWithMeKG.searchIngredients(ctx.text);
+        const seenNames = new Set(own.map((o) => AteWithMeKG.norm(o.label)));
+        return [...own, ...reference.filter((r) => !seenNames.has(AteWithMeKG.norm(r.label)))].slice(0, 7);
+      },
+      onPick: (item, ctx) => {
+        const v = ingredients.value;
+        const after = v.slice(ctx.end);
+        const insert = `${item.value}${/^\s*[,;\n]/.test(after) ? '' : ', '}`;
+        ingredients.value = v.slice(0, ctx.start) + insert + after.replace(/^[ \t]+/, '');
+        const caret = ctx.start + insert.length; ingredients.setSelectionRange(caret, caret);
+        entry.ingredientsText = ingredients.value.trim() || null; touch('ingredientsText'); afterSheetChange(false);
+        ingredients.focus();
+      },
+    });
+  }
   let menu = null;
   function dishRender() {
     cuisineChips.render();
