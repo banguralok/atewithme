@@ -10,6 +10,7 @@ const L1 = read('supabase/migrations/058_kg_layer1_taxonomy.sql');
 const L2 = read('supabase/migrations/059_kg_layer2_venues.sql');
 const L3 = read('supabase/migrations/060_kg_layer3_social_graph.sql');
 const L4 = read('supabase/migrations/061_kg_open_sources_wikidata_usda.sql');
+const L5 = read('supabase/migrations/062_kg_cuisines_diet_markers_scripts.sql');
 const KIT = read('supabase/tests/harness.sql');
 const code = (sql) => sql.split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');   // the SQL without its comment lines
 
@@ -21,7 +22,7 @@ test('licence guard: only three sources can exist, and FoodOn rows must say CC B
 });
 
 test('nothing from FKG.in or any non-commercial source is loaded: no migration inserts one', () => {
-  for (const sql of [L1, L2, L3, L4]) {
+  for (const sql of [L1, L2, L3, L4, L5]) {
     assert.doesNotMatch(code(sql), /fkg\.in|ashoka|CC-BY-NC|foodkg|recipe1m/i, 'non-commercial or unverified data must not appear in executable SQL');
   }
   assert.match(L1, /Nothing from FKG\.in/);
@@ -124,7 +125,7 @@ test('the pure helper functions are for signed-in people only (they were open to
 test('the beta test kit runs the knowledge-graph checks inside the matrix and lets the reference tables be readable', () => {
   assert.match(KIT, /create or replace function test_harness\.kg_checks\(\)/);
   assert.match(KIT, /v_rep := v_rep \|\| test_harness\.kg_checks\(\);/, 'run_matrix calls the knowledge-graph checks');
-  assert.match(KIT, /c\.relname not in \('kg_sources', 'canonical_ingredients', 'canonical_dishes', 'dish_ingredients', 'dish_components', 'dish_aliases', 'kg_dish_terms', 'venues', 'venue_menu_items'\)/);
+  assert.match(KIT, /c\.relname not in \('kg_sources', 'canonical_ingredients', 'canonical_dishes', 'dish_ingredients', 'dish_components', 'dish_aliases', 'kg_dish_terms', 'kg_cuisines', 'venues', 'venue_menu_items'\)/);
   assert.match(KIT, /the reference tables link to no person/, 'and that those tables name no person is checked instead');
 });
 
@@ -174,6 +175,40 @@ test('061: the register says what may be taken from each source, and the kit tes
   assert.match(KIT, /kg 061: licence: a source outside the five/);
   assert.match(KIT, /kg 061: a Wikidata alias must name its Wikidata item/);
   assert.match(KIT, /kg 061: licence pairs are exact on ingredients and aliases too/);
+});
+
+// 062: the cuisine list that can grow, diet markers, more scripts.
+test('062: the cuisine list is reference data nobody can write from the app, and every one of the ten old cuisine words is on it', () => {
+  const sql = code(L5);
+  assert.match(sql, /alter table public\.kg_cuisines enable row level security;/);
+  assert.match(sql, /revoke all on public\.kg_cuisines from public, anon, authenticated;/);
+  assert.match(sql, /grant select on public\.kg_cuisines to authenticated;/);
+  assert.doesNotMatch(sql, /for (insert|update|delete|all)/i, 'no write policy');
+  assert.match(sql, /constraint kg_cuisines_licence_chk check \(source in \('curated', 'llm_curated'\) and licence = 'internal'\)/, 'our own list: no outside licence');
+  const slugs = [...sql.matchAll(/^\s*\('([a-z0-9-]+)', '[^']+', '[a-z-]+', (?:'[A-Z]{2}'|null), /gm)].map((m) => m[1]);
+  for (const old of ['indian', 'italian', 'chinese', 'thai', 'mexican', 'japanese', 'mediterranean', 'american', 'continental', 'other']) assert.ok(slugs.includes(old), `${old} stays on the list`);
+  assert.ok(slugs.length >= 45 && new Set(slugs).size === slugs.length, `${slugs.length} distinct cuisines are seeded`);
+});
+
+test('062: a dish\'s cuisine points at the list (not a closed list of words) and the mapper reads the list, keeping the app\'s old words', () => {
+  const sql = code(L5).replace(/\s+/g, ' ');
+  assert.match(sql, /drop constraint if exists canonical_dishes_cuisine_family_check;/, '058 wrote it inline, so Postgres named it that');
+  assert.match(sql, /foreign key \(cuisine_family\) references public\.kg_cuisines \(slug\) on update restrict on delete restrict/);
+  assert.match(sql, /when p_cuisine in \('indian-home', 'indian-restaurant'\) then 'indian'/);
+  assert.match(sql, /when p_cuisine = 'street-food' then null/);
+  assert.match(sql, /create or replace function public\.kg_cuisine_family\(p_cuisine text\) returns text language sql stable parallel safe set search_path = ''/);
+  assert.match(L3, /public\.kg_cuisine_family\(e\.cuisine\)/, 'the one user of the mapper is the 060 view, which is not an index or a stored column (so stable is allowed)');
+});
+
+test('062: diet markers are plain facts (pork, beef, alcohol, gelatin), never a halal or kosher claim, and meat cannot be vegetarian', () => {
+  const sql = code(L5).replace(/\s+/g, ' ');
+  assert.match(sql, /diet_markers <@ array\['pork', 'beef', 'alcohol', 'gelatin'\]/);
+  assert.match(sql, /not \(diet_markers && array\['pork', 'beef', 'gelatin'\]\) or not vegetarian/);
+  assert.doesNotMatch(sql, /halal|kosher/i, 'we cannot certify either');
+  assert.match(sql, /'han', 'kana', 'hangul', 'thai', 'cyrillic', 'greek', 'hebrew'/);
+  assert.match(KIT, /kg 062: a signed-in person can read the cuisine list/);
+  assert.match(KIT, /kg 062: the cuisine mapper/);
+  assert.match(KIT, /kg 062: diet markers/);
 });
 
 // The structure comparison (scripts/compare_structure.py --ignore-kg) leaves the knowledge graph out by name while it is parked on the

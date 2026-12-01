@@ -10,7 +10,7 @@ part of 8w/me and are not drift. It is off by default, so nothing is hidden unle
 
 --ignore-kg leaves out the food knowledge graph (migrations 058 to 060 and any later knowledge-graph migration), which the owner keeps
 on the beta stage only until its structure has matured (supabase/PARKED.txt). It matches by name only: the tables and views listed in
-KG_RELATIONS (and everything hanging off them: columns, constraints, indexes, policies, triggers, grants), the functions named kg_*,
+KG_RELATIONS or named kg_* (and everything hanging off them: columns, constraints, indexes, policies, triggers, grants), the functions named kg_*,
 admin_kg_*, bb_community_dishes and the three trigger functions, the columns and constraint the knowledge graph added to entries,
 and the pg_trgm extension. It is off by default. When a new knowledge-graph migration adds an object whose name is not covered, add
 it here (tests/kg-schema.test.mjs fails on the knowledge-graph branch until you do) and remove this flag when the owner un-parks it.
@@ -32,7 +32,7 @@ KG_RELATIONS = (
     'venues', 'venue_menu_items', 'entry_resolutions', 'meal_companions', 'kg_meal_facts', 'community_dish_consensus',
 )
 KG_FUNCTIONS = r'(?:kg_[a-z0-9_]+|admin_kg_[a-z0-9_]+|bb_community_dishes|entries_kg_resolve|venues_private_cap|meal_companions_cap)'
-_REL = '(?:' + '|'.join(KG_RELATIONS) + ')'
+_REL = '(?:' + '|'.join(KG_RELATIONS) + '|kg_[a-z0-9_]+)'   # any table or view named kg_* is the knowledge graph too
 KG_PATTERNS = {
     'tables': re.compile(r'^' + _REL + r' \['),
     'columns': re.compile(r'^(?:' + _REL + r'\.|entries\.spice_level )'),
