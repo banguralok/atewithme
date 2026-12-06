@@ -4,6 +4,39 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-12-06 (twenty-third release) — Apple Maps and Google Maps name the restaurant, your photo's own date and place fill in, and Insights load a page at a time
+
+### What changed for you
+- **"Here" now names the restaurant with Apple Maps or Google Maps.** On an iPhone or iPad (and a Mac) 8w/me asks Apple Maps for the nearest food place within about 100 metres; on Android and everything else it asks Google Maps. If neither knows a place there, you get the street address as before. If a maps service cannot be reached, OpenStreetMap is used as before, so "Here" keeps working. At most 20 look-ups an hour and 60 a day per person (a meal uses one).
+- **A photo's own date and place now fill in by themselves.** When you add a photo, 8w/me reads the date and place stored inside it, on your phone, and fills in the day of a new entry and the place of an entry that has none, with an **Undo** note. Where it would replace something you already chose or typed, it only offers "Use this date" / "Use this place". The hidden data itself is never uploaded; only the coordinates go to the place look-up above.
+- **You will be asked to agree to the Terms and Privacy Policy again** (version December 6, 2026). The Privacy Policy now says plainly where a position is sent to name a place (Apple Maps, Google, or OpenStreetMap). It is the same two tick boxes as before, once.
+- **For the admin:** Insights read a page at a time. People, the audit record and reports show 25 rows with "Show more", there is a search by name, the weekly table shows the last 12 weeks, and the Overview shows "Needs a look" counts.
+- **Nothing was removed from your journal, and no other setting changed.**
+
+### Under the hood
+- A new function, `place-lookup`, holds the Apple and Google keys on the server; the app never sees them. It counts each look-up against the signed-in person (migration 066) so a script cannot spend the shared key, answers only with the nearest food place within 100 metres, and never passes a provider's own error text back.
+- `js/geo.js` tries our function first and falls back to the OpenStreetMap chain of the previous release when the function is paused, has no keys yet, or cannot be reached. The look-up limit is on the admin's Rate limits page and cannot be switched off.
+- Apple Maps and Google Maps data is shown to you and saved into your own entry as the place name and address. Their terms on storing place data are noted for the lawyer in `supabase/ops/DATA_MAP.md`; the function has a one-switch pause (`PLACES_ENABLED`) that sends everyone back to OpenStreetMap.
+- Stylesheet version 21 on every page; the app shell cache is `atewithme-v11`.
+
+### Database
+- Migrations **064** (five read-only paged admin functions), **066** (the place look-up limit and its counter function) and **065** (the Terms version, which is what sends everyone to agree again): each proven on the beta stage first (1,123 checks, none failed), then applied to production before the app was pushed. 065 was applied last, straight before the push, because the live sign-up page of the previous app version is refused between the two.
+
+### Known gaps, not changed in this release
+- Apple Maps and Google Maps are used only once their keys are set on the server; until then "Here" uses OpenStreetMap exactly as in the previous release. Neither provider has been tried yet on a real phone at a real restaurant.
+- Apple and Google both limit how long place data may be stored; saving a restaurant's name into your own journal is the use under review (see the note above). OpenStreetMap is the safe fall-back if that review says no.
+- Reading a photo's place needs the photo to still carry its location; iPhone Safari often removes it, in which case only the date is used.
+- AI photo reading can still be slow and sometimes answers "took too long"; the server-side fix is next.
+- There is no backup of the production database.
+
+### How it was checked
+- 816 automated tests pass, including 23 for the place look-up function (provider order, limit, timeouts, no key or error text in any answer, Apple token signing with a real generated key) and 11 for the app side; deliberate breakages were each caught.
+- The look-up function was deployed to the beta stage and answers correctly with no keys set ("not configured", bad input refused, signed-out refused). The paged admin lists and the limit were checked by the 1,123-check beta test run.
+- Not checked: Apple Maps and Google Maps answers for a real restaurant (the keys are set by the owner after the deploy), and a real phone.
+
+### If something looks wrong
+- Netlify: Deploys, pick the earlier deploy (the twenty-second release), Publish deploy. To stop all place look-ups at once without a deploy, set the function secret `PLACES_ENABLED` to `false`. The migrations' undo steps are in their headers (065 undo puts the old Terms version back).
+
 ## 2026-12-06 (twenty-second release) — HEIC photos from newer iPhones open on a computer, "Here" names the restaurant, and Sign out on Profile
 
 ### What changed for you
