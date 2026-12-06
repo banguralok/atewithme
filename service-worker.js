@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atewithme-v9';
+const CACHE_NAME = 'atewithme-v10';
 
 // Everything a signed-in person's pages need, so the app opens with no connection after the first visit. Kept complete by
 // tests/service-worker.test.mjs: a page or script added without being listed here fails there. (Admin pages are left out:
@@ -59,6 +59,7 @@ const APP_SHELL = [
   'js/photo-fallback.js',
   'js/photo-finds.js',
   'js/photo-order.js',
+  'js/photo-meta.js',
   'js/platform.js',
   'js/profile-page.js',
   'js/profile.js',
