@@ -15,6 +15,16 @@
   "anon": false
  },
  {
+  "name": "admin_attention_counts",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_audit_page",
+  "args": "p_after_at timestamptz, p_after_id bigint, p_limit integer",
+  "anon": false
+ },
+ {
   "name": "admin_block_email_domain",
   "args": "p_domain text, p_note text",
   "anon": false
@@ -70,8 +80,18 @@
   "anon": false
  },
  {
+  "name": "admin_people_page",
+  "args": "p_after_created timestamptz, p_after_id uuid, p_q text, p_limit integer",
+  "anon": false
+ },
+ {
   "name": "admin_rate_limit_changes",
   "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_reports_page",
+  "args": "p_after_open boolean, p_after_at timestamptz, p_after_id uuid, p_limit integer",
   "anon": false
  },
  {
@@ -127,6 +147,11 @@
  {
   "name": "admin_weekly",
   "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_weekly_recent",
+  "args": "p_weeks integer",
   "anon": false
  },
  {

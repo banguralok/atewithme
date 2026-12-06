@@ -1841,6 +1841,14 @@
   .insights-panel-meta { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin: 12px 0 0; font: 500 .72rem var(--font-mono); color: var(--text-3); }
   .insights-refresh, .insights-more { min-block-size: 44px; padding: 8px 18px; border-radius: 999px; font-weight: 700; cursor: pointer; }
   .insights-more { margin-block-start: 12px; }
+  .insights-search { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-block: 8px 12px; }
+  .insights-search .text-input { flex: 1 1 220px; min-inline-size: 0; }
+  .insights-search .btn-ghost { min-block-size: 44px; padding: 8px 18px; border-radius: 999px; font-weight: 700; cursor: pointer; }
+  .insights-attention { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .insights-attention li { margin: 0; }
+  .insights-attention a { display: inline-block; padding: 10px 16px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); text-decoration: none; min-block-size: 44px; box-sizing: border-box; }
+  .insights-attention a:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  .role-state-badge { color: var(--text-2); background: transparent; border: 1px solid var(--line-strong); }
   .insights-panel > .insights-heading:first-of-type { margin-block-start: 8px; }
   .insights-bars { display: flex; flex-direction: column; gap: 10px; margin-block-start: 16px; }
   .insights-bar-row { display: grid; grid-template-columns: minmax(120px, 190px) 1fr 46px; align-items: center; gap: 12px; }
