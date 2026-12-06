@@ -48,6 +48,63 @@ async function nominatimReverse(la, lo, layer) {
   return res.json();
 }
 
+// ---------- naming the place with Apple Maps or Google Maps (owner's request 2026-12-06) ----------
+// OpenStreetMap's free service answers "the building" or "the road" for a spot inside a restaurant, and has few restaurant names in many
+// places. So the entry editor asks our own server function `place-lookup` first. It holds the keys (they never reach this page) and asks
+// Apple Maps for people on Apple devices (iPhone, iPad, Mac) and Google's Places service for everyone else (Android and the rest), for
+// the nearest FOOD place within 100 metres. What comes back is one of:
+//   ok          a named place, with its address and city (made to look like a Nominatim answer, so the code that reads it is unchanged)
+//   none        the service looked and there is no food place there: the plain street address from OpenStreetMap is used, without
+//               naming some nearby shop
+//   cap         this person has used today's place look-ups (migration 066): they are told, and nothing else is asked
+//   unavailable the function is not set up, paused, down or too slow: OpenStreetMap is used exactly as before
+const PLACE_LOOKUP_TIMEOUT_MS = 20000;
+
+function placeProviderForDevice() {
+  const ua = (typeof navigator !== 'undefined' && navigator && navigator.userAgent) || '';
+  return /iPhone|iPad|iPod|Macintosh/.test(ua) ? 'apple' : 'google';   // an iPad that asks for the desktop site says "Macintosh"
+}
+
+async function lookupPlaceFromServer(lat, lon) {
+  if (typeof supabaseClient === 'undefined' || !supabaseClient || !supabaseClient.functions) return { status: 'unavailable' };
+  try {
+    const asked = supabaseClient.functions.invoke('place-lookup', { body: { lat, lon, provider: placeProviderForDevice() } });
+    let timer;
+    const tooSlow = new Promise((resolve) => { timer = setTimeout(() => resolve({ error: new Error('too slow') }), PLACE_LOOKUP_TIMEOUT_MS); });
+    const { data, error } = await Promise.race([asked, tooSlow]);
+    clearTimeout(timer);
+    if (error || !data) return { status: 'unavailable' };
+    if (data.ok) return data.place && data.place.name ? { status: 'ok', place: data.place, provider: data.provider } : { status: 'none' };
+    if (data.reason === 'daily_cap') return { status: 'cap' };
+    return { status: 'unavailable' };
+  } catch (e) {
+    return { status: 'unavailable' };
+  }
+}
+
+// A named place from the function, in the shape of a Nominatim answer, so placeNameFromGeocode, shortAddressFromGeocode, cityFromGeocode,
+// countryFromGeocode and inferPlaceContext read it as they always did. The place is a food place (that is all the function looks for),
+// so `type` is 'restaurant': the entry gets the restaurant type and "made by a restaurant", and a cuisine when the service knows one.
+function geocodeShapeFromPlace(place, provider) {
+  const p = place || {};
+  const address = {};
+  if (p.street) address.road = p.street;
+  if (p.area) address.suburb = p.area;
+  if (p.city) address.city = p.city;
+  if (p.region) address.state = p.region;
+  if (p.country) address.country = p.country;
+  return {
+    name: p.name || null,
+    display_name: [p.name, p.address].filter(Boolean).join(', '),
+    type: 'restaurant',
+    address,
+    extratags: p.cuisine ? { cuisine: p.cuisine } : {},
+    lat: p.lat,
+    lon: p.lon,
+    source: provider || null,
+  };
+}
+
 // `options.poi`: ask for the nearest named place first (the entry editor does, to name the restaurant), and fall back to the
 // ordinary street address when there is none. Anyone else (the pages that only group meals by city) leaves it out and makes
 // the same single request as before.
@@ -61,7 +118,14 @@ async function reverseGeocodeLookup(lat, lon, options) {
   const run = geocodeChain.then(async () => {
     if (geocodeCache.has(key)) return geocodeCache.get(key);
     let data = null;
+    let noFoodPlace = false;
     if (wantPoi) {
+      const looked = await lookupPlaceFromServer(la, lo);
+      if (looked.status === 'ok') data = geocodeShapeFromPlace(looked.place, looked.provider);
+      else if (looked.status === 'cap') throw Object.assign(new Error('place look-ups used up'), { code: 'PLACE_CAP' });
+      else if (looked.status === 'none') noFoodPlace = true;
+    }
+    if (wantPoi && !data && !noFoodPlace) {
       try {
         const named = await nominatimReverse(la, lo, 'poi');
         if (named && !named.error && named.name) data = named;

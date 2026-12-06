@@ -41,7 +41,7 @@ test('no page, script or config reaches the code network for the client any more
 test('the service worker keeps the client for offline use and the cache name moved on when the list changed', () => {
   const sw = read('service-worker.js');
   assert.ok(sw.includes(`'${FILE}'`));
-  assert.match(sw, /const CACHE_NAME = 'atewithme-v10';/);
+  assert.match(sw, /const CACHE_NAME = 'atewithme-v11';/);
   assert.match(sw, /new URL\(req\.url\)\.origin !== self\.location\.origin\) return;/, 'only this site\'s own files are handled');
 });
 

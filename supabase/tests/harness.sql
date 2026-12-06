@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:3de2cb3c26cc75a7'::text $k$;
+language sql immutable as $k$ select 'sha256:8f646e1ec609660f'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -840,6 +840,9 @@ begin
     for v_chk in select c.relname from pg_class c
                   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v')
                     and has_table_privilege('authenticated', c.oid, 'select')
+                    -- the knowledge graph's reference data (058, 059) is readable by every signed-in person on purpose: it names no person.
+                    -- kg_checks() proves that, and what a stranger may and may not see of venues. (They hold nothing on a masked copy, and rows once real data is loaded.)
+                    and c.relname not in ('kg_sources', 'canonical_ingredients', 'canonical_dishes', 'dish_ingredients', 'dish_components', 'dish_aliases', 'kg_dish_terms', 'kg_cuisines', 'venues', 'venue_menu_items')
                   order by c.relname loop
       v_rep := v_rep || test_harness.line('open reads: a stranger sees nothing of anyone else in ' || v_chk.relname,
         test_harness.as_user(kz, 'authenticated', format('select count(*)::text from public.%I', v_chk.relname)),
@@ -939,8 +942,9 @@ begin
           || test_harness.line('rate limits: the signed-out cannot use the admin list', test_harness.as_user(null, 'anon', $q$select count(*)::text from public.admin_list_rate_limits()$q$), 'ERR:42501')
           || test_harness.line('rate limits: an ordinary person cannot change a limit', test_harness.as_user(r1, 'authenticated',
                $q$select public.admin_set_rate_limit('reactions', 20, 100, null, true)::text$q$), 'ERR:42501')
-          || test_harness.line('rate limits: an admin sees every limit (thirteen, and fifteen once the two expiry settings of 037 exist)', test_harness.as_user(z, 'authenticated', $q$select count(*)::text from public.admin_list_rate_limits()$q$),
-               case when to_regprocedure('public.expire_old_invitations_and_offers()') is not null then '15' else '13' end)
+          || test_harness.line('rate limits: an admin sees every limit (thirteen, fifteen once the two expiry settings of 037 exist, and one more once the place look-up limit of 066 exists)', test_harness.as_user(z, 'authenticated', $q$select count(*)::text from public.admin_list_rate_limits()$q$),
+               ((case when to_regprocedure('public.expire_old_invitations_and_offers()') is not null then 15 else 13 end)
+                 + (case when to_regprocedure('public.place_take_slot()') is not null then 1 else 0 end))::text)
           || test_harness.line('rate limits: ...with the busiest use this hour', test_harness.as_user(z, 'authenticated',
                $q$select (busiest_hour >= 3)::text from public.admin_list_rate_limits() where key = 'entries'$q$), 'true')
           -- changing, validating, resetting
@@ -2169,19 +2173,25 @@ begin
 
         -- 7.10: the special-permission surface is reviewed: a new function that signed-in or signed-out people can call
         -- makes these fail until it has been looked at and added here
+        -- TEMPORARY: the two function-review checks below leave out functions whose name starts with "tw_" (the TerraWatch hackathon
+        -- project that shares the beta stage, not part of 8w/me, see supabase/ENVIRONMENTS.md "Unrelated projects on the beta stage").
+        -- Remove the `not like 'tw\_%'` lines when the hackathon objects have moved to their owner's own account. Only that prefix is skipped.
         v_rep := v_rep
           || test_harness.line('review: the signed-out can call no special-permission function at all (050)', (
                select coalesce(string_agg(p.proname, ',' order by p.proname collate "C"), '') from pg_proc p
-                where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef and has_function_privilege('anon', p.oid, 'execute')), '')
+                where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef and has_function_privilege('anon', p.oid, 'execute')
+                  and p.proname not like 'tw\_%'), '')
           || test_harness.line('review: every special-permission function pins its search path', (
                select count(*)::text from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef
                   and not coalesce(p.proconfig::text like '%search_path%', false)), '0')
           || test_harness.line('review: the special-permission functions a signed-in person can call are exactly the reviewed list', (
                select string_agg(p.proname, ',' order by p.proname collate "C") from pg_proc p
-                where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')),
+                where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
+                  and p.proname not like 'tw\_%'),
                -- includes the four push-notification functions (054): migration 054 is on the beta stage ahead of its release, and they were reviewed there;
-               -- and the five paged admin functions of 064
-               'accept_legal_terms,accept_share,admin_abuse_signals,admin_attention_counts,admin_audit_page,admin_block_email_domain,admin_funnel,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_people_page,admin_rate_limit_changes,admin_reports_page,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_second_factor_state,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_set_second_factor_required,admin_sharing,admin_unblock_email_domain,admin_weekly,admin_weekly_recent,ai_take_slot,bb_can_see_person,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,get_notification_prefs,register_push_device,remove_push_device,report_possible_duplicate,resolve_duplicate_by_removing_mine,set_notification_prefs')
+               -- the five paged admin functions of 064; the place look-up counter of 066 (place_take_slot);
+               -- and the four knowledge-graph functions that are on the beta stage (the KG project, not part of 8w/me: admin_kg_*, bb_community_dishes, kg_set_entry_dish)
+               'accept_legal_terms,accept_share,admin_abuse_signals,admin_attention_counts,admin_audit_page,admin_block_email_domain,admin_funnel,admin_kg_unresolved_terms,admin_kg_venue_candidates,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_people_page,admin_rate_limit_changes,admin_reports_page,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_second_factor_state,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_set_second_factor_required,admin_sharing,admin_unblock_email_domain,admin_weekly,admin_weekly_recent,ai_take_slot,bb_can_see_person,bb_community_dishes,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,get_notification_prefs,kg_set_entry_dish,place_take_slot,register_push_device,remove_push_device,report_possible_duplicate,resolve_duplicate_by_removing_mine,set_notification_prefs')
           || test_harness.line('review: every admin function checks that the caller is an admin', (
                select coalesce(string_agg(p.proname, ','), '') from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname like 'admin\_%'
@@ -3018,6 +3028,27 @@ begin
     -- ---------- the admin's lists are read a page at a time (064) ----------
     if to_regprocedure('public.admin_people_page(timestamptz, uuid, text, integer)') is not null then
       v_rep := v_rep || test_harness.admin_paging_checks();
+    end if;
+
+    -- ---------- the knowledge graph (058 to 060): its own function, so it can also be run alone ----------
+    if to_regprocedure('public.bb_community_dishes(text, text, uuid[], uuid, integer)') is not null then
+      v_rep := v_rep || test_harness.kg_checks();
+    end if;
+
+    -- ---------- place look-ups are limited per person (066, owner's request 2026-12-06) ----------
+    if to_regprocedure('public.place_take_slot()') is not null then
+      update public.rate_limits set per_hour = 2, per_day = 5 where key = 'place_lookups';
+      v_rep := v_rep
+        || test_harness.line('066: the first place look-up is allowed', test_harness.as_user(a, 'authenticated', $q$select public.place_take_slot()->>'ok'$q$), 'true')
+        || test_harness.line('066: the second is allowed', test_harness.as_user(a, 'authenticated', $q$select public.place_take_slot()->>'ok'$q$), 'true')
+        || test_harness.line('066: the third is refused (two an hour in this test)', test_harness.as_user(a, 'authenticated', $q$select public.place_take_slot()->>'ok'$q$), 'false')
+        || test_harness.line('066: another person has their own allowance', test_harness.as_user(b, 'authenticated', $q$select public.place_take_slot()->>'ok'$q$), 'true')
+        || test_harness.line('066: the signed-out cannot take a slot', test_harness.as_user(null, 'anon', $q$select public.place_take_slot()->>'ok'$q$), 'ERR:42501')
+        || test_harness.line('066: a person cannot read the counters', test_harness.as_user(a, 'authenticated', $q$select count(*)::text from public.rate_counters$q$), 'ERR:42501')
+        || test_harness.line('066: the limit cannot be switched off (every look-up can cost money)', test_harness.as_user(z, 'authenticated',
+             $q$select public.admin_set_rate_limit('place_lookups', 20, 60, null, false)::text$q$), 'ERR:22023')
+        || test_harness.line('066: the starting numbers are 20 an hour and 60 a day', (
+             select (default_per_hour::text || '/' || default_per_day::text) from public.rate_limits where key = 'place_lookups'), '20/60');
     end if;
 
     raise exception 'UNDO_MATRIX';   -- throw the throw-away people away
