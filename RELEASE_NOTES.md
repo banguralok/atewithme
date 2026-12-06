@@ -4,6 +4,38 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-12-06 (twenty-second release) — HEIC photos from newer iPhones open on a computer, "Here" names the restaurant, and Sign out on Profile
+
+### What changed for you
+- **HEIC photos copied from a newer iPhone now open on a Mac or PC.** Before, a photo from an iPhone 16 Pro that you copied to your computer was refused with "format not supported" (the same photo picked on the phone itself worked). It now converts. Photos picked on a phone behave as before.
+- **The "Here" button names the place, not just the street.** It now asks for the nearest named place first (the restaurant, not the building), and falls back to the street address only if no name is known. If your phone does not share its position, or takes too long, the Where sheet now says so and says what to do (on an iPhone: Settings, Privacy & Security, Location Services, Safari Websites, While Using). Before, those messages were out of sight and "Here" just stayed as it was. The phone now gets 20 seconds to find your position instead of 10.
+- **Profile has a Sign out button.** On a phone in the browser the sign-out icon in the top bar is hidden; it is now also on the Profile page.
+- **Nothing was removed from your journal, and no setting changed.**
+
+### Under the hood
+- `js/labels.js`: after a "not supported" answer from the HEIC converter, the file is converted once more from a copy of its bytes in which the two link types the old converter cannot read (`auxl`, `cdsc`) are renamed; your original file is never changed.
+- `js/geo.js`: the place lookup takes an option for the nearest named place (OpenStreetMap `layer=poi`), keeps the same one-request-a-second and stop-when-refused rules, and falls back to the ordinary address. Other pages keep their single ordinary request.
+- `js/capture.js`: one shared function fills a place from a position for the Here button and the Where sheet.
+- The code that reads a photo's own date and place (`js/photo-meta.js`) ships **switched off**: nothing is read and nothing is filled in. It goes on in a later release, together with the Privacy Policy sentence and a new Terms version that everyone agrees to again. The switch is one constant (`PHOTO_META_ON`) and a test refuses it being on without the Privacy Policy sentence.
+
+### Database
+- None.
+
+### Known gaps, not changed in this release
+- Reading the date and place from a photo is built but off (see above).
+- "Here" uses OpenStreetMap's place data, which is thin for restaurants in some places and may name a neighbouring shop when your position is a few metres off. A better place source (Apple Maps) is being looked at.
+- Not tried on a real phone: the HEIC fix only matters on a computer; "Here" needs your phone's location permission for the browser.
+- AI photo reading can still be slow and sometimes answers "took too long"; the server-side fix is next.
+- There is no backup of the production database.
+
+### How it was checked
+- 779 automated tests pass (1 skipped as before): 10 new ones for the HEIC retry (damaged files never throw, the retry happens once and only after "not supported"), 10 for the named-place lookup and the Here messages, and 26 for the photo reader. Deliberate breakages of the new code were each caught by a test.
+- Four real HEIC files from an iPhone 16 Pro all converted in Chrome (1 to 4 seconds each) and the result was upright with the right colours. In the demo build, each Here message (refused, timed out, success with a name, success with no name) showed in the Where sheet.
+- Not checked: a real phone, and OpenStreetMap's live answer for your own restaurant.
+
+### If something looks wrong
+- Netlify: Deploys, pick the earlier deploy (the twenty-first release), Publish deploy. Nothing in the database needs undoing.
+
 ## 2026-12-06 (twenty-first release) — Pure white and black, a calmer Stats page, and circle meals on Where should we eat
 
 ### What changed for you
