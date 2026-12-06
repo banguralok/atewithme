@@ -6,8 +6,9 @@
 --
 -- What changed in the text (terms.html, privacy.html, contact.html, all dated December 6, 2026):
 --  * Privacy Policy, "Camera and photos": when a person adds a photo to an entry, 8w/me reads the date and the place stored in the
---    photo, on their own device, and offers them ("Use this date", "Use this place"); nothing is used until they tap, the place is
---    looked up (OpenStreetMap) only if they tap "Use this place", and the hidden data itself is never uploaded.
+--    photo, on their own device, and fills them in (a new entry's day; an entry with no place), with an Undo; where that would
+--    replace something the person entered it only offers it. To name the place the coordinates are sent to OpenStreetMap, the same
+--    lookup as the "Here" button. The hidden data itself is never uploaded.
 --  * Terms and Contact: only the date (the three pages carry one version).
 -- Whether to ask everyone to agree again is the owner's call (the version is the date on the pages: tests/legal-gate.test.mjs).
 --
