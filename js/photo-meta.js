@@ -1,11 +1,12 @@
 // The date a photo was taken, and where, read from the picture itself (audit item "photo date and place from metadata").
 //
 // Everything here happens on the person's own device. The original file is read in the browser, a few bytes of it, and what comes
-// out is only held in memory so the entry editor can OFFER it ("use this date", "use this place"). Nothing is uploaded by this file,
-// nothing is kept on the photo, and the picture that is saved is still the shrunk, redrawn copy with no hidden data in it
-// (js/labels.js compressImageFile; the upload check in supabase/functions/check-uploads removes anything left).
-// Looking up the address for a place does NOT happen here: it happens only if the person taps "Use this place" (js/capture.js),
-// the same lookup as the "Here" button.
+// out is only held in memory for the entry editor to use (js/capture.js): at once, with an Undo, where nothing the person set would
+// be overwritten (a new entry's day; an entry with no place), and otherwise only offered ("Use this date", "Use this place").
+// Nothing is uploaded by this file, nothing is kept on the photo, and the picture that is saved is still the shrunk, redrawn copy
+// with no hidden data in it (js/labels.js compressImageFile; the upload check in supabase/functions/check-uploads removes anything
+// left). Looking up the address for a place is done by the editor, not here: it sends the position to OpenStreetMap (the same
+// lookup as the "Here" button), which is why the Privacy Policy sentence must be live before the switch is on.
 //
 // What it reads: the Exif block of a JPEG (the APP1 segment) or of a HEIC/HEIF picture (an item inside the container). Exif
 // holds DateTimeOriginal (wall-clock time, no time zone) and, if the camera was allowed to record it, a GPS position. iPhones in
