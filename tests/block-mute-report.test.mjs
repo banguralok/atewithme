@@ -213,7 +213,7 @@ test('the profile page lists blocked and muted people with an undo; the Insights
   const insightsHtml = read('insights.html');
   const insightsJs = read('js/insights.js');
   assert.ok(insightsHtml.includes('id="insights-reports"') && insightsHtml.includes('id="reports-status"'));
-  assert.match(insightsJs, /AteWithMeStorage\.listReports\(\)/);
+  assert.match(insightsJs, /kind: 'reports'[\s\S]{0,120}key: 'reports'/, 'the queue is read a page at a time (064)');
   assert.match(insightsJs, /AteWithMeStorage\.resolveReport\(btn\.dataset\.report, action\)/);
   assert.match(insightsJs, /data-action="pause_sharing"/);
   assert.match(insightsJs, /data-action="dismiss"/);

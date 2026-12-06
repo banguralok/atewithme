@@ -82,10 +82,16 @@
       "c0f79fc26d6f"
     ]
   },
-  "insights.js#draw#p.visible": {
-    "reason": "Finished <tr> rows handed in by renderPaged (every cell through escapeHtml) and by renderPeople (name and numbers through escapeHtml); this function only slices the list 25 at a time and joins it. Read 2026-12-06.",
+  "insights.js#(callback)#it.href": {
+    "reason": "href is one of the two constants '#safety' or '#accounts' set by describeAttention in the same file, never text from the database; the count and label next to it go through escapeHtml. Read 2026-12-06.",
     "hashes": [
-      "5e5f8dcd9670"
+      "b34a31a65d3e"
+    ]
+  },
+  "insights.js#fetchPage#rows.map(rowHtml)": {
+    "reason": "Finished <tr> rows from the three row builders handed to serverPager: personRowHtml (name and every cell through escapeHtml; badges are fixed words), the reports row (ids, date, reason, both names and note through escapeHtml; the two buttons are fixed markup), and the audit row (every cell through escapeHtml). Read 2026-12-06.",
+    "hashes": [
+      "dae66645d309"
     ]
   },
   "menu-lookup.js#(callback)#btn.innerHTML": {
