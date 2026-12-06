@@ -1355,7 +1355,7 @@ begin
         v_ver := public.current_legal_version();
 
         v_rep := v_rep
-          || test_harness.line('038: the version people agree to is the date on the pages', v_ver, '2026-11-07')
+          || test_harness.line('038: the version people agree to is the date on the pages', v_ver, '2026-12-06')
           || test_harness.line('038: the age is 18', public.current_legal_min_age()::text, '18')
           || test_harness.line('038: the table has row-level security on', (select relrowsecurity::text from pg_class where oid = 'public.legal_acceptances'::regclass), 'true')
           || test_harness.line('038: the signed-out cannot read the records', test_harness.as_user(null, 'anon',

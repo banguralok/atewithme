@@ -16,7 +16,7 @@
 // The switch: PHOTO_META_ON below. It stays false until the Privacy Policy sentence about this is live (tests/photo-metadata.test.mjs
 // refuses a build where it is true and the sentence is missing).
 const AteWithMePhotoMeta = (() => {
-  const PHOTO_META_ON = false;
+  const PHOTO_META_ON = true;
   const READ_BYTES = 256 * 1024;      // the Exif block of a photo is in the first part of the file
   const MAX_EXIF_BYTES = 1024 * 1024; // an Exif item bigger than this is not worth reading
 
