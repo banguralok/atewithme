@@ -21,7 +21,7 @@
 
   const ME = seed.me;
   // The version of the Terms and Privacy Policy (js/auth.js AteWithMeLegal.VERSION; tests/legal-gate.test.mjs keeps them equal).
-  const LEGAL_VERSION = '2026-11-07';
+  const LEGAL_VERSION = '2026-12-06';
   // A few disposable-mail services, so the demo shows what a refused address looks like (migration 041 holds the real list).
   const DEMO_DISPOSABLE = /@([a-z0-9-]+\.)*(mailinator|guerrillamail|yopmail|10minutemail)\.com$/i;
 

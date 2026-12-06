@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:5536ce3e33159a4f'::text $k$;
+language sql immutable as $k$ select 'sha256:dbcdc0a76a83d7b9'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -1355,7 +1355,7 @@ begin
         v_ver := public.current_legal_version();
 
         v_rep := v_rep
-          || test_harness.line('038: the version people agree to is the date on the pages', v_ver, '2026-11-07')
+          || test_harness.line('038: the version people agree to is the date on the pages', v_ver, '2026-12-06')
           || test_harness.line('038: the age is 18', public.current_legal_min_age()::text, '18')
           || test_harness.line('038: the table has row-level security on', (select relrowsecurity::text from pg_class where oid = 'public.legal_acceptances'::regclass), 'true')
           || test_harness.line('038: the signed-out cannot read the records', test_harness.as_user(null, 'anon',
