@@ -4,6 +4,42 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-12-06 (twenty-first release) — Pure white and black, a calmer Stats page, and circle meals on Where should we eat
+
+### What changed for you
+- **The colours are now pure white in light mode and pure black in dark mode.** Before, light was a warm off-white and dark was a deep brown. Text and lines are neutral greys to match; the orange accents, the graph and your photos are unchanged.
+- **Where should we eat:** tap a place to open it and see every meal your circle had there: the dish, the stars, who had it and why they liked it. The best dishes show on the closed card, and every card says where the suggestion came from. Dishes from people outside your circle are not shown yet.
+- **Your patterns:** the month names now line up with the squares, and the squares no longer run past the end of the months.
+- **"Who made it"** now says "Someone else" instead of "Something else".
+- **Clean-up:** Skip and Merge take you back to My entries when nothing is left, and the "review clean-ups" badge goes away by itself once you have handled everything.
+- **Food graph:** on a phone you can now drag the graph from a dot as well as from empty space, and the dots stay where they are (they used to slide around). The duplicate "AI insights" block on the Stats page is gone; "What your graph noticed" stays.
+- **Smaller fixes:** the "what made it so good" box shows two lines so its hint wraps properly, the confirm-password hint is shorter, and AI error messages no longer name the AI provider.
+- **For the admin:** Insights opens one section at a time (Overview, Growth, People, Usage, Safety, Accounts, Audit) and loads a section only when it is opened. Long lists show 25 rows at a time with a "Show more" button.
+- **Nothing was removed from your journal, and no setting changed.**
+
+### Under the hood
+- Insights: each section fetches only its own numbers and keeps them for a minute (the Refresh button always asks again); signing in as admin now costs one overview call and the AI model status instead of about a dozen calls.
+- One stylesheet change for the colours (all colour tokens in `css/style.css`, the page theme colour, the app shell background) and the stylesheet version moved to 18 on every page.
+
+### Database
+- None.
+
+### Known gaps, not changed in this release
+- AI photo reading can still be slow and sometimes answers "took too long"; the server-side fix is next.
+- A HEIC photo copied from an iPhone to a Mac may be refused; I need an example file to reproduce it.
+- Half-star ratings, reading the date and place from a photo, splitting dishes like "Gulab Jamun Muffin", and dishes from people outside your circle in Where should we eat are not built yet.
+- The heat-map colours (orange and brown) are unchanged; alternatives are being chosen.
+- Insights lists are still returned whole by the database and shown 25 at a time; database-side paging is the next step.
+- There is no backup of the production database.
+
+### How it was checked
+- 730 automated tests pass (1 skipped as before), including 6 new ones for the Insights sections. In Chrome on the demo build the Insights sections each fetched only their own numbers, switching back within a minute fetched nothing, a 60-row list paged 25, 50, 60, and both colour themes were looked at on the Stats and Insights pages. Not seen on a real phone.
+
+### If something looks wrong
+- Netlify: Deploys, pick the earlier deploy (the twentieth release), Publish deploy. Nothing in the database needs undoing.
+
+---
+
 ## 2026-11-21 (twentieth release) — The page no longer sits under the phone's clock
 
 ### What changed for you
