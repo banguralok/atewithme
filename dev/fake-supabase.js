@@ -604,7 +604,56 @@
       joined: '2024-01-01',
     })),
     admin_set_role: () => 'power',
+    // Migration 064: the Insights lists, a page at a time. The demo has 60 people, 40 audit rows and 30 reports so "Show more" can be tried; the cursor
+    // rules are the database's (rows strictly after the last one shown, newest first, at most 100, "has_more" on every row).
+    admin_people_page: (a) => demoPage(demoPeople(), (r) => [r.joined_at, r.user_id], a && [a.p_after_created, a.p_after_id], a && a.p_limit, (r) => {
+      const q = String((a && a.p_q) || '').trim().toLowerCase();
+      return !q || String(r.name || '').toLowerCase().startsWith(q);
+    }),
+    admin_audit_page: (a) => demoPage(demoAudit(), (r) => [r.at, String(r.id).padStart(8, '0')], a && [a.p_after_at, a.p_after_id == null ? null : String(a.p_after_id).padStart(8, '0')], a && a.p_limit),
+    admin_reports_page: (a) => demoPage(demoReports(), (r) => [r.status === 'open' ? '1' : '0', r.created_at, r.id], a && [a.p_after_open == null ? null : (a.p_after_open ? '1' : '0'), a.p_after_at, a.p_after_id], a && a.p_limit),
+    admin_weekly_recent: (a) => {
+      const weeks = Math.max(1, Math.min(520, (a && a.p_weeks) || 12));
+      const all = Array.from({ length: 30 }, (_, i) => ({ week: new Date(Date.UTC(2026, 11, 7) - i * 7 * 86400000).toISOString().slice(0, 10), people_opened: 10 - (i % 6), sessions: 40 - i, entries: 20 - (i % 9) }));
+      return all.slice(0, weeks).map((w) => ({ ...w, has_older: weeks < all.length }));
+    },
+    admin_attention_counts: () => [{ open_reports: (TABLES.reports || []).filter((r) => r.status === 'open').length + 4, abuse_signals: 2, deletions_due: 0, deletions_counting_down: 20 }],
   };
+
+  // ---- demo data for the paged Insights lists (migration 064) ----
+  function demoPeople() {
+    const states = ['active', 'active', 'active', 'paused', 'deleting'];
+    return Array.from({ length: 60 }, (_, i) => ({
+      user_id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, name: i % 11 === 10 ? null : `${['Priya', 'Arun', 'Meera', 'Sam', 'Nidhi', 'Yash'][i % 6]} ${['Rao', 'Iyer', 'Shah', 'Khan'][i % 4]} ${i + 1}`,
+      joined_at: new Date(Date.UTC(2026, 11, 5, 12, 0, 0) - i * 36 * 3600000 + i * 1234).toISOString().replace('Z', '+00:00'), is_admin: i === 59,
+      account_state: states[i % 5], entries: (i * 7) % 23, first_entry: '2026-10-01', last_entry: '2026-12-01', days_opened: 3 + (i % 9), days_opened_without_logging: i % 4,
+      pct_pure_remember: i % 5 === 0 ? null : (i % 4) * 10, last_seen: '2026-12-04',
+    })).sort((a, b) => (a.joined_at < b.joined_at ? 1 : -1));
+  }
+  function demoAudit() {
+    return Array.from({ length: 40 }, (_, i) => ({
+      id: 40 - i, at: new Date(Date.UTC(2026, 11, 5, 9, 0, 0) - Math.floor(i / 2) * 3600000).toISOString().replace('Z', '+00:00'), actor: i % 3 ? ME : null, actor_name: i % 3 ? 'Alok' : null,
+      action: ['limit.changed', 'role.insert', 'report.dismissed', 'admin.added'][i % 4], subject: `item-${i}`, detail: { role: 'power' },
+    }));
+  }
+  function demoReports() {
+    return Array.from({ length: 30 }, (_, i) => ({
+      id: `00000000-0000-4000-9000-${String(i + 1).padStart(12, '0')}`, created_at: new Date(Date.UTC(2026, 11, 4, 8, 0, 0) - Math.floor(i / 3) * 86400000).toISOString().replace('Z', '+00:00'),
+      status: i < 4 ? 'open' : (i % 2 ? 'dismissed' : 'actioned'), reason: ['spam', 'harassment', 'inappropriate', 'other'][i % 4], note: i % 3 ? null : 'seen twice',
+      reporter_id: ME, reporter_name: 'Sample Reporter', reported_id: ME, reported_name: `Sample Person ${i + 1}`, entry_id: null, handled_at: null, admin_note: null,
+    }));
+  }
+  // Newest first by the sort key `keyOf(row)` (compared part by part as text); rows strictly after `cursor`; page size clamped to 1..100; every row carries has_more.
+  function demoPage(rows, keyOf, cursor, limit, keep) {
+    const n = Math.max(1, Math.min(100, Number.isFinite(Number(limit)) ? Number(limit) : 25));
+    const cmp = (a, b) => { for (let i = 0; i < a.length; i += 1) { if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1; } return 0; };
+    const half = cursor && cursor.some((c) => c == null) && !cursor.every((c) => c == null);
+    if (half) return [];
+    let list = rows.filter((r) => !keep || keep(r)).sort((x, y) => cmp(keyOf(y), keyOf(x)));
+    if (cursor && cursor.every((c) => c != null)) list = list.filter((r) => cmp(keyOf(r), cursor) < 0);
+    const page = list.slice(0, n);
+    return page.map((r) => ({ ...r, has_more: list.length > n }));
+  }
 
   // A stand-in for a signed Storage URL: a tinted plate with a dish on it.
   // What this page load has asked of the "server" so far: window.__demoStats (for checking

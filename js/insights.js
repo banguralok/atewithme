@@ -116,35 +116,42 @@ function sectionFromHash(hash, known, fallback) {
 function sectionIsFresh(loadedAtMs, nowMs, ttlMs = SECTION_FRESH_MS) {
   return typeof loadedAtMs === 'number' && nowMs - loadedAtMs >= 0 && nowMs - loadedAtMs < ttlMs;
 }
-// The next slice of a list shown a page at a time: what is visible now, and how many rows are still hidden.
-function pageSlice(rows, shown, size = INSIGHTS_PAGE_SIZE) {
-  const upto = Math.min(rows.length, Math.max(0, shown) + size);
-  return { visible: rows.slice(0, upto), shown: upto, left: rows.length - upto };
+// The lists that are read from the database a page at a time (migration 064). Each page asks for the rows AFTER the last one shown, giving
+// that row's sort key and id back exactly as the database returned it (full microseconds: never pass it through new Date()).
+const INSIGHTS_PAGES = {
+  people:  { fn: 'admin_people_page',  after: (r) => ({ p_after_created: r.joined_at, p_after_id: r.user_id }) },
+  audit:   { fn: 'admin_audit_page',   after: (r) => ({ p_after_at: r.at, p_after_id: r.id }) },
+  reports: { fn: 'admin_reports_page', after: (r) => ({ p_after_open: r.status === 'open', p_after_at: r.created_at, p_after_id: r.id }) },
+};
+function pageArgs(kind, lastRow, extra) {
+  return Object.assign({}, extra || {}, lastRow ? INSIGHTS_PAGES[kind].after(lastRow) : {}, { p_limit: INSIGHTS_PAGE_SIZE });
 }
-// Draws a table 25 rows at a time with a "Show more" button under it. rowsHtml are finished <tr> strings.
-function renderPagedHtml(tableEl, head, rowsHtml, key) {
-  const wrap = tableEl.closest('.insights-table-wrap') || tableEl;
-  let btn = wrap.parentNode.querySelector(`[data-more="${key}"]`);
-  if (!btn) {
-    btn = document.createElement('button');
-    btn.type = 'button'; btn.className = 'btn-ghost insights-more'; btn.dataset.more = key;
-    wrap.after(btn);
-  }
-  let shown = 0;
-  const draw = () => {
-    const p = pageSlice(rowsHtml, shown);
-    shown = p.shown;
-    tableEl.innerHTML = p.visible.length ? `${head}<tbody>${p.visible.join('')}</tbody>` : `<tbody><tr><td class="insights-empty">Nothing recorded yet.</td></tr></tbody>`;
-    btn.hidden = p.left <= 0;
-    btn.textContent = `Show ${Math.min(p.left, INSIGHTS_PAGE_SIZE)} more (${p.left} not shown yet)`;
-  };
-  btn.onclick = draw;
-  draw();
+// Whether there is another page: every row of a page says so, so the last one will do.
+function pageHasMore(rows) {
+  return Array.isArray(rows) && rows.length > 0 && rows[rows.length - 1].has_more === true;
 }
-function renderPaged(tableEl, headers, rows, key) {
-  const head = `<thead><tr>${headers.map((x) => `<th>${escapeHtml(x)}</th>`).join('')}</tr></thead>`;
-  renderPagedHtml(tableEl, head, rows.map((cells) => `<tr>${cells.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`), key);
+// The Overview's "needs a look" list from admin_attention_counts: only what is not zero, each with the section to open.
+function describeAttention(c) {
+  const n = (v) => Number(v) || 0;
+  const one = (count, singular, plural, href) => (n(count) > 0 ? [{ count: n(count), label: n(count) === 1 ? singular : plural, href }] : []);
+  return [].concat(
+    one(c && c.open_reports, 'open report', 'open reports', '#safety'),
+    one(c && c.abuse_signals, 'sign of abuse right now', 'signs of abuse right now', '#safety'),
+    one(c && c.deletions_due, 'account due for erasure at the next daily run', 'accounts due for erasure at the next daily run', '#accounts'),
+    one(c && c.deletions_counting_down, 'account in its 30-day countdown', 'accounts in their 30-day countdown', '#accounts')
+  );
 }
+// One row of the People list (every text through escapeHtml).
+function personRowHtml(r) {
+  const state = r.account_state === 'paused' ? 'paused' : r.account_state === 'deleting' ? 'deleting' : '';
+  const badges = (r.is_admin ? ' <span class="role-admin-badge">admin</span>' : '') + (state ? ` <span class="role-admin-badge role-state-badge">${state}</span>` : '');
+  const cells = [
+    dash(String(r.joined_at || '').slice(0, 10) || null), r.entries, dash(r.first_entry), dash(r.last_entry),
+    r.days_opened, r.days_opened_without_logging, r.pct_pure_remember === null || r.pct_pure_remember === undefined ? '—' : `${r.pct_pure_remember}%`, dash(r.last_seen),
+  ];
+  return `<tr><td>${r.name ? escapeHtml(r.name) : '(no name set)'}${badges}</td>${cells.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`;
+}
+const PEOPLE_HEAD = ['Person', 'Joined', 'Entries', 'First', 'Last', 'Days opened', 'Came back, logged nothing', '% pure remember', 'Last seen'];
 
 document.addEventListener('atewithme:ready', async () => {
   const loadingEl = document.getElementById('insights-loading');
@@ -167,10 +174,50 @@ document.addEventListener('atewithme:ready', async () => {
 
   AteWithMeAdminSecondFactor.render(document.getElementById('admin-2fa'));
 
-  async function rpc(name) {
-    const { data, error } = await supabaseClient.rpc(name);
+  async function rpc(name, args) {
+    const { data, error } = await (args ? supabaseClient.rpc(name, args) : supabaseClient.rpc(name));
     if (error) throw error;
     return data || [];
+  }
+
+  // A list read from the database a page at a time: the first page replaces what is shown, "Show more" appends the rows after the last one
+  // shown (so nothing repeats or is skipped while people join), and the button goes away when the database says there is no more.
+  function serverPager({ kind, tableEl, head, rowHtml, emptyText, extra, statusEl, key }) {
+    const wrap = tableEl.closest('.insights-table-wrap') || tableEl;
+    let btn = wrap.parentNode.querySelector(`[data-more="${key}"]`);
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'btn-ghost insights-more'; btn.dataset.more = key; btn.textContent = `Show ${INSIGHTS_PAGE_SIZE} more`;
+      btn.hidden = true;
+      wrap.after(btn);
+    }
+    let last = null;
+    let busy = false;
+    async function fetchPage(reset) {
+      if (busy) return;
+      busy = true; btn.disabled = true;
+      if (statusEl) { statusEl.textContent = ''; statusEl.classList.remove('error'); }
+      try {
+        if (reset) last = null;
+        const rows = await rpc(INSIGHTS_PAGES[kind].fn, pageArgs(kind, last, typeof extra === 'function' ? extra() : extra));
+        if (reset) {
+          tableEl.innerHTML = rows.length
+            ? `<thead><tr>${head.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(rowHtml).join('')}</tbody>`
+            : `<tbody><tr><td class="insights-empty">${escapeHtml(emptyText)}</td></tr></tbody>`;
+        } else if (rows.length && tableEl.tBodies[0]) {
+          tableEl.tBodies[0].insertAdjacentHTML('beforeend', rows.map(rowHtml).join(''));
+        }
+        if (rows.length) last = rows[rows.length - 1];
+        btn.hidden = !pageHasMore(rows);
+      } catch (err) {
+        if (reset) throw err;
+        if (statusEl) { statusEl.textContent = `⚠️ Couldn't load more. (${err.message || err})`; statusEl.classList.add('error'); }
+      } finally {
+        busy = false; btn.disabled = false;
+      }
+    }
+    btn.onclick = () => fetchPage(false);
+    return { reload: () => fetchPage(true) };
   }
 
   // Nothing is fetched here: each section (see the router at the end) fetches its own numbers when it is opened,
@@ -190,6 +237,14 @@ document.addEventListener('atewithme:ready', async () => {
       tile(dash(o.active_last_7), 'Opened it (7 days)'),
       tile(dash(o.active_last_30), 'Opened it (30 days)'),
     ].join('');
+  }
+
+  async function loadAttention() {
+    const rows = await rpc('admin_attention_counts');
+    const items = describeAttention(rows[0] || {});
+    document.getElementById('insights-attention').innerHTML = items.length
+      ? items.map((it) => `<li><a href="${it.href}"><strong>${escapeHtml(it.count)}</strong> ${escapeHtml(it.label)}</a></li>`).join('')
+      : '<li class="insights-empty">Nothing needs a look right now.</li>';
   }
 
   // ---------- retention and funnel ----------
@@ -254,65 +309,37 @@ document.addEventListener('atewithme:ready', async () => {
   }
 
   // ---------- per person ----------
-  async function loadPeopleStats() {
-    const people = await rpc('admin_people');
-    renderPaged(document.getElementById('insights-people'),
-      ['Person', 'Entries', 'First', 'Last', 'Days opened', 'Came back, logged nothing', '% pure remember', 'Last seen'],
-      people.map((p) => [
-        dash(p.name) === '—' ? '(no name set)' : p.name,
-        p.entries,
-        dash(p.first_entry),
-        dash(p.last_entry),
-        p.days_opened,
-        p.days_opened_without_logging,
-        p.pct_pure_remember === null ? '—' : `${p.pct_pure_remember}%`,
-        dash(p.last_seen),
-      ]), 'people');
-  }
-
   // ---------- people ----------
-  // Loaded separately from the six reports above, so if this one fails it
-  // says so on its own instead of taking the whole page down with it.
-  const rolesEl = document.getElementById('insights-roles');
-  const rolesStatus = document.getElementById('roles-status');
-
-  async function renderPeople() {
-    let rows;
-    try {
-      rows = await rpc('admin_list_roles');
-    } catch (err) {
-      rolesEl.innerHTML = '';
-      rolesStatus.textContent = `⚠️ Couldn't load the list of people. (${err.message || err})`;
-      rolesStatus.classList.add('error');
-      return;
-    }
-
-    if (!rows.length) {
-      rolesEl.innerHTML = `<tbody><tr><td class="insights-empty">Nobody has signed up yet.</td></tr></tbody>`;
-      return;
-    }
-
-    const head = `<thead><tr><th>Person</th><th>Joined</th><th>Entries</th></tr></thead>`;
-    const body = rows.map((r) => {
-      const name = r.name ? escapeHtml(r.name) : '(no name set)';
-      const admin = r.is_admin ? ' <span class="role-admin-badge">admin</span>' : '';
-      return `<tr>
-        <td>${name}${admin}</td>
-        <td>${escapeHtml(dash(r.joined))}</td>
-        <td>${escapeHtml(r.entries)}</td>
-      </tr>`;
-    });
-    renderPagedHtml(rolesEl, head, body, 'roles');
-  }
+  // One list, newest first, 25 at a time, with a search by the start of a name. The numbers for each person are worked out
+  // by the database only for the rows on the page.
+  const peopleEl = document.getElementById('insights-people');
+  const peopleStatus = document.getElementById('people-status');
+  const peopleSearch = document.getElementById('people-search');
+  const peoplePager = serverPager({
+    kind: 'people', tableEl: peopleEl, head: PEOPLE_HEAD, rowHtml: personRowHtml, emptyText: 'Nobody found.',
+    extra: () => ({ p_q: peopleSearch.value.trim() || null }), statusEl: peopleStatus, key: 'people',
+  });
+  const loadPeople = () => peoplePager.reload();
+  document.getElementById('people-search-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    peoplePager.reload().catch((err) => { peopleStatus.textContent = `⚠️ Couldn't load the list of people. (${err.message || err})`; peopleStatus.classList.add('error'); });
+  });
 
   // ---------- weekly ----------
-  async function loadWeekly() {
-    const weekly = await rpc('admin_weekly');
-    document.getElementById('insights-weekly').innerHTML = table(
+  // The last 12 weeks, newest first; "Show 12 more weeks" asks again for a longer stretch (the rows are few).
+  const weeklyEl = document.getElementById('insights-weekly');
+  const weeklyMore = document.getElementById('weekly-more');
+  let weeklyWeeks = 12;
+  async function drawWeekly() {
+    const weekly = await rpc('admin_weekly_recent', { p_weeks: weeklyWeeks });
+    weeklyEl.innerHTML = table(
       ['Week beginning', 'People who opened it', 'Sessions', 'Entries created'],
       weekly.map((w) => [w.week, w.people_opened, w.sessions, w.entries])
     );
+    weeklyMore.hidden = weekly.length ? !(weekly[0].has_older === true) : weeklyWeeks >= 520;
   }
+  const loadWeekly = () => { weeklyWeeks = 12; return drawWeekly(); };
+  weeklyMore.addEventListener('click', () => { weeklyWeeks = Math.min(520, weeklyWeeks + 12); drawWeekly().catch(() => {}); });
 
   // ---------- pages ----------
   async function loadPages() {
@@ -421,14 +448,10 @@ document.addEventListener('atewithme:ready', async () => {
   const reportsStatus = document.getElementById('reports-status');
   const REASON_LABELS = { spam: 'Spam or unwanted', harassment: 'Harassment or bullying', inappropriate: 'Inappropriate or offensive', other: 'Something else' };
 
-  async function renderReports() {
-    let list = [];
-    try { list = await AteWithMeStorage.listReports(); } catch (e) { list = []; }
-    if (!list.length) {
-      reportsEl.innerHTML = '<table class="insights-table"><tbody><tr><td class="insights-empty">No reports yet.</td></tr></tbody></table>';
-      return;
-    }
-    const rows = list.map((r) => {
+  const reportsPager = serverPager({
+    kind: 'reports', tableEl: reportsEl, statusEl: null, key: 'reports', emptyText: 'No reports yet.',
+    head: ['Date', 'Reason', 'Who', 'Their note', 'Status'],
+    rowHtml: (r) => {
       const when = String(r.created_at || '').slice(0, 10);
       const closed = r.status === 'dismissed' || r.status === 'actioned';
       const state = !closed
@@ -442,9 +465,9 @@ document.addEventListener('atewithme:ready', async () => {
         <td>${escapeHtml(dash(r.note))}</td>
         <td>${state}</td>
       </tr>`;
-    }).join('');
-    reportsEl.innerHTML = `<table class="insights-table"><thead><tr><th>Date</th><th>Reason</th><th>Who</th><th>Their note</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>`;
-  }
+    },
+  });
+  const loadReports = () => reportsPager.reload();
 
   reportsEl.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-report]');
@@ -455,7 +478,7 @@ document.addEventListener('atewithme:ready', async () => {
     const ok = await AteWithMeStorage.resolveReport(btn.dataset.report, action);
     reportsStatus.classList.toggle('error', !ok);
     reportsStatus.textContent = ok ? '✅ Done.' : '⚠️ Something went wrong — try again.';
-    renderReports();
+    reportsPager.reload().catch(() => {});
   });
 
   // ---------- signs of abuse, and what admins did ----------
@@ -476,27 +499,24 @@ document.addEventListener('atewithme:ready', async () => {
     }
   }
 
-  async function loadAudit() {
-    const auditEl = document.getElementById('insights-audit');
-    try {
-      const { data, error } = await supabaseClient.rpc('admin_list_audit_log', { p_limit: 100 });
-      if (error) throw error;
-      renderPaged(auditEl, ['When', 'Who', 'What', 'About', 'Detail'], (data || []).map(describeAuditRow), 'audit');
-    } catch (err) {
-      auditEl.innerHTML = '<tbody><tr><td class="insights-empty">Could not load the record (is migration 042 applied?).</td></tr></tbody>';
-    }
-  }
+  const auditEl = document.getElementById('insights-audit');
+  const auditPager = serverPager({
+    kind: 'audit', tableEl: auditEl, statusEl: null, key: 'audit', emptyText: 'Nothing recorded yet.',
+    head: ['When', 'Who', 'What', 'About', 'Detail'],
+    rowHtml: (r) => `<tr>${describeAuditRow(r).map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`,
+  });
+  const loadAudit = () => auditPager.reload();
 
   // ---------- the sections ----------
   // Each section fetches only when it is opened, and a section opened again within a minute shows what it already has
-  // (the Refresh button always asks again). Pages of 25 rows are shown from what one call returned; the database still
-  // answers with the whole list, and its own paged calls are the next step (ADMIN_INSIGHTS_DESIGN.md).
+  // (the Refresh button always asks again). The long lists (people, reports, the audit record) are read from the database 25 rows at a time
+  // (migration 064); "Show more" asks for the next page.
   const SECTIONS = {
-    overview: [loadOverview, loadAiModelStatus],
+    overview: [loadOverview, loadAttention, loadAiModelStatus],
     growth: [loadRetentionFunnel, loadWeekly],
-    people: [renderPeople, loadPeopleStats],
+    people: [loadPeople],
     usage: [loadSharing, loadPages],
-    safety: [renderReports, loadAbuse],
+    safety: [loadReports, loadAbuse],
     accounts: [refreshLastRuns],
     audit: [loadAudit],
   };

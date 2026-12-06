@@ -42,16 +42,17 @@ test('the page has both cards, in the table style of the others, and the script 
     assert.ok(INSIGHTS_JS.includes(`'${id}'`), `insights.js never looks up #${id}`);
   }
   assert.match(INSIGHTS_JS, /rpc\('admin_abuse_signals'\)/);
-  assert.match(INSIGHTS_JS, /rpc\('admin_list_audit_log', \{ p_limit: 100 \}\)/);
+  assert.match(INSIGHTS_JS, /kind: 'audit'[\s\S]{0,200}describeAuditRow/, 'the audit card is read a page at a time (064) and drawn with describeAuditRow');
   assert.match(INSIGHTS_HTML, /Signs of abuse/);
   assert.match(INSIGHTS_HTML, /What admins did/);
 });
 
 test('both cards load on their own, so the rest of the page works before the migrations are applied', () => {
   const tail = INSIGHTS_JS.slice(INSIGHTS_JS.indexOf('// ---------- signs of abuse, and what admins did'));
-  assert.equal((tail.match(/try \{/g) || []).length, 2);
-  assert.match(tail, /is migration 041 applied\?/);
-  assert.match(tail, /is migration 042 applied\?/);
+  assert.match(tail, /try \{[\s\S]{0,400}rpc\('admin_abuse_signals'\)[\s\S]{0,600}is migration 041 applied\?/, 'the abuse card keeps its own error line');
+  // the audit record is a section of its own: a failure shows in that section's error box, not in the others
+  assert.match(INSIGHTS_JS, /audit: \[loadAudit\]/);
+  assert.match(INSIGHTS_JS, /Couldn't load this part/);
 });
 
 test('every kind of action the database records has a plain sentence', () => {

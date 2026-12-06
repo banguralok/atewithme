@@ -30,6 +30,7 @@ const awmRetryingFetch = (() => {
     'admin_overview', 'admin_people', 'admin_retention', 'admin_funnel', 'admin_pages', 'admin_weekly',
     'admin_sharing', 'admin_list_roles', 'admin_last_job_runs', 'admin_list_reports',
     'admin_abuse_signals', 'admin_list_audit_log', 'journal_digest', 'admin_second_factor_state',
+    'admin_people_page', 'admin_audit_page', 'admin_reports_page', 'admin_weekly_recent', 'admin_attention_counts',
   ]);
 
   function isRead(input, init) {
