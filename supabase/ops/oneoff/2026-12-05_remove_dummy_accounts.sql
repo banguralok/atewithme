@@ -7,20 +7,21 @@
 -- 2026-12-05: 72 entries, 2 trips, 4 shares among themselves, no entry shared with any real account, no stored photos. Alok's two
 -- entries shared with the two 2026-10-12 accounts keep their owner; only the shares go.
 --
--- What this does. Nothing is deleted here. It starts the normal account-deletion countdown for exactly these 20 ids and marks the
--- countdown as already finished (31 days ago), so the next run of the scheduled erasure (00:00 UTC every day, or "Process Due
--- Deletions" on the Insights page) erases them with the same routine real deletions use (supabase/functions/run-scheduled-deletions).
--- It touches nothing else, skips an id that is on the admin list, and does nothing for an id that is already counting down.
+-- What this does. Nothing is deleted here. It starts the normal account-deletion countdown for exactly these 20 ids, the same
+-- thing "Delete My Account" does for a real person (owner chose the normal cycle on 2026-12-06): the accounts are paused now and
+-- the 30-day grace period begins. The scheduled erasure (00:00 UTC every day, or "Process Due Deletions" on the Insights page)
+-- erases them with the same routine real deletions use (supabase/functions/run-scheduled-deletions) on the first run after the 30
+-- days are up. It touches nothing else, skips an id that is on the admin list, and does nothing for an id already counting down.
 --
--- UNDO, only before the erasure has run (afterwards there is nothing to bring back; production has no backups):
+-- UNDO, any time in the 30 days before the erasure runs (afterwards there is nothing to bring back; production has no backups):
 --   update public.profiles set deletion_requested_at = null, account_paused = false, paused_at = null
 --    where id in (<the ids below>) and deletion_requested_at is not null;
 -- ============================================================
 
 update public.profiles p
-   set deletion_requested_at = now() - interval '31 days',
+   set deletion_requested_at = now(),
        account_paused = true,
-       paused_at = coalesce(p.paused_at, now() - interval '31 days')
+       paused_at = coalesce(p.paused_at, now())
  where p.id in (
          'dc721444-6755-4932-8edd-3d874a13cafe', '40b6964c-5792-4d6b-b6cc-242fb71f1298',
          '134538b7-af0b-404f-a3cf-8a736441f55c', 'adc633a4-ba39-4634-9b70-bff49d08fc31',

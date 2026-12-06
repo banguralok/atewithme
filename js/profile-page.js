@@ -204,6 +204,15 @@ document.addEventListener('atewithme:ready', () => {
 
   // ---------- Pause / delete account ----------
 
+  // Sign out lives here too because the header's sign-out icon is hidden on a phone (css/style.css, max-width 860px).
+  const profileSignOutBtn = document.getElementById('profile-sign-out-btn');
+  if (profileSignOutBtn) {
+    profileSignOutBtn.addEventListener('click', async () => {
+      profileSignOutBtn.disabled = true;
+      await signOut();   // js/auth.js: clears this browser's local copies, ends the session, returns to the landing page
+    });
+  }
+
   pauseAccountBtn.addEventListener('click', async () => {
     if (!confirm("Pause your account? Nobody will be able to find you to share with, and what you've already shared stays with the people you shared it with. Nothing is deleted, and you can resume any time.")) return;
     pauseAccountBtn.disabled = true;
