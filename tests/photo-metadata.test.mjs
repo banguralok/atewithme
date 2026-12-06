@@ -6,7 +6,8 @@
 //    denominator; and it never moves a date across midnight (the date is the text in the picture, no time zone arithmetic);
 //  - the switch is off in this build, and cannot be turned on while the Privacy Policy lacks the sentence that tells people about it;
 //  - the editor reads the ORIGINAL file before it is converted or redrawn, keeps what it found only in memory (never on the photo or
-//    in the saved entry), applies nothing until a tap, and looks the address up only after the person taps "Use this place".
+//    in the saved entry), uses it at once ONLY where nothing the person set would be overwritten (a new entry's day nobody chose; an
+//    entry with no place), with an Undo, and otherwise only offers it, with a tap.
 // Real iPhone behaviour (whether the browser's picker hands over the position) is not provable here; see audit row 18.82.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -161,19 +162,53 @@ test('what is found stays in memory: never on the photo, never in the saved entr
   assert.doesNotMatch(CAPTURE, /photo\.(takenOn|takenTime|coords)\s*=/, 'nothing is attached to a photo object');
   const snap = body('snapshot', 'function snapshot(final)');
   assert.doesNotMatch(snap.slice(0, 900), /photoHint/, 'the saved copy does not include the hint');
-  assert.match(CAPTURE, /if \(!entry\.photos\.length\) photoHint = null;/, 'removing the photos drops what they said');
+  assert.match(CAPTURE, /if \(!entry\.photos\.length\) \{ photoHint = null; photoApplied = null; photoAutoOff = false; photoWorking = false; \}/, 'removing the photos drops what they said');
 });
 
-test('nothing is applied or looked up before a tap, and the address lookup is in one place', () => {
-  const note = body('noteWhenAndWhere', 'async function noteWhenAndWhere(file)').slice(0, 700);
+test('reading the file only collects: it never changes the entry or asks a server', () => {
+  const note = body('noteWhenAndWhere', 'async function noteWhenAndWhere(file)').slice(0, 800);
   assert.doesNotMatch(note, /reverseGeocodeLookup|applyPlaceFromCoords|entry\.(ateOn|coords|placeName)\s*=/, 'reading the file never changes the entry or asks a server');
-  const clickAt = CAPTURE.indexOf("el.photoHint.addEventListener('click'");
+  assert.match(note, /photoAutoOff\) return;/, 'after an Undo or "Not now" it is not read again for this entry');
+});
+
+test('the address lookup is in one place, and only three things start it: a photo with a position and no place, the tap, or Here', () => {
   const lookups = [...CAPTURE.matchAll(/reverseGeocodeLookup\(/g)].map((m) => m.index);
   assert.equal(lookups.length, 1, 'one lookup call in the editor, inside applyPlaceFromCoords');
   const applyAt = CAPTURE.indexOf('async function applyPlaceFromCoords');
   assert.ok(lookups[0] > applyAt && lookups[0] < applyAt + 1500);
-  const handler = CAPTURE.slice(clickAt, clickAt + 2600);
-  assert.match(handler, /what === 'place'[\s\S]*applyPlaceFromCoords\(coords, \{ keepTypedName: true \}\)/, 'only the "Use this place" tap looks the place up');
+  const callers = [...CAPTURE.matchAll(/applyPlaceFromCoords\(/g)].map((m) => CAPTURE.slice(m.index, m.index + 80));
+  assert.equal(callers.length, 4, 'its definition and three callers');
+  assert.ok(callers.some((c) => /\(coords, \{ quiet: true \}\)/.test(c)), 'the automatic use');
+  assert.ok(callers.some((c) => /\(coords, \{ keepTypedName: true \}\)/.test(c)), 'the tap');
+  assert.ok(callers.some((c) => /\(\{ lat: pos\.coords\.latitude/.test(c)), 'Here');
+});
+
+test('a photo\'s place is used at once only when there is no place, no position and nothing typed; its day only for a new entry whose day nobody chose', () => {
+  const auto = body('autoUsePhotoHint', 'async function autoUsePhotoHint()');
+  assert.match(auto, /photoHint\.takenOn !== entry\.ateOn && storedStatus === null && !touched\.has\('ateOn'\)/);
+  assert.match(auto, /photoHint\.coords && !entry\.coords && !entry\.placeName\.trim\(\) && !touched\.has\('placeName'\)/);
+  assert.match(auto, /if \(!photoHint \|\| photoAutoOff\) return;/);
+});
+
+test('a failed lookup leaves the entry exactly as it was, and the place is still offered', () => {
+  const auto = body('autoUsePhotoHint', 'async function autoUsePhotoHint()');
+  assert.match(auto, /applyPlaceFromCoords\(coords, \{ quiet: true \}\)/);
+  assert.match(auto, /\} else \{\s*restoreFields\(snap\);/);
+  const apply = body('applyPlaceFromCoords', 'async function applyPlaceFromCoords');
+  assert.match(apply, /if \(options\.quiet\) return false;/, 'quiet: no coordinates-as-address, no message');
+  assert.ok(apply.indexOf('if (options.quiet) return false;') < apply.indexOf('entry.placeAddress = `${lat.toFixed(5)}'), 'and it returns before anything is written');
+});
+
+test('Undo puts back every field that was used, in both places, and stops it for this entry', () => {
+  const click = CAPTURE.slice(CAPTURE.indexOf("el.photoHint.addEventListener('click'"), CAPTURE.indexOf("el.photoHint.addEventListener('click'") + 3000);
+  const undo = /what === 'undo'\) \{([\s\S]*?)return;\s*\}/.exec(click)[1];
+  assert.match(undo, /restoreFields\(photoApplied\.place\);[\s\S]*restoreFields\(photoApplied\.date\);/);
+  assert.match(undo, /photoAutoOff = true;/, 'Undo stops it for this entry');
+  const dismiss = /what === 'dismiss'\) \{([^\n]*)\}/.exec(click)[1];
+  assert.match(dismiss, /photoAutoOff = true;/, '"Not now" stops it too');
+  const restore = body('restoreFields', 'function restoreFields(snap)');
+  assert.match(restore, /Object\.assign\(entry, snap\.values\);/);
+  assert.match(restore, /snap\.touched\.forEach\(\(f\) => touched\.add\(f\)\);\s*snap\.auto\.forEach\(\(f\) => auto\.add\(f\)\);/, 'what was touched or filled in before is as it was');
 });
 
 test('"Here" still does what it did: it uses the shared place function', () => {
@@ -186,11 +221,12 @@ test('the typed place name is kept when a photo\'s place is used, and replaced w
   assert.match(apply, /if \(!\(options\.keepTypedName && entry\.placeName\.trim\(\)\)\) \{[\s\S]*entry\.placeName = looked \|\| entry\.placeName;/);
 });
 
-test('the date tap sets the day, and the time of day and meal only while they are still guesses', () => {
-  const click = CAPTURE.slice(CAPTURE.indexOf("el.photoHint.addEventListener('click'"), CAPTURE.indexOf("el.photoHint.addEventListener('click'") + 2600);
-  assert.match(click, /entry\.ateOn = photoHint\.takenOn; touch\('ateOn'\);/);
-  assert.match(click, /entry\.timeMode !== 'exact' && !touched\.has\('timeOfDay'\)/);
-  assert.match(click, /if \(entry\.mealTypeAutoPicked\) entry\.mealType = guessMealTypeFromTime\(at\);/);
+test('using the photo\'s day sets the day, and the time of day and meal only while they are still guesses', () => {
+  const use = body('useDateFromPhoto', 'function useDateFromPhoto()');
+  assert.match(use, /entry\.ateOn = photoHint\.takenOn; touch\('ateOn'\);/);
+  assert.match(use, /entry\.timeMode !== 'exact' && !touched\.has\('timeOfDay'\)/);
+  assert.match(use, /if \(entry\.mealTypeAutoPicked\) entry\.mealType = guessMealTypeFromTime\(at\);/);
+  assert.match(use, /suggestOccasion\(\);/);
 });
 
 test('the reader is loaded before the editor, and the app can open without a connection with it', () => {

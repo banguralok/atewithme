@@ -271,15 +271,38 @@ document.addEventListener('atewithme:ready', async () => {
     renderPreview();
     syncFill();
     scheduleSave(300);
+    await autoUsePhotoHint();   // after the thumbnails are up: the place look-up can take a few seconds
   }
 
-  // ---------- the photo's own date and place, offered (js/photo-meta.js) ----------
-  // Read on this device from the ORIGINAL file, kept only in memory, and never applied until the person taps. The place is looked
-  // up (OpenStreetMap, the same lookup as "Here") only after they tap "Use this place". Off unless AteWithMePhotoMeta.isOn().
-  let photoHint = null;   // { takenOn, takenTime, coords }
+  // ---------- the photo's own date and place (js/photo-meta.js) ----------
+  // Read on this device from the ORIGINAL file and kept only in memory. When nothing would be overwritten it is used at once, with an
+  // Undo (no extra taps to log a dish): a NEW entry whose day nobody has chosen takes the photo's day (and, while they are still
+  // guesses, its time of day and meal), and an entry with no place takes the photo's place, looked up on OpenStreetMap (the same lookup
+  // as "Here"; the coordinates are sent there only then). Anything that WOULD overwrite what the person set is only offered, with a tap.
+  // Off unless AteWithMePhotoMeta.isOn().
+  let photoHint = null;        // { takenOn, takenTime, coords }: what the photos said and has not been used yet
+  let photoApplied = null;     // { date?: snapshot, place?: snapshot, dayText }: what was used automatically, for the note and Undo
+  let photoAutoOff = false;    // the person undid it, or said "Not now": stop doing it for this entry
+  let photoWorking = false;    // the place is being looked up
+
+  const PHOTO_DATE_KEYS = ['ateOn', 'timeMode', 'timeOfDay', 'timeAutoPicked', 'mealType', 'mealTypeAutoPicked', 'reason', 'occasionDate'];
+  const PHOTO_DATE_FLAGS = ['ateOn', 'timeOfDay', 'mealType', 'reason'];
+  const PHOTO_PLACE_KEYS = ['placeName', 'placeAddress', 'placeType', 'placeSource', 'coords', 'city', 'country', 'cuisine', 'madeBy'];
+  const PHOTO_PLACE_FLAGS = ['placeName', 'cuisine', 'madeBy'];
+
+  function snapshotFields(keys, flags) {
+    return { values: Object.fromEntries(keys.map((k) => [k, entry[k]])), touched: flags.filter((f) => touched.has(f)), auto: flags.filter((f) => auto.has(f)), flags, reasonHint };
+  }
+  function restoreFields(snap) {
+    Object.assign(entry, snap.values);
+    snap.flags.forEach((f) => { touched.delete(f); auto.delete(f); });
+    snap.touched.forEach((f) => touched.add(f));
+    snap.auto.forEach((f) => auto.add(f));
+    reasonHint = snap.reasonHint;
+  }
 
   async function noteWhenAndWhere(file) {
-    if (typeof AteWithMePhotoMeta === 'undefined' || !AteWithMePhotoMeta.isOn()) return;
+    if (typeof AteWithMePhotoMeta === 'undefined' || !AteWithMePhotoMeta.isOn() || photoAutoOff) return;   // undone or dismissed: not asked again for this entry
     const found = await AteWithMePhotoMeta.read(file);
     if (!found.takenOn && !found.coords) return;
     photoHint = photoHint || { takenOn: null, takenTime: null, coords: null };
@@ -295,35 +318,83 @@ document.addEventListener('atewithme:ready', async () => {
     return d;
   }
 
+  // Sets the day (and the time of day and meal while those are still guesses) from the photo.
+  function useDateFromPhoto() {
+    entry.ateOn = photoHint.takenOn; touch('ateOn');
+    const at = takenAtDate();
+    if (at && photoHint.takenTime) {
+      if (entry.timeMode !== 'exact' && !touched.has('timeOfDay')) { entry.timeOfDay = guessTimeOfDayFromTime(at); entry.timeAutoPicked = false; }
+      if (entry.mealTypeAutoPicked) entry.mealType = guessMealTypeFromTime(at);
+    }
+    suggestOccasion();
+  }
+
+  // Called after photos are added: uses what the photo said where nothing would be overwritten.
+  async function autoUsePhotoHint() {
+    if (!photoHint || photoAutoOff) return;
+    const dayText = photoHint.takenOn ? `${dayWord(photoHint.takenOn)}${photoHint.takenTime ? `, ${clockWord(photoHint.takenTime)}` : ''}` : '';
+    if (photoHint.takenOn && photoHint.takenOn !== entry.ateOn && storedStatus === null && !touched.has('ateOn')) {
+      photoApplied = photoApplied || {};
+      photoApplied.date = snapshotFields(PHOTO_DATE_KEYS, PHOTO_DATE_FLAGS);
+      photoApplied.dayText = dayText;
+      useDateFromPhoto();
+      photoHint.takenOn = null;
+      changed();
+    }
+    if (photoHint.coords && !entry.coords && !entry.placeName.trim() && !touched.has('placeName')) {
+      const coords = photoHint.coords;
+      const snap = snapshotFields(PHOTO_PLACE_KEYS, PHOTO_PLACE_FLAGS);
+      photoWorking = true; renderPhotoHint();
+      let found = false;
+      try { found = await applyPlaceFromCoords(coords, { quiet: true }); } catch (err) { found = false; }
+      photoWorking = false;
+      if (found && photoHint) {
+        photoApplied = photoApplied || {};
+        photoApplied.place = snap;
+        photoHint.coords = null;
+      } else {
+        restoreFields(snap);   // the lookup failed: leave the entry as it was; the card below still offers the place, to try again
+        changed();
+      }
+    }
+    renderPhotoHint();
+  }
+
   function renderPhotoHint() {
     if (!el.photoHint) return;
-    if (!entry.photos.length) photoHint = null;   // the photos are gone, so is what they said
+    if (!entry.photos.length) { photoHint = null; photoApplied = null; photoAutoOff = false; photoWorking = false; }   // the photos are gone, so is what they said
     const offerDate = !!(photoHint && photoHint.takenOn && photoHint.takenOn !== entry.ateOn);
     const offerPlace = !!(photoHint && photoHint.coords && !entry.coords);
-    if (!offerDate && !offerPlace) { el.photoHint.hidden = true; el.photoHint.innerHTML = ''; return; }
+    const used = [];
+    if (photoApplied && photoApplied.date) used.push(`${svg('calendar')} ${esc(photoApplied.dayText)}`);
+    if (photoApplied && photoApplied.place) used.push(`${svg('pin')} ${esc(entry.placeName.trim() || 'location')}`);
+    if (!used.length && !photoWorking && !offerDate && !offerPlace) { el.photoHint.hidden = true; el.photoHint.innerHTML = ''; return; }
     const when = offerDate ? `${dayWord(photoHint.takenOn)}${photoHint.takenTime ? `, ${clockWord(photoHint.takenTime)}` : ''}` : '';
     el.photoHint.innerHTML = `
-      <p class="cap-photo-hint-title">From your photo</p>
+      ${used.length ? `<p class="cap-photo-hint-row"><span>✓ From your photo: ${used.join(' &nbsp;·&nbsp; ')}</span><button type="button" class="btn-ghost btn-sm" data-photo-hint="undo">Undo</button></p>` : ''}
+      ${photoWorking ? `<p class="cap-photo-hint-foot">Finding the place from your photo…</p>` : ''}
+      ${(offerDate || offerPlace) ? '<p class="cap-photo-hint-title">Your photo also says</p>' : ''}
       ${offerDate ? `<p class="cap-photo-hint-row"><span>${svg('calendar')} Taken ${esc(when)}</span><button type="button" class="chip small" data-photo-hint="date">Use this date</button></p>` : ''}
       ${offerPlace ? `<p class="cap-photo-hint-row"><span>${svg('pin')} It has a location</span><button type="button" class="chip small" data-photo-hint="place">Use this place</button></p>` : ''}
-      <p class="cap-photo-hint-foot">Read on your phone. The place is looked up only if you tap it. <button type="button" class="btn-ghost btn-sm" data-photo-hint="dismiss">Not now</button></p>`;
+      ${(offerDate || offerPlace) ? '<p class="cap-photo-hint-foot">Read on your phone. The place is looked up only if you tap it. <button type="button" class="btn-ghost btn-sm" data-photo-hint="dismiss">Not now</button></p>' : ''}`;
     el.photoHint.hidden = false;
   }
 
   if (el.photoHint) {
     el.photoHint.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-photo-hint]');
-      if (!btn || !photoHint) return;
+      if (!btn) return;
       const what = btn.dataset.photoHint;
-      if (what === 'dismiss') { photoHint = null; renderPhotoHint(); return; }
+      if (what === 'undo') {
+        if (photoApplied && photoApplied.place) restoreFields(photoApplied.place);
+        if (photoApplied && photoApplied.date) restoreFields(photoApplied.date);
+        photoApplied = null; photoHint = null; photoAutoOff = true;
+        renderPhotoHint(); changed(); return;
+      }
+      if (!photoHint) return;
+      if (what === 'dismiss') { photoHint = null; photoAutoOff = true; renderPhotoHint(); return; }
       if (what === 'date') {
-        entry.ateOn = photoHint.takenOn; touch('ateOn');
-        const at = takenAtDate();
-        if (at && photoHint.takenTime) {
-          if (entry.timeMode !== 'exact' && !touched.has('timeOfDay')) { entry.timeOfDay = guessTimeOfDayFromTime(at); entry.timeAutoPicked = false; }
-          if (entry.mealTypeAutoPicked) entry.mealType = guessMealTypeFromTime(at);
-        }
-        suggestOccasion();
+        useDateFromPhoto();
         photoHint.takenOn = null;
         renderPhotoHint(); changed(); return;
       }
@@ -733,10 +804,14 @@ document.addEventListener('atewithme:ready', async () => {
       if (entry.placeName.trim()) geoSay(`📍 ${entry.placeName}`, 'ok');
       else geoSay("Found the spot, but the map has no name for it — type the place's name.", 'error');
     } catch (err) {
+      if (options.quiet) return false;   // a photo's place used automatically: no look-up, no change, no message (the card below offers it again)
       entry.coords = coords; entry.placeAddress = `${lat.toFixed(5)}, ${lon.toFixed(5)}`; entry.placeSource = 'geolocation';
       geoSay(options.keepTypedName ? "Got the photo's position but couldn't look up the address." : "Got your coordinates but couldn't look up the address — name the place below.", 'error');
+      changed();
+      return false;
     }
     changed();
+    return true;   // the address was looked up
   }
 
   // ---------- "Here": geolocation ----------
