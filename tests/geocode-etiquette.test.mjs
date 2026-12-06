@@ -130,3 +130,50 @@ test('this is the only place the app talks to the lookup service, and the credit
   }
   assert.match(readFileSync(new URL('../contact.html', import.meta.url), 'utf8').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), /© OpenStreetMap contributors/);
 });
+
+// ---------- the named-place lookup the entry editor asks for (2026-12-06) ----------
+const named = { ok: true, status: 200, json: async () => ({ name: 'Chilly Paneer House', category: 'amenity', type: 'restaurant' }) };
+const none = { ok: true, status: 200, json: async () => ({ error: 'Unable to geocode' }) };
+const building = { ok: true, status: 200, json: async () => ({ name: '', category: 'building', type: 'apartments' }) };
+
+test('asking for the named place: one request when the service names a place, with the poi layer', async () => {
+  const w = world({ respond: () => named });
+  const data = await w.ctx.lookup(40.7128, -74.006, { poi: true });
+  assert.equal(plain(data).name, 'Chilly Paneer House');
+  assert.equal(w.calls.length, 1);
+  assert.equal(w.calls[0].url, 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=40.7128&lon=-74.006&extratags=1&layer=poi');
+});
+
+test('asking for the named place when there is none: falls back to the ordinary address, a gap apart', async () => {
+  const w = world({ respond: (url) => (url.includes('layer=poi') ? none : building) });
+  const data = await w.ctx.lookup(40.7128, -74.006, { poi: true });
+  assert.equal(plain(data).category, 'building');
+  assert.equal(w.calls.length, 2);
+  assert.match(w.calls[0].url, /layer=poi/);
+  assert.doesNotMatch(w.calls[1].url, /layer=/);
+  assert.ok(w.calls[1].at - w.calls[0].at >= w.ctx.GAP, 'the second request waits its turn too');
+});
+
+test('a refusal on the named-place request stops everything for the block period, with no second request', async () => {
+  const w = world({ respond: () => ({ ok: false, status: 429, json: async () => ({}) }) });
+  await assert.rejects(w.ctx.lookup(40.7128, -74.006, { poi: true }), /geocode failed/);
+  assert.equal(w.calls.length, 1, 'the fallback is not tried after a refusal');
+  await assert.rejects(w.ctx.lookup(41, -75, { poi: true }), /geocode failed/);
+  assert.equal(w.calls.length, 1, 'and nothing is asked while blocked');
+});
+
+test('the named and the ordinary answer for one spot are remembered separately, each asked for once', async () => {
+  const w = world({ respond: (url) => (url.includes('layer=poi') ? named : building) });
+  await w.ctx.lookup(40.7128, -74.006, { poi: true });
+  await w.ctx.lookup(40.7128, -74.006);
+  await w.ctx.lookup(40.7128, -74.006, { poi: true });
+  await w.ctx.lookup(40.7128, -74.006);
+  assert.equal(w.calls.length, 2);
+});
+
+test('pages that leave the option out make the same single ordinary request as before', async () => {
+  const w = world({ respond: () => building });
+  await w.ctx.lookup(40.7128, -74.006);
+  assert.equal(w.calls.length, 1);
+  assert.doesNotMatch(w.calls[0].url, /layer=/);
+});

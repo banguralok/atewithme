@@ -25,8 +25,8 @@ function findMatchingOccasion(dateStr) {
   return null;
 }
 
-function guessMealTypeFromTime() {
-  const hour = new Date().getHours();
+function guessMealTypeFromTime(when) {
+  const hour = (when instanceof Date ? when : new Date()).getHours();
   if (hour >= 4 && hour < 11) return 'breakfast';
   if (hour >= 11 && hour < 15) return 'lunch';
   if (hour >= 15 && hour < 18) return 'high-tea';
@@ -34,8 +34,8 @@ function guessMealTypeFromTime() {
   return 'supper';
 }
 
-function guessTimeOfDayFromTime() {
-  const hour = new Date().getHours();
+function guessTimeOfDayFromTime(when) {
+  const hour = (when instanceof Date ? when : new Date()).getHours();
   if (hour >= 4 && hour < 7) return 'early-morning';
   if (hour >= 7 && hour < 11) return 'morning';
   if (hour >= 11 && hour < 14) return 'midday';
