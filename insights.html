@@ -15,13 +15,13 @@
 <title>Insights — 8w/me</title>
 <link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#090604" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f6f0e4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/style.css?v=10">
+<link rel="stylesheet" href="css/style.css?v=18">
 </head>
 <body>
 
@@ -66,57 +66,90 @@
       <p class="upload-status" id="admin-2fa-status" role="status" aria-live="polite"></p>
     </section>
 
-    <div id="insights-overview" class="stat-tiles"></div>
+    <nav class="insights-tabs" role="tablist" aria-label="Insights sections">
+      <a role="tab" id="tab-overview" class="insights-tab" href="#overview" data-section="overview" aria-controls="panel-overview" aria-selected="false" tabindex="-1">Overview</a>
+      <a role="tab" id="tab-growth" class="insights-tab" href="#growth" data-section="growth" aria-controls="panel-growth" aria-selected="false" tabindex="-1">Growth</a>
+      <a role="tab" id="tab-people" class="insights-tab" href="#people" data-section="people" aria-controls="panel-people" aria-selected="false" tabindex="-1">People</a>
+      <a role="tab" id="tab-usage" class="insights-tab" href="#usage" data-section="usage" aria-controls="panel-usage" aria-selected="false" tabindex="-1">Usage</a>
+      <a role="tab" id="tab-safety" class="insights-tab" href="#safety" data-section="safety" aria-controls="panel-safety" aria-selected="false" tabindex="-1">Safety</a>
+      <a role="tab" id="tab-accounts" class="insights-tab" href="#accounts" data-section="accounts" aria-controls="panel-accounts" aria-selected="false" tabindex="-1">Accounts</a>
+      <a role="tab" id="tab-audit" class="insights-tab" href="#audit" data-section="audit" aria-controls="panel-audit" aria-selected="false" tabindex="-1">Audit</a>
+    </nav>
 
-    <h2 class="insights-heading">Did they come back?</h2>
-    <p class="section-sub">Of the people who had been here long enough to have the chance, how many showed up again afterwards.</p>
-    <div id="insights-retention" class="stat-tiles"></div>
+    <div class="insights-panel" id="panel-overview" data-section="overview" role="tabpanel" aria-labelledby="tab-overview" hidden>
+      <p class="insights-panel-meta"><span class="insights-updated" aria-live="polite"></span> <button type="button" class="btn-ghost insights-refresh">Refresh</button></p>
+      <p class="upload-status insights-panel-error" role="status" aria-live="polite" hidden></p>
+      <div id="insights-overview" class="stat-tiles"></div>
+    </div>
 
-    <h2 class="insights-heading">Where people fall out</h2>
-    <p class="section-sub">Each bar is the number of people who ever got that far.</p>
-    <div id="insights-funnel" class="insights-bars"></div>
+    <div class="insights-panel" id="panel-growth" data-section="growth" role="tabpanel" aria-labelledby="tab-growth" hidden>
+      <p class="insights-panel-meta"><span class="insights-updated" aria-live="polite"></span> <button type="button" class="btn-ghost insights-refresh">Refresh</button></p>
+      <p class="upload-status insights-panel-error" role="status" aria-live="polite" hidden></p>
+      <h2 class="insights-heading">Did they come back?</h2>
+      <p class="section-sub">Of the people who had been here long enough to have the chance, how many showed up again afterwards.</p>
+      <div id="insights-retention" class="stat-tiles"></div>
+      <h2 class="insights-heading">Where people fall out</h2>
+      <p class="section-sub">Each bar is the number of people who ever got that far.</p>
+      <div id="insights-funnel" class="insights-bars"></div>
+      <h2 class="insights-heading">Week by week</h2>
+      <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="insights-weekly"></table></div>
+    </div>
 
-    <h2 class="insights-heading">Is Share being used? <span class="insights-sub">last 30 days</span></h2>
-    <div id="insights-sharing-tiles" class="stat-tiles"></div>
-    <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="insights-sharing"></table></div>
-    <p class="upload-status" id="insights-sharing-note"></p>
+    <div class="insights-panel" id="panel-people" data-section="people" role="tabpanel" aria-labelledby="tab-people" hidden>
+      <p class="insights-panel-meta"><span class="insights-updated" aria-live="polite"></span> <button type="button" class="btn-ghost insights-refresh">Refresh</button></p>
+      <p class="upload-status insights-panel-error" role="status" aria-live="polite" hidden></p>
+      <h2 class="insights-heading">People</h2>
+      <p class="section-sub">Everyone who has signed up, when they joined, and how many meals they have logged.</p>
+      <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="insights-roles"></table></div>
+      <p class="upload-status" id="roles-status"></p>
+      <h2 class="insights-heading">Person by person</h2>
+      <p class="section-sub">“Came back, logged nothing” is the column that matters — those are visits to remember, not to maintain a list.</p>
+      <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="insights-people"></table></div>
+    </div>
 
-    <h2 class="insights-heading">People</h2>
-    <p class="section-sub">Everyone who has signed up, when they joined, and how many meals they have logged.</p>
-    <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="insights-roles"></table></div>
-    <p class="upload-status" id="roles-status"></p>
+    <div class="insights-panel" id="panel-usage" data-section="usage" role="tabpanel" aria-labelledby="tab-usage" hidden>
+      <p class="insights-panel-meta"><span class="insights-updated" aria-live="polite"></span> <button type="button" class="btn-ghost insights-refresh">Refresh</button></p>
+      <p class="upload-status insights-panel-error" role="status" aria-live="polite" hidden></p>
+      <h2 class="insights-heading">Is Share being used? <span class="insights-sub">last 30 days</span></h2>
+      <div id="insights-sharing-tiles" class="stat-tiles"></div>
+      <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="insights-sharing"></table></div>
+      <p class="upload-status" id="insights-sharing-note"></p>
+      <h2 class="insights-heading">Which pages earn their place</h2>
+      <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="insights-pages"></table></div>
+    </div>
 
-    <h2 class="insights-heading">Person by person</h2>
-    <p class="section-sub">“Came back, logged nothing” is the column that matters — those are visits to remember, not to maintain a list.</p>
-    <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="insights-people"></table></div>
+    <div class="insights-panel" id="panel-safety" data-section="safety" role="tabpanel" aria-labelledby="tab-safety" hidden>
+      <p class="insights-panel-meta"><span class="insights-updated" aria-live="polite"></span> <button type="button" class="btn-ghost insights-refresh">Refresh</button></p>
+      <p class="upload-status insights-panel-error" role="status" aria-live="polite" hidden></p>
+      <h2 class="insights-heading">Reports</h2>
+      <p class="section-sub">What people have reported about someone who shared with them. You see the reason, their note and the two names; you cannot read the entry itself. Dismiss a report that is not a problem, or pause the reported person's sharing (they can still use their own journal).</p>
+      <div id="insights-reports" class="insights-table-wrap" tabindex="0"></div>
+      <p class="upload-status" id="reports-status" role="status" aria-live="polite"></p>
+      <h2 class="insights-heading">Signs of abuse <span class="insights-sub">right now</span></h2>
+      <p class="section-sub">What a script or a bad actor tends to leave behind: someone sending a burst of shares, invitations or entries within an hour, several new accounts from one unusual email address domain in a day, or one person reported by three different people or blocked by five in a week. Nothing is done for you: look, then pause someone's sharing from Reports above. This list is empty when nothing looks wrong.</p>
+      <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="insights-abuse"></table></div>
+      <p class="upload-status" id="abuse-status" role="status" aria-live="polite"></p>
+    </div>
 
-    <h2 class="insights-heading">Week by week</h2>
-    <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="insights-weekly"></table></div>
+    <div class="insights-panel" id="panel-accounts" data-section="accounts" role="tabpanel" aria-labelledby="tab-accounts" hidden>
+      <p class="insights-panel-meta"><span class="insights-updated" aria-live="polite"></span> <button type="button" class="btn-ghost insights-refresh">Refresh</button></p>
+      <p class="upload-status insights-panel-error" role="status" aria-live="polite" hidden></p>
+      <h2 class="insights-heading">Pending account deletions</h2>
+      <p class="section-sub">Deleting an account only ever pauses it instantly. The real, permanent erasure (and the transfer of anything shared to whoever it was shared with) runs by itself every day at 00:00 UTC, only for accounts whose 30-day window has actually closed. The buttons below are the manual fallback if the daily run ever fails.</p>
+      <p class="upload-status" id="deletions-lastrun" aria-live="polite"></p>
+      <button type="button" class="btn-ghost" id="run-deletions-btn" style="padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">🗑️ Process Due Deletions</button>
+      <button type="button" class="btn-ghost" id="preview-deletions-btn" style="padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">👀 Preview (deletes nothing)</button>
+      <p class="upload-status" id="deletions-status"></p>
+      <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="deletions-results" style="display: none;"></table></div>
+    </div>
 
-    <h2 class="insights-heading">Which pages earn their place</h2>
-    <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="insights-pages"></table></div>
-
-    <h2 class="insights-heading">Pending account deletions</h2>
-    <p class="section-sub">Deleting an account only ever pauses it instantly. The real, permanent erasure (and the transfer of anything shared to whoever it was shared with) runs by itself every day at 00:00 UTC, only for accounts whose 30-day window has actually closed. The buttons below are the manual fallback if the daily run ever fails.</p>
-    <p class="upload-status" id="deletions-lastrun" aria-live="polite"></p>
-    <button type="button" class="btn-ghost" id="run-deletions-btn" style="padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">🗑️ Process Due Deletions</button>
-    <button type="button" class="btn-ghost" id="preview-deletions-btn" style="padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">👀 Preview (deletes nothing)</button>
-    <p class="upload-status" id="deletions-status"></p>
-    <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="deletions-results" style="display: none;"></table></div>
-
-    <h2 class="insights-heading">Reports</h2>
-    <p class="section-sub">What people have reported about someone who shared with them. You see the reason, their note and the two names; you cannot read the entry itself. Dismiss a report that is not a problem, or pause the reported person's sharing (they can still use their own journal).</p>
-    <div id="insights-reports" class="insights-table-wrap" tabindex="0"></div>
-    <p class="upload-status" id="reports-status" role="status" aria-live="polite"></p>
-
-    <h2 class="insights-heading">Signs of abuse <span class="insights-sub">right now</span></h2>
-    <p class="section-sub">What a script or a bad actor tends to leave behind: someone sending a burst of shares, invitations or entries within an hour, several new accounts from one unusual email address domain in a day, or one person reported by three different people or blocked by five in a week. Nothing is done for you: look, then pause someone's sharing from Reports above. This list is empty when nothing looks wrong.</p>
-    <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="insights-abuse"></table></div>
-    <p class="upload-status" id="abuse-status" role="status" aria-live="polite"></p>
-
-    <h2 class="insights-heading">What admins did <span class="insights-sub">latest 100</span></h2>
-    <p class="section-sub">A record nobody can edit: roles set, admins added or removed, limits changed, the blocked-email list changed, reports resolved, and sharing paused by someone other than the person. "Database" means a change made directly in the database rather than in this app.</p>
-    <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="insights-audit"></table></div>
+    <div class="insights-panel" id="panel-audit" data-section="audit" role="tabpanel" aria-labelledby="tab-audit" hidden>
+      <p class="insights-panel-meta"><span class="insights-updated" aria-live="polite"></span> <button type="button" class="btn-ghost insights-refresh">Refresh</button></p>
+      <p class="upload-status insights-panel-error" role="status" aria-live="polite" hidden></p>
+      <h2 class="insights-heading">What admins did <span class="insights-sub">latest 100</span></h2>
+      <p class="section-sub">A record nobody can edit: roles set, admins added or removed, limits changed, the blocked-email list changed, reports resolved, and sharing paused by someone other than the person. "Database" means a change made directly in the database rather than in this app.</p>
+      <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="insights-audit"></table></div>
+    </div>
 
     <p class="upload-status" id="insights-error"></p>
   </div>
@@ -143,6 +176,6 @@
 <script src="js/search.js?v=2"></script>
 <script src="js/second-factor.js"></script>
 <script src="js/admin-second-factor.js"></script>
-<script src="js/insights.js?v=3"></script>
+<script src="js/insights.js?v=4"></script>
 </body>
 </html>

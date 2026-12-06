@@ -102,6 +102,50 @@ function describeAuditRow(row) {
   return [when, who, AUDIT_ACTION_LABEL[row.action] || row.action, dash(row.subject), detail];
 }
 
+
+// ---------- sections and pages (pure, so they are tested without a page) ----------
+const INSIGHTS_PAGE_SIZE = 25;
+const SECTION_FRESH_MS = 60000;
+
+// The section named in the address (#people), or the first one when it is missing or unknown.
+function sectionFromHash(hash, known, fallback) {
+  const name = String(hash || '').replace(/^#/, '');
+  return known.includes(name) ? name : (fallback || known[0]);
+}
+// A section opened again within a minute of loading shows what it has; a missing time means it never loaded.
+function sectionIsFresh(loadedAtMs, nowMs, ttlMs = SECTION_FRESH_MS) {
+  return typeof loadedAtMs === 'number' && nowMs - loadedAtMs >= 0 && nowMs - loadedAtMs < ttlMs;
+}
+// The next slice of a list shown a page at a time: what is visible now, and how many rows are still hidden.
+function pageSlice(rows, shown, size = INSIGHTS_PAGE_SIZE) {
+  const upto = Math.min(rows.length, Math.max(0, shown) + size);
+  return { visible: rows.slice(0, upto), shown: upto, left: rows.length - upto };
+}
+// Draws a table 25 rows at a time with a "Show more" button under it. rowsHtml are finished <tr> strings.
+function renderPagedHtml(tableEl, head, rowsHtml, key) {
+  const wrap = tableEl.closest('.insights-table-wrap') || tableEl;
+  let btn = wrap.parentNode.querySelector(`[data-more="${key}"]`);
+  if (!btn) {
+    btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'btn-ghost insights-more'; btn.dataset.more = key;
+    wrap.after(btn);
+  }
+  let shown = 0;
+  const draw = () => {
+    const p = pageSlice(rowsHtml, shown);
+    shown = p.shown;
+    tableEl.innerHTML = p.visible.length ? `${head}<tbody>${p.visible.join('')}</tbody>` : `<tbody><tr><td class="insights-empty">Nothing recorded yet.</td></tr></tbody>`;
+    btn.hidden = p.left <= 0;
+    btn.textContent = `Show ${Math.min(p.left, INSIGHTS_PAGE_SIZE)} more (${p.left} not shown yet)`;
+  };
+  btn.onclick = draw;
+  draw();
+}
+function renderPaged(tableEl, headers, rows, key) {
+  const head = `<thead><tr>${headers.map((x) => `<th>${escapeHtml(x)}</th>`).join('')}</tr></thead>`;
+  renderPagedHtml(tableEl, head, rows.map((cells) => `<tr>${cells.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`), key);
+}
+
 document.addEventListener('atewithme:ready', async () => {
   const loadingEl = document.getElementById('insights-loading');
   const deniedEl = document.getElementById('insights-denied');
@@ -129,108 +173,102 @@ document.addEventListener('atewithme:ready', async () => {
     return data || [];
   }
 
-  let overview, retention, funnel, people, weekly, pages;
-  try {
-    [overview, retention, funnel, people, weekly, pages] = await Promise.all([
-      rpc('admin_overview'),
-      rpc('admin_retention'),
-      rpc('admin_funnel'),
-      rpc('admin_people'),
-      rpc('admin_weekly'),
-      rpc('admin_pages'),
-    ]);
-  } catch (err) {
-    loadingEl.style.display = 'none';
-    bodyEl.style.display = 'block';
-    errorEl.textContent = `⚠️ Couldn't load the numbers: ${err.message || err}. If this is the first time, run supabase/migrations/006_admin_insights.sql in the Supabase SQL editor.`;
-    errorEl.classList.add('error');
-    return;
-  }
-
+  // Nothing is fetched here: each section (see the router at the end) fetches its own numbers when it is opened,
+  // so signing in costs the overview and nothing else.
   loadingEl.style.display = 'none';
   bodyEl.style.display = 'block';
 
   // ---------- headline ----------
-  const o = overview[0] || {};
-  document.getElementById('insights-overview').innerHTML = [
-    tile(dash(o.people), 'People signed up'),
-    tile(dash(o.people_with_entries), 'Have logged a meal'),
-    tile(dash(o.entries), 'Entries in total'),
-    tile(dash(o.entries_last_7), 'Entries this week'),
-    tile(dash(o.active_last_7), 'Opened it (7 days)'),
-    tile(dash(o.active_last_30), 'Opened it (30 days)'),
-  ].join('');
+  async function loadOverview() {
+    const overview = await rpc('admin_overview');
+    const o = overview[0] || {};
+    document.getElementById('insights-overview').innerHTML = [
+      tile(dash(o.people), 'People signed up'),
+      tile(dash(o.people_with_entries), 'Have logged a meal'),
+      tile(dash(o.entries), 'Entries in total'),
+      tile(dash(o.entries_last_7), 'Entries this week'),
+      tile(dash(o.active_last_7), 'Opened it (7 days)'),
+      tile(dash(o.active_last_30), 'Opened it (30 days)'),
+    ].join('');
+  }
 
-  // ---------- retention ----------
-  document.getElementById('insights-retention').innerHTML = retention.map((r) => tile(
-    r.pct === null ? '—' : `${r.pct}%`,
-    `Back after ${r.window_days} days (${r.returned} of ${r.cohort})`
-  )).join('') || tile('—', 'Nobody has been here long enough yet');
+  // ---------- retention and funnel ----------
+  async function loadRetentionFunnel() {
+    const [retention, funnel] = await Promise.all([rpc('admin_retention'), rpc('admin_funnel')]);
+    document.getElementById('insights-retention').innerHTML = retention.map((r) => tile(
+      r.pct === null ? '—' : `${r.pct}%`,
+      `Back after ${r.window_days} days (${r.returned} of ${r.cohort})`
+    )).join('') || tile('—', 'Nobody has been here long enough yet');
 
-  // ---------- funnel ----------
-  const top = funnel.length ? Math.max(...funnel.map((f) => Number(f.people) || 0)) : 0;
-  document.getElementById('insights-funnel').innerHTML = funnel.map((f) => {
-    const count = Number(f.people) || 0;
-    const width = top > 0 ? Math.max(4, Math.round((count / top) * 100)) : 4;
-    return `
-      <div class="insights-bar-row">
-        <span class="insights-bar-label">${escapeHtml(f.step)}</span>
-        <span class="insights-bar-track"><span class="insights-bar-fill" style="width: ${width}%;"></span></span>
-        <span class="insights-bar-value">${count}</span>
-      </div>
-    `;
-  }).join('') || '<p class="insights-empty">Nothing recorded yet.</p>';
+    // ---------- funnel ----------
+    const top = funnel.length ? Math.max(...funnel.map((f) => Number(f.people) || 0)) : 0;
+    document.getElementById('insights-funnel').innerHTML = funnel.map((f) => {
+      const count = Number(f.people) || 0;
+      const width = top > 0 ? Math.max(4, Math.round((count / top) * 100)) : 4;
+      return `
+        <div class="insights-bar-row">
+          <span class="insights-bar-label">${escapeHtml(f.step)}</span>
+          <span class="insights-bar-track"><span class="insights-bar-fill" style="width: ${width}%;"></span></span>
+          <span class="insights-bar-value">${count}</span>
+        </div>
+      `;
+    }).join('') || '<p class="insights-empty">Nothing recorded yet.</p>';
+  }
 
   // ---------- is Share being used? ----------
-  // Loaded on its own: this report arrives with migration 021, and the rest of
-  // the page should keep working for anyone who has not run it yet.
-  const SHARING_LABEL = {
-    share_tapped: 'Tapped Share', share_dismissed: 'Closed it without sending',
-    entry_shared: 'Sent it', trip_shared: 'Sent it', year_shared: 'Sent it',
-    reaction_love: '❤️ Loved it', reaction_yum: '😋 Looks delicious', reaction_want: '🤤 Want to try',
-  };
-  const SHARING_KIND = { entry: 'A meal', trip: 'A trip', year: 'A year' };
-  const sharingNote = document.getElementById('insights-sharing-note');
-  try {
-    const rows = await rpc('admin_sharing');
-    const sum = (test) => rows.filter(test).reduce((n, r) => n + (Number(r.times) || 0), 0);
-    const tapped = sum((r) => r.what === 'share_tapped');
-    const sent = sum((r) => /_shared$/.test(r.what));
-    const closed = sum((r) => r.what === 'share_dismissed');
-    const reactions = sum((r) => /^reaction_/.test(r.what));
-    document.getElementById('insights-sharing-tiles').innerHTML = [
-      tile(tapped, 'Share taps'),
-      tile(sent, 'Cards sent'),
-      tile(tapped ? `${Math.round((sent / tapped) * 100)}%` : '—', 'Taps that ended in a send'),
-      tile(closed, 'Closed without sending'),
-      tile(reactions, 'Reactions given'),
-    ].join('');
-    document.getElementById('insights-sharing').innerHTML = table(
-      ['What', 'On', 'Times', 'People'],
-      rows.map((r) => [SHARING_LABEL[r.what] || r.what, SHARING_KIND[r.kind] || r.kind, r.times, r.people])
-    );
-    sharingNote.textContent = tapped === 0
-      ? 'Nobody has tapped Share yet. If it stays near zero, a direct Instagram connection is not worth building.'
-      : 'Taps are counted when someone presses Share, so the gap between taps and sends is people who changed their mind.';
-  } catch (err) {
-    document.getElementById('insights-sharing').innerHTML = '';
-    sharingNote.textContent = 'To see this, run supabase/migrations/021_reactions.sql in the Supabase SQL editor.';
+  async function loadSharing() {
+    // Loaded on its own: this report arrives with migration 021, and the rest of
+    // the page should keep working for anyone who has not run it yet.
+    const SHARING_LABEL = {
+      share_tapped: 'Tapped Share', share_dismissed: 'Closed it without sending',
+      entry_shared: 'Sent it', trip_shared: 'Sent it', year_shared: 'Sent it',
+      reaction_love: '❤️ Loved it', reaction_yum: '😋 Looks delicious', reaction_want: '🤤 Want to try',
+    };
+    const SHARING_KIND = { entry: 'A meal', trip: 'A trip', year: 'A year' };
+    const sharingNote = document.getElementById('insights-sharing-note');
+    try {
+      const rows = await rpc('admin_sharing');
+      const sum = (test) => rows.filter(test).reduce((n, r) => n + (Number(r.times) || 0), 0);
+      const tapped = sum((r) => r.what === 'share_tapped');
+      const sent = sum((r) => /_shared$/.test(r.what));
+      const closed = sum((r) => r.what === 'share_dismissed');
+      const reactions = sum((r) => /^reaction_/.test(r.what));
+      document.getElementById('insights-sharing-tiles').innerHTML = [
+        tile(tapped, 'Share taps'),
+        tile(sent, 'Cards sent'),
+        tile(tapped ? `${Math.round((sent / tapped) * 100)}%` : '—', 'Taps that ended in a send'),
+        tile(closed, 'Closed without sending'),
+        tile(reactions, 'Reactions given'),
+      ].join('');
+      document.getElementById('insights-sharing').innerHTML = table(
+        ['What', 'On', 'Times', 'People'],
+        rows.map((r) => [SHARING_LABEL[r.what] || r.what, SHARING_KIND[r.kind] || r.kind, r.times, r.people])
+      );
+      sharingNote.textContent = tapped === 0
+        ? 'Nobody has tapped Share yet. If it stays near zero, a direct Instagram connection is not worth building.'
+        : 'Taps are counted when someone presses Share, so the gap between taps and sends is people who changed their mind.';
+    } catch (err) {
+      document.getElementById('insights-sharing').innerHTML = '';
+      sharingNote.textContent = 'To see this, run supabase/migrations/021_reactions.sql in the Supabase SQL editor.';
+    }
   }
 
   // ---------- per person ----------
-  document.getElementById('insights-people').innerHTML = table(
-    ['Person', 'Entries', 'First', 'Last', 'Days opened', 'Came back, logged nothing', '% pure remember', 'Last seen'],
-    people.map((p) => [
-      dash(p.name) === '—' ? '(no name set)' : p.name,
-      p.entries,
-      dash(p.first_entry),
-      dash(p.last_entry),
-      p.days_opened,
-      p.days_opened_without_logging,
-      p.pct_pure_remember === null ? '—' : `${p.pct_pure_remember}%`,
-      dash(p.last_seen),
-    ])
-  );
+  async function loadPeopleStats() {
+    const people = await rpc('admin_people');
+    renderPaged(document.getElementById('insights-people'),
+      ['Person', 'Entries', 'First', 'Last', 'Days opened', 'Came back, logged nothing', '% pure remember', 'Last seen'],
+      people.map((p) => [
+        dash(p.name) === '—' ? '(no name set)' : p.name,
+        p.entries,
+        dash(p.first_entry),
+        dash(p.last_entry),
+        p.days_opened,
+        p.days_opened_without_logging,
+        p.pct_pure_remember === null ? '—' : `${p.pct_pure_remember}%`,
+        dash(p.last_seen),
+      ]), 'people');
+  }
 
   // ---------- people ----------
   // Loaded separately from the six reports above, so if this one fails it
@@ -263,23 +301,27 @@ document.addEventListener('atewithme:ready', async () => {
         <td>${escapeHtml(dash(r.joined))}</td>
         <td>${escapeHtml(r.entries)}</td>
       </tr>`;
-    }).join('');
-    rolesEl.innerHTML = `${head}<tbody>${body}</tbody>`;
+    });
+    renderPagedHtml(rolesEl, head, body, 'roles');
   }
 
-  renderPeople();
-
   // ---------- weekly ----------
-  document.getElementById('insights-weekly').innerHTML = table(
-    ['Week beginning', 'People who opened it', 'Sessions', 'Entries created'],
-    weekly.map((w) => [w.week, w.people_opened, w.sessions, w.entries])
-  );
+  async function loadWeekly() {
+    const weekly = await rpc('admin_weekly');
+    document.getElementById('insights-weekly').innerHTML = table(
+      ['Week beginning', 'People who opened it', 'Sessions', 'Entries created'],
+      weekly.map((w) => [w.week, w.people_opened, w.sessions, w.entries])
+    );
+  }
 
   // ---------- pages ----------
-  document.getElementById('insights-pages').innerHTML = table(
-    ['Page', 'Views', 'People'],
-    pages.map((p) => [dash(p.page), p.views, p.people])
-  );
+  async function loadPages() {
+    const pages = await rpc('admin_pages');
+    document.getElementById('insights-pages').innerHTML = table(
+      ['Page', 'Views', 'People'],
+      pages.map((p) => [dash(p.page), p.views, p.people])
+    );
+  }
 
   // ---------- pending account deletions ----------
   // The real erasure now runs by itself every day at 00:00 UTC (migration 029); these two buttons
@@ -303,17 +345,16 @@ document.addEventListener('atewithme:ready', async () => {
       lastRunEl.classList.add('error');
     }
   }
-  refreshLastRuns();
 
-  // the AI model's health, shown only when something is wrong (audit item 8.5)
-  (async () => {
+  // the AI model's health, shown only when something is wrong (audit item 8.5); loaded with the overview
+  async function loadAiModelStatus() {
     try {
       const { data, error } = await supabaseClient.rpc('admin_last_job_runs', { p_job: 'ai-model' });
       const said = error ? null : describeAiModel(data || []);
       const box = document.getElementById('ai-model-status');
       if (box && said) { box.textContent = said; box.hidden = false; }
     } catch (e) { /* the line is a courtesy: no line if it cannot be read */ }
-  })();
+  }
 
   function setBusy(busy) {
     runDeletionsBtn.disabled = busy;
@@ -416,29 +457,91 @@ document.addEventListener('atewithme:ready', async () => {
     reportsStatus.textContent = ok ? '✅ Done.' : '⚠️ Something went wrong — try again.';
     renderReports();
   });
-  renderReports();
 
   // ---------- signs of abuse, and what admins did ----------
   // Loaded on their own, like the sharing report: they arrive with migrations 041 and 042, and the rest of the page
   // keeps working for anyone who has not run them yet.
-  const abuseEl = document.getElementById('insights-abuse');
-  const abuseStatus = document.getElementById('abuse-status');
-  try {
-    const signals = await rpc('admin_abuse_signals');
-    abuseEl.innerHTML = signals.length
-      ? table(['What', 'Who or what', 'Detail', 'Latest'], signals.map(describeAbuseSignal))
-      : '<tbody><tr><td class="insights-empty">Nothing looks wrong right now.</td></tr></tbody>';
-  } catch (err) {
-    abuseEl.innerHTML = '';
-    abuseStatus.textContent = '⚠️ Could not load the signs of abuse (is migration 041 applied?).';
-    abuseStatus.classList.add('error');
+  async function loadAbuse() {
+    const abuseEl = document.getElementById('insights-abuse');
+    const abuseStatus = document.getElementById('abuse-status');
+    try {
+      const signals = await rpc('admin_abuse_signals');
+      abuseEl.innerHTML = signals.length
+        ? table(['What', 'Who or what', 'Detail', 'Latest'], signals.map(describeAbuseSignal))
+        : '<tbody><tr><td class="insights-empty">Nothing looks wrong right now.</td></tr></tbody>';
+    } catch (err) {
+      abuseEl.innerHTML = '';
+      abuseStatus.textContent = '⚠️ Could not load the signs of abuse (is migration 041 applied?).';
+      abuseStatus.classList.add('error');
+    }
   }
-  const auditEl = document.getElementById('insights-audit');
-  try {
-    const { data, error } = await supabaseClient.rpc('admin_list_audit_log', { p_limit: 100 });
-    if (error) throw error;
-    auditEl.innerHTML = table(['When', 'Who', 'What', 'About', 'Detail'], (data || []).map(describeAuditRow));
-  } catch (err) {
-    auditEl.innerHTML = '<tbody><tr><td class="insights-empty">Could not load the record (is migration 042 applied?).</td></tr></tbody>';
+
+  async function loadAudit() {
+    const auditEl = document.getElementById('insights-audit');
+    try {
+      const { data, error } = await supabaseClient.rpc('admin_list_audit_log', { p_limit: 100 });
+      if (error) throw error;
+      renderPaged(auditEl, ['When', 'Who', 'What', 'About', 'Detail'], (data || []).map(describeAuditRow), 'audit');
+    } catch (err) {
+      auditEl.innerHTML = '<tbody><tr><td class="insights-empty">Could not load the record (is migration 042 applied?).</td></tr></tbody>';
+    }
   }
+
+  // ---------- the sections ----------
+  // Each section fetches only when it is opened, and a section opened again within a minute shows what it already has
+  // (the Refresh button always asks again). Pages of 25 rows are shown from what one call returned; the database still
+  // answers with the whole list, and its own paged calls are the next step (ADMIN_INSIGHTS_DESIGN.md).
+  const SECTIONS = {
+    overview: [loadOverview, loadAiModelStatus],
+    growth: [loadRetentionFunnel, loadWeekly],
+    people: [renderPeople, loadPeopleStats],
+    usage: [loadSharing, loadPages],
+    safety: [renderReports, loadAbuse],
+    accounts: [refreshLastRuns],
+    audit: [loadAudit],
+  };
+  const sectionNames = Object.keys(SECTIONS);
+  const loadedAt = {};
+  let current = null;
+
+  function stamp(name) {
+    const el = document.querySelector(`#panel-${name} .insights-updated`);
+    if (el && loadedAt[name]) el.textContent = `Updated ${new Date(loadedAt[name]).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  }
+
+  async function openSection(name, force) {
+    const panel = document.getElementById(`panel-${name}`);
+    if (!panel) return;
+    current = name;
+    document.querySelectorAll('.insights-panel').forEach((p) => { p.hidden = p !== panel; });
+    document.querySelectorAll('.insights-tab').forEach((t) => {
+      const on = t.dataset.section === name;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+    });
+    if (!force && sectionIsFresh(loadedAt[name], Date.now())) { stamp(name); return; }
+    const errBox = panel.querySelector('.insights-panel-error');
+    errBox.hidden = true; errBox.classList.remove('error');
+    const results = await Promise.allSettled(SECTIONS[name].map((fn) => fn()));
+    const failed = results.find((r) => r.status === 'rejected');
+    if (failed) {
+      errBox.textContent = `⚠️ Couldn't load this part: ${(failed.reason && failed.reason.message) || failed.reason}`;
+      errBox.classList.add('error'); errBox.hidden = false;
+    } else {
+      loadedAt[name] = Date.now();
+      stamp(name);
+    }
+  }
+
+  document.querySelectorAll('.insights-refresh').forEach((btn) => btn.addEventListener('click', () => { if (current) openSection(current, true); }));
+  const tabs = Array.from(document.querySelectorAll('.insights-tab'));
+  tabs.forEach((tab, i) => tab.addEventListener('keydown', (e) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = tabs[(i + step + tabs.length) % tabs.length];
+    next.focus(); window.location.hash = next.dataset.section;
+  }));
+  window.addEventListener('hashchange', () => openSection(sectionFromHash(window.location.hash, sectionNames)));
+  openSection(sectionFromHash(window.location.hash, sectionNames));
 });

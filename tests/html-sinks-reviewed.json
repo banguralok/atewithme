@@ -80,6 +80,12 @@
       "c0f79fc26d6f"
     ]
   },
+  "insights.js#draw#p.visible": {
+    "reason": "Finished <tr> rows handed in by renderPaged (every cell through escapeHtml) and by renderPeople (name and numbers through escapeHtml); this function only slices the list 25 at a time and joins it. Read 2026-12-06.",
+    "hashes": [
+      "5e5f8dcd9670"
+    ]
+  },
   "menu-lookup.js#(callback)#btn.innerHTML": {
     "reason": "Puts back the button's own markup that the same function saved a moment earlier (const x = btn.innerHTML).",
     "hashes": [
