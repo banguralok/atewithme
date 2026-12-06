@@ -857,6 +857,17 @@
         functions: {
           invoke: (name, opts) => {
             const body = (opts && opts.body) || {};
+            // The place look-up (supabase/functions/place-lookup): a canned food place a few metres from the position, so the Here button
+            // and a photo's place can be tried in the demo. A position at 0.000,0.000 plays "no food place here"; 1.000,1.000 plays "used up".
+            if (name === 'place-lookup') {
+              if (body.lat === 1 && body.lon === 1) return Promise.resolve({ data: { ok: false, reason: 'daily_cap' }, error: null });
+              if (body.lat === 0 && body.lon === 0) return Promise.resolve({ data: { ok: true, provider: body.provider || 'google', place: null }, error: null });
+              return Promise.resolve({ data: { ok: true, provider: body.provider || 'google', place: {
+                name: 'Demo Biryani House', address: '12 Hill Road, Bandra, Mumbai, Maharashtra, India', street: '12 Hill Road', area: 'Bandra',
+                city: 'Mumbai', region: 'Maharashtra', country: 'India', countryCode: 'IN', lat: body.lat, lon: body.lon, distance_m: 8,
+                category: 'Restaurant', cuisine: 'indian',
+              } }, error: null });
+            }
             const grounded = Array.isArray(body.tools) && body.tools.some((t) => t && t.google_search);
             const prompt = (((body.contents || [])[0] || {}).parts || [])
               .map((p) => p.text || '').join(' ');

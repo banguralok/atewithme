@@ -806,7 +806,8 @@ document.addEventListener('atewithme:ready', async () => {
     } catch (err) {
       if (options.quiet) return false;   // a photo's place used automatically: no look-up, no change, no message (the card below offers it again)
       entry.coords = coords; entry.placeAddress = `${lat.toFixed(5)}, ${lon.toFixed(5)}`; entry.placeSource = 'geolocation';
-      geoSay(options.keepTypedName ? "Got the photo's position but couldn't look up the address." : "Got your coordinates but couldn't look up the address — name the place below.", 'error');
+      if (err && err.code === 'PLACE_CAP') geoSay("You've used today's place look-ups, so the place can't be named now. Type it below, or try again tomorrow.", 'error');
+      else geoSay(options.keepTypedName ? "Got the photo's position but couldn't look up the address." : "Got your coordinates but couldn't look up the address — name the place below.", 'error');
       changed();
       return false;
     }
