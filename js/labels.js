@@ -536,21 +536,64 @@ function acceptedFileType(file, typesByExtension) {
 const isAcceptedPhotoFile = (file) => acceptedFileType(file, PICTURE_TYPES_BY_EXTENSION) !== null;
 const acceptedAttachmentType = (file) => acceptedFileType(file, ATTACHMENT_TYPES_BY_EXTENSION);
 
+// Newer iPhones (the HDR "gain map" photos, 2026-12-06 test with real files from an iPhone 16 Pro) link extra pictures and metadata
+// to the main picture with "auxl" (auxiliary image) and "cdsc" (content description) references in the file's "iref" box. The old
+// libheif inside heic2any refuses the WHOLE file ("format not supported", in a few milliseconds) as soon as it sees them, although the
+// main picture itself is an ordinary tiled HEVC image it decodes fine. The two reference types are renamed to ones nobody knows, in
+// place, in a copy of the bytes: same length, nothing moves, so every offset stays right, and the converter sees only the main picture.
+// Returns a new Uint8Array when something was renamed, or null (the file is not changed, damaged, or has none). Never throws.
+function hideHeicAuxiliaryLinks(bytes) {
+  try {
+    const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const u32 = (o) => (o + 4 <= b.length ? b[o] * 16777216 + (b[o + 1] << 16) + (b[o + 2] << 8) + b[o + 3] : -1);
+    const type = (o) => (o + 8 <= b.length ? String.fromCharCode(b[o + 4], b[o + 5], b[o + 6], b[o + 7]) : '');
+    const kids = (start, end) => {
+      const list = [];
+      let o = start;
+      while (o + 8 <= end) {
+        let size = u32(o);
+        if (size === 0) size = end - o;
+        if (size < 8 || o + size > end) break;   // 64-bit sizes and damaged boxes are left alone
+        list.push({ at: o, end: o + size, type: type(o) });
+        o += size;
+      }
+      return list;
+    };
+    const meta = kids(0, b.length).find((x) => x.type === 'meta');
+    if (!meta) return null;
+    const iref = kids(meta.at + 12, meta.end).find((x) => x.type === 'iref');   // meta and iref are "full boxes": 4 bytes of version and flags follow the 8-byte header
+    if (!iref) return null;
+    const copy = new Uint8Array(b);   // a copy: the person's own file is never touched
+    let renamed = 0;
+    for (const link of kids(iref.at + 12, iref.end)) {
+      if (link.type === 'auxl' || link.type === 'cdsc') { copy.set([0x7A, 0x7A, 0x7A, 0x7A], link.at + 4); renamed += 1; }   // "zzzz"
+    }
+    return renamed ? copy : null;
+  } catch (err) {
+    return null;
+  }
+}
+
 async function normalizeToDecodableImage(file) {
   if (!isHeicFile(file)) return file;
   if (typeof heic2any === 'undefined') {
     throw new Error('HEIC conversion library failed to load');
   }
-  try {
-    const converted = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.85 });
+  const convert = async (blob) => {
+    const converted = await heic2any({ blob, toType: 'image/jpeg', quality: 0.85 });
     return Array.isArray(converted) ? converted[0] : converted;
+  };
+  try {
+    return await convert(file);
   } catch (e) {
     const detail = (e && (e.message || e.code)) || 'unknown error';
-    // libheif's WASM build only decodes standard 8-bit HEVC HEIC — newer
-    // iPhones' HDR/10-bit capture mode produces a variant it can't read.
-    // No in-browser library currently covers this; it's a real format gap,
-    // not something fixable in app code.
     if (/not supported/i.test(detail)) {
+      // The usual cause is the links described above, so try once more with them hidden.
+      try {
+        const cleaned = hideHeicAuxiliaryLinks(new Uint8Array(await file.arrayBuffer()));
+        if (cleaned) return await convert(new Blob([cleaned], { type: 'image/heic' }));
+      } catch (retryErr) { /* fall through to the explanation below */ }
+      // What is left: a picture libheif's WASM build genuinely cannot decode (10-bit, or another codec).
       throw new Error(
         "This photo's format isn't supported by any in-browser HEIC converter — likely an HDR photo from a newer iPhone. " +
         "Convert it to JPEG on your phone first (share it out as JPEG), or in iPhone Settings go to Camera > Formats and " +
