@@ -21,7 +21,7 @@ document.addEventListener('atewithme:ready', async () => {
 
   const el = {
     text: $('cap-text'), feel: $('cap-feel'), box: $('cap-box'), photos: $('cap-photos'),
-    photoBtn: $('cap-photo-btn'), photoInput: $('cap-photo-input'),
+    photoBtn: $('cap-photo-btn'), photoInput: $('cap-photo-input'), photoHint: $('cap-photo-hint'),
     micBtn: $('cap-mic-btn'), micLabel: $('cap-mic-label'),
     fill: $('cap-fill-btn'), fillLabel: $('cap-fill-label'), hint: $('cap-hint'),
     status: $('cap-status'), tiles: $('cap-tiles'), count: $('cap-count'), preview: $('cap-preview'),
@@ -254,6 +254,7 @@ document.addEventListener('atewithme:ready', async () => {
       if (!looksLikeImage(file)) { turnedAway += 1; continue; }
       if (file.size > MAX_SOURCE_PHOTO_BYTES) { tooBig += 1; continue; }
       if (isHeicFile(file)) say('Converting HEIC photo…');
+      await noteWhenAndWhere(file);   // the original still has its date and place; the saved copy will not
       try {
         const photo = await decodePhotoForUpload(file, { maxBytes: MAX_PHOTO_BYTES });
         entry.photos.push(photo);
@@ -272,6 +273,70 @@ document.addEventListener('atewithme:ready', async () => {
     scheduleSave(300);
   }
 
+  // ---------- the photo's own date and place, offered (js/photo-meta.js) ----------
+  // Read on this device from the ORIGINAL file, kept only in memory, and never applied until the person taps. The place is looked
+  // up (OpenStreetMap, the same lookup as "Here") only after they tap "Use this place". Off unless AteWithMePhotoMeta.isOn().
+  let photoHint = null;   // { takenOn, takenTime, coords }
+
+  async function noteWhenAndWhere(file) {
+    if (typeof AteWithMePhotoMeta === 'undefined' || !AteWithMePhotoMeta.isOn()) return;
+    const found = await AteWithMePhotoMeta.read(file);
+    if (!found.takenOn && !found.coords) return;
+    photoHint = photoHint || { takenOn: null, takenTime: null, coords: null };
+    if (!photoHint.takenOn && found.takenOn) { photoHint.takenOn = found.takenOn; photoHint.takenTime = found.takenTime; }
+    if (!photoHint.coords && found.coords) photoHint.coords = found.coords;
+  }
+
+  function takenAtDate() {
+    if (!photoHint || !photoHint.takenOn) return null;
+    const [h, m] = String(photoHint.takenTime || '12:00').split(':').map(Number);
+    const d = parseDateInputValue(photoHint.takenOn);
+    d.setHours(h || 0, m || 0, 0, 0);
+    return d;
+  }
+
+  function renderPhotoHint() {
+    if (!el.photoHint) return;
+    if (!entry.photos.length) photoHint = null;   // the photos are gone, so is what they said
+    const offerDate = !!(photoHint && photoHint.takenOn && photoHint.takenOn !== entry.ateOn);
+    const offerPlace = !!(photoHint && photoHint.coords && !entry.coords);
+    if (!offerDate && !offerPlace) { el.photoHint.hidden = true; el.photoHint.innerHTML = ''; return; }
+    const when = offerDate ? `${dayWord(photoHint.takenOn)}${photoHint.takenTime ? `, ${clockWord(photoHint.takenTime)}` : ''}` : '';
+    el.photoHint.innerHTML = `
+      <p class="cap-photo-hint-title">From your photo</p>
+      ${offerDate ? `<p class="cap-photo-hint-row"><span>${svg('calendar')} Taken ${esc(when)}</span><button type="button" class="chip small" data-photo-hint="date">Use this date</button></p>` : ''}
+      ${offerPlace ? `<p class="cap-photo-hint-row"><span>${svg('pin')} It has a location</span><button type="button" class="chip small" data-photo-hint="place">Use this place</button></p>` : ''}
+      <p class="cap-photo-hint-foot">Read on your phone. The place is looked up only if you tap it. <button type="button" class="btn-ghost btn-sm" data-photo-hint="dismiss">Not now</button></p>`;
+    el.photoHint.hidden = false;
+  }
+
+  if (el.photoHint) {
+    el.photoHint.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-photo-hint]');
+      if (!btn || !photoHint) return;
+      const what = btn.dataset.photoHint;
+      if (what === 'dismiss') { photoHint = null; renderPhotoHint(); return; }
+      if (what === 'date') {
+        entry.ateOn = photoHint.takenOn; touch('ateOn');
+        const at = takenAtDate();
+        if (at && photoHint.takenTime) {
+          if (entry.timeMode !== 'exact' && !touched.has('timeOfDay')) { entry.timeOfDay = guessTimeOfDayFromTime(at); entry.timeAutoPicked = false; }
+          if (entry.mealTypeAutoPicked) entry.mealType = guessMealTypeFromTime(at);
+        }
+        suggestOccasion();
+        photoHint.takenOn = null;
+        renderPhotoHint(); changed(); return;
+      }
+      if (what === 'place') {
+        btn.disabled = true; btn.textContent = 'Looking up…';
+        const coords = photoHint.coords;
+        photoHint.coords = null;
+        await applyPlaceFromCoords(coords, { keepTypedName: true });
+        renderPhotoHint();
+      }
+    });
+  }
+
   function renderPhotos() {
     const thumbs = entry.photos.map((p, i) => `
       <div class="cap-thumb">
@@ -282,6 +347,7 @@ document.addEventListener('atewithme:ready', async () => {
       </div>`).join('');
     el.photos.innerHTML = thumbs ? `${thumbs}${entry.photos.length < MAX_PHOTOS ? `<button type="button" class="cap-thumb cap-thumb-add" data-photo-add aria-label="Add another photo">${svg('plus')}</button>` : ''}` : '';
     el.photos.hidden = !thumbs;
+    renderPhotoHint();
     // the sheet's grid, if it exists yet
     if (typeof renderMediaSheet === 'function') renderMediaSheet();
   }
@@ -646,6 +712,32 @@ document.addEventListener('atewithme:ready', async () => {
     if (m) { entry.reason = m.reason; entry.occasionDate = entry.ateOn; auto.add('reason'); reasonHint = `Looks like it's ${m.label} — tap another if that's not it.`; }
   }
 
+  // A position (from "Here", or from a photo the person chose to use) becomes the entry's place: one look-up of the address,
+  // then the city, country, name, type and cuisine it suggests. `keepTypedName` leaves a place name the person already typed alone.
+  async function applyPlaceFromCoords(coords, options = {}) {
+    const { lat, lon } = coords;
+    try {
+      const data = await reverseGeocodeLookup(lat, lon);
+      const context = inferPlaceContext(data, coords);
+      entry.coords = coords; entry.placeSource = 'geolocation';
+      entry.city = cityFromGeocode(data); entry.country = countryFromGeocode(data);
+      const looked = placeNameFromGeocode(data);
+      if (!(options.keepTypedName && entry.placeName.trim())) {
+        entry.placeName = looked || entry.placeName;
+        auto.add('placeName'); touched.delete('placeName');
+      }
+      entry.placeAddress = shortAddressFromGeocode(data);
+      if (context.placeType) entry.placeType = context.placeType;
+      if (context.cuisine && !entry.cuisine) { entry.cuisine = context.cuisine; auto.add('cuisine'); }
+      suggestMaker();
+      say(entry.placeName ? `📍 ${entry.placeName}` : '📍 Location added.', 'ok');
+    } catch (err) {
+      entry.coords = coords; entry.placeAddress = `${lat.toFixed(5)}, ${lon.toFixed(5)}`; entry.placeSource = 'geolocation';
+      say(options.keepTypedName ? "Got the photo's position but couldn't look up the address." : "Got your coordinates but couldn't look up the address — name the place below.", 'error');
+    }
+    changed();
+  }
+
   // ---------- "Here": geolocation ----------
   async function locate(btn) {
     if (!navigator.geolocation) { say("Location isn't available here — just type the place.", 'error'); return; }
@@ -653,25 +745,8 @@ document.addEventListener('atewithme:ready', async () => {
     if (btn) { btn.disabled = true; btn.textContent = 'Locating…'; }
     return new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(async (pos) => {
-        const lat = pos.coords.latitude; const lon = pos.coords.longitude;
-        const coords = { lat, lon };
-        try {
-          const data = await reverseGeocodeLookup(lat, lon);
-          const context = inferPlaceContext(data, coords);
-          entry.coords = coords; entry.placeSource = 'geolocation';
-          entry.city = cityFromGeocode(data); entry.country = countryFromGeocode(data);
-          entry.placeName = placeNameFromGeocode(data) || entry.placeName;
-          entry.placeAddress = shortAddressFromGeocode(data);
-          if (context.placeType) entry.placeType = context.placeType;
-          if (context.cuisine && !entry.cuisine) { entry.cuisine = context.cuisine; auto.add('cuisine'); }
-          auto.add('placeName'); touched.delete('placeName');
-          suggestMaker();
-          say(entry.placeName ? `📍 ${entry.placeName}` : '📍 Location added.', 'ok');
-        } catch (err) {
-          entry.coords = coords; entry.placeAddress = `${lat.toFixed(5)}, ${lon.toFixed(5)}`; entry.placeSource = 'geolocation';
-          say("Got your coordinates but couldn't look up the address — name the place below.", 'error');
-        }
-        changed(); resolve();
+        await applyPlaceFromCoords({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+        resolve();
       }, (err) => {
         say(err && err.code === 1 ? "No worries — permission wasn't given. Just type the place." : "Couldn't get your location — just type the place.", 'error');
         if (btn) { btn.disabled = false; btn.innerHTML = original; }
