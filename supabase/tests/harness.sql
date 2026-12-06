@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:5536ce3e33159a4f'::text $k$;
+language sql immutable as $k$ select 'sha256:3de2cb3c26cc75a7'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -2179,8 +2179,9 @@ begin
           || test_harness.line('review: the special-permission functions a signed-in person can call are exactly the reviewed list', (
                select string_agg(p.proname, ',' order by p.proname collate "C") from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')),
-               -- includes the four push-notification functions (054): migration 054 is on the beta stage ahead of its release, and they were reviewed there
-               'accept_legal_terms,accept_share,admin_abuse_signals,admin_block_email_domain,admin_funnel,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_rate_limit_changes,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_second_factor_state,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_set_second_factor_required,admin_sharing,admin_unblock_email_domain,admin_weekly,ai_take_slot,bb_can_see_person,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,get_notification_prefs,register_push_device,remove_push_device,report_possible_duplicate,resolve_duplicate_by_removing_mine,set_notification_prefs')
+               -- includes the four push-notification functions (054): migration 054 is on the beta stage ahead of its release, and they were reviewed there;
+               -- and the five paged admin functions of 064
+               'accept_legal_terms,accept_share,admin_abuse_signals,admin_attention_counts,admin_audit_page,admin_block_email_domain,admin_funnel,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_people_page,admin_rate_limit_changes,admin_reports_page,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_second_factor_state,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_set_second_factor_required,admin_sharing,admin_unblock_email_domain,admin_weekly,admin_weekly_recent,ai_take_slot,bb_can_see_person,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,get_notification_prefs,register_push_device,remove_push_device,report_possible_duplicate,resolve_duplicate_by_removing_mine,set_notification_prefs')
           || test_harness.line('review: every admin function checks that the caller is an admin', (
                select coalesce(string_agg(p.proname, ','), '') from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname like 'admin\_%'
@@ -3014,6 +3015,11 @@ begin
       end;
     end if;
 
+    -- ---------- the admin's lists are read a page at a time (064) ----------
+    if to_regprocedure('public.admin_people_page(timestamptz, uuid, text, integer)') is not null then
+      v_rep := v_rep || test_harness.admin_paging_checks();
+    end if;
+
     raise exception 'UNDO_MATRIX';   -- throw the throw-away people away
   exception when others then
     if sqlerrm <> 'UNDO_MATRIX' then
@@ -3023,6 +3029,199 @@ begin
   return v_rep;
 end
 $m$;
+
+-- ---------- the admin's lists are read a page at a time (064, owner's request 2026-12-05) ----------
+-- Walks every page of one of the three paged admin lists as the given person, handing each page's last row back as the cursor of the next,
+-- and says what it saw: rows / distinct rows / pages / whether the order held strictly / whether the last page said "no more".
+create or replace function test_harness.walk_pages(p_uid uuid, p_kind text, p_limit integer) returns text
+language plpgsql as $w$
+declare
+  v_ts timestamptz[] := '{}'; v_id uuid[] := '{}'; v_num bigint[] := '{}'; v_flag boolean[] := '{}';
+  c_ts timestamptz := null; c_id uuid := null; c_num bigint := null; c_flag boolean := null;
+  v_pages int := 0; v_cnt int; v_last_more boolean := null; r record; v_out text;
+  v_zero constant uuid := '00000000-0000-0000-0000-000000000000';
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p_uid, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claim.sub', p_uid::text, true);
+  execute 'set local role authenticated';
+  loop
+    v_pages := v_pages + 1; v_cnt := 0; v_last_more := null;
+    if v_pages > 2000 then exit; end if;
+    if p_kind = 'people' then
+      for r in select * from public.admin_people_page(c_ts, c_id, null, p_limit) loop
+        v_cnt := v_cnt + 1; v_last_more := r.has_more;
+        v_ts := v_ts || r.joined_at; v_id := v_id || r.user_id; v_num := v_num || 0::bigint; v_flag := v_flag || true;
+        c_ts := r.joined_at; c_id := r.user_id;
+      end loop;
+    elsif p_kind = 'audit' then
+      for r in select * from public.admin_audit_page(c_ts, c_num, p_limit) loop
+        v_cnt := v_cnt + 1; v_last_more := r.has_more;
+        v_ts := v_ts || r.at; v_id := v_id || v_zero; v_num := v_num || r.id; v_flag := v_flag || true;
+        c_ts := r.at; c_num := r.id;
+      end loop;
+    else
+      for r in select * from public.admin_reports_page(c_flag, c_ts, c_id, p_limit) loop
+        v_cnt := v_cnt + 1; v_last_more := r.has_more;
+        v_ts := v_ts || r.created_at; v_id := v_id || r.id; v_num := v_num || 0::bigint; v_flag := v_flag || (r.status = 'open');
+        c_flag := (r.status = 'open'); c_ts := r.created_at; c_id := r.id;
+      end loop;
+    end if;
+    exit when v_cnt = 0 or not coalesce(v_last_more, false);
+  end loop;
+  execute 'reset role';
+  select count(*)::text || '/' || count(distinct (u.id, u.num))::text || '/' || v_pages::text || '/'
+         || coalesce(bool_and(u.ord = 1 or (u.flag, u.ts, u.id, u.num) < (u.pflag, u.pts, u.pid, u.pnum)), true)::text || '/'
+         || coalesce(v_last_more::text, 'none')
+    into v_out
+    from (select t.flag, t.ts, t.id, t.num, t.ord,
+                 lag(t.flag) over (order by t.ord) as pflag, lag(t.ts) over (order by t.ord) as pts,
+                 lag(t.id) over (order by t.ord) as pid, lag(t.num) over (order by t.ord) as pnum
+            from unnest(v_flag, v_ts, v_id, v_num) with ordinality as t(flag, ts, id, num, ord)) u;
+  return v_out;
+end
+$w$;
+
+create or replace function test_harness.admin_paging_checks() returns text
+language plpgsql as $p$
+declare
+  g1 constant uuid := 'a6400000-0000-4000-8000-000000000001';   -- an admin
+  g2 constant uuid := 'a6400000-0000-4000-8000-000000000002';   -- an ordinary person with a journal (3 meals, opened the app on 3 days, logged on 2 of them)
+  g3 constant uuid := 'a6400000-0000-4000-8000-000000000003';   -- a name with an underscore in it
+  g4 constant uuid := 'a6400000-0000-4000-8000-000000000004';   -- paused
+  g5 constant uuid := 'a6400000-0000-4000-8000-000000000005';   -- counting down to erasure
+  g6 constant uuid := 'a6400000-0000-4000-8000-000000000006';   -- a name that only a wildcard "_" would match
+  g7 constant uuid := 'a6400000-0000-4000-8000-000000000007';   -- a name with a percent sign; the one everybody reports
+  v_rep text := '';
+  v_np bigint; v_na bigint; v_nr bigint;
+begin
+  perform test_harness.assert_beta();
+  begin
+    perform set_config('request.jwt.claims', '', true);
+    perform set_config('request.jwt.claim.sub', '', true);
+    insert into auth.users (id) values (g1), (g2), (g3), (g4), (g5), (g6), (g7);
+    update public.profiles set name = 'Pager Admin'     where id = g1;
+    update public.profiles set name = 'Pager Ann'       where id = g2;
+    update public.profiles set name = 'Wild_Card Wanda' where id = g3;
+    update public.profiles set name = 'Pager Paused', account_paused = true, paused_at = now() where id = g4;
+    update public.profiles set name = 'Pager Leaving', account_paused = true, paused_at = now(), deletion_requested_at = now() where id = g5;
+    update public.profiles set name = 'WildXCard Six'   where id = g6;
+    update public.profiles set name = 'Pct%Seven'       where id = g7;
+    insert into public.admins (user_id) values (g1);
+    insert into public.entries (owner_id, status, food, created_at) values
+      (g2, 'complete', 'a', now() - interval '10 days'), (g2, 'complete', 'b', now() - interval '10 days'), (g2, 'complete', 'c', now() - interval '3 days');
+    insert into public.events (user_id, name, created_at) values
+      (g2, 'session_start', now() - interval '100 days'),   -- long ago: only the "older weeks exist" test looks at this
+      (g2, 'session_start', now() - interval '10 days'), (g2, 'session_start', now() - interval '5 days'), (g2, 'session_start', now() - interval '3 days');
+    -- five reports made at the same instant (the database stamps the time), and two of them closed: ties are the point
+    insert into public.reports (reporter_id, reported_id, reason) values (g3, g7, 'spam'), (g4, g7, 'spam'), (g5, g7, 'spam'), (g6, g7, 'spam'), (g2, g7, 'spam');
+    update public.reports set status = 'dismissed', handled_at = now() where reporter_id in (g3, g4);
+    select count(*) into v_np from public.profiles;
+    select count(*) into v_na from public.admin_audit_log;
+    select count(*) into v_nr from public.reports;
+
+    -- people: the whole list, three at a time, every person exactly once, in a strict order, however many share a join time
+    v_rep := v_rep
+      || test_harness.line('064: walking every page of people three at a time sees each person exactly once, in order, and the last page says no more',
+           test_harness.walk_pages(g1, 'people', 3), v_np::text || '/' || v_np::text || '/' || ceil(v_np / 3.0)::int::text || '/true/false')
+      || test_harness.line('064: ...the same one at a time', test_harness.walk_pages(g1, 'people', 1), v_np::text || '/' || v_np::text || '/' || v_np::text || '/true/false')
+      || test_harness.line('064: a silly limit still gives a sensible page (-5 is one row)', test_harness.as_user(g1, 'authenticated', 'select count(*)::text from public.admin_people_page(null, null, null, -5)'), '1')
+      || test_harness.line('064: ...and a huge one is cut to 100', test_harness.as_user(g1, 'authenticated', 'select count(*)::text from public.admin_people_page(null, null, null, 100000)'), least(v_np, 100)::text)
+      || test_harness.line('064: the default page is 25 rows', test_harness.as_user(g1, 'authenticated', 'select count(*)::text from public.admin_people_page()'), least(v_np, 25)::text)
+      || test_harness.line('064: a full page says there is more when there is', test_harness.as_user(g1, 'authenticated', 'select has_more::text from public.admin_people_page(null, null, null, 1) limit 1'), 'true')
+      || test_harness.line('064: half a cursor returns nothing, not a guess (time only)', test_harness.as_user(g1, 'authenticated', 'select count(*)::text from public.admin_people_page(now(), null, null, 25)'), '0')
+      || test_harness.line('064: ...(id only)', test_harness.as_user(g1, 'authenticated', format('select count(*)::text from public.admin_people_page(null, %L, null, 25)', g1)), '0');
+
+    -- people: search is a plain, case-blind prefix match; % and _ are ordinary characters
+    v_rep := v_rep
+      || test_harness.line('064: search finds a name by its first letters, whatever the case', test_harness.as_user(g1, 'authenticated', $q$select string_agg(name, ',' order by name) from public.admin_people_page(null, null, 'pager a', 25)$q$), 'Pager Admin,Pager Ann')
+      || test_harness.line('064: an underscore in the search is not a wildcard', test_harness.as_user(g1, 'authenticated', $q$select string_agg(name, ',') from public.admin_people_page(null, null, 'wild_', 25)$q$), 'Wild_Card Wanda')
+      || test_harness.line('064: a percent sign in the search is not a wildcard', test_harness.as_user(g1, 'authenticated', $q$select count(*)::text from public.admin_people_page(null, null, 'wild%', 25)$q$), '0')
+      || test_harness.line('064: ...and finds the name that really has one', test_harness.as_user(g1, 'authenticated', $q$select name from public.admin_people_page(null, null, 'pct%', 25)$q$), 'Pct%Seven')
+      || test_harness.line('064: a lone percent sign matches nobody', test_harness.as_user(g1, 'authenticated', $q$select count(*)::text from public.admin_people_page(null, null, '%', 25)$q$), '0')
+      || test_harness.line('064: a blank search is no search', test_harness.as_user(g1, 'authenticated', $q$select count(*)::text from public.admin_people_page(null, null, '   ', 100)$q$), least(v_np, 100)::text);
+
+    -- people: what a row says
+    v_rep := v_rep
+      || test_harness.line('064: an ordinary person is "active", a paused one "paused", one counting down "deleting"',
+           test_harness.as_user(g1, 'authenticated', $q$select string_agg(account_state, ',' order by name) from public.admin_people_page(null, null, 'pager ', 25) where name in ('Pager Ann', 'Pager Leaving', 'Pager Paused')$q$), 'active,deleting,paused')
+      || test_harness.line('064: the admin badge is on the admin and nobody else', test_harness.as_user(g1, 'authenticated', $q$select string_agg(name, ',' order by name) from public.admin_people_page(null, null, 'pager ', 25) where is_admin$q$), 'Pager Admin')
+      || test_harness.line('064: a person''s numbers are right (3 meals; first, last; opened 4 days, 2 without logging; 50%; last seen)',
+           test_harness.as_user(g1, 'authenticated', $q$select concat_ws('/', entries, first_entry, last_entry, days_opened, days_opened_without_logging, pct_pure_remember, last_seen) from public.admin_people_page(null, null, 'pager ann', 25)$q$),
+           '3/' || (now() - interval '10 days')::date::text || '/' || (now() - interval '3 days')::date::text || '/4/2/50/' || (now() - interval '3 days')::date::text)
+      || test_harness.line('064: ...and they are exactly what the old "person by person" list says for the same person',
+           test_harness.as_user(g1, 'authenticated', $q$select concat_ws('/', entries, first_entry, last_entry, days_opened, days_opened_without_logging, pct_pure_remember, last_seen) from public.admin_people_page(null, null, 'pager ann', 25)$q$),
+           test_harness.as_user(g1, 'authenticated', $q$select concat_ws('/', entries, first_entry, last_entry, days_opened, days_opened_without_logging, pct_pure_remember, last_seen) from public.admin_people() where name = 'Pager Ann'$q$))
+      || test_harness.line('064: ...and what the old roles list says (joined, meals)',
+           test_harness.as_user(g1, 'authenticated', $q$select joined_at::date::text || '/' || entries from public.admin_people_page(null, null, 'pager ann', 25)$q$),
+           test_harness.as_user(g1, 'authenticated', format($q$select joined::text || '/' || entries from public.admin_list_roles() where user_id = %L$q$, g2)));
+
+    -- audit: several rows share one instant here
+    v_rep := v_rep
+      || test_harness.line('064: walking every page of the audit record two at a time sees each row exactly once, in order', test_harness.walk_pages(g1, 'audit', 2), v_na::text || '/' || v_na::text || '/' || ceil(v_na / 2.0)::int::text || '/true/false')
+      || test_harness.line('064: ...a row keeps what the old list showed', test_harness.as_user(g1, 'authenticated', format($q$select count(*)::text from public.admin_audit_page(null, null, 100) where action = 'admin.added' and subject = %L$q$, g1::text)), '1')
+      || test_harness.line('064: a silly audit limit still gives one row', test_harness.as_user(g1, 'authenticated', 'select count(*)::text from public.admin_audit_page(null, null, 0)'), '1')
+      || test_harness.line('064: half an audit cursor returns nothing', test_harness.as_user(g1, 'authenticated', 'select count(*)::text from public.admin_audit_page(now(), null, 25)'), '0');
+
+    -- reports: open first, then newest, in pages
+    v_rep := v_rep
+      || test_harness.line('064: walking every page of reports two at a time sees each report exactly once, open ones first', test_harness.walk_pages(g1, 'reports', 2), v_nr::text || '/' || v_nr::text || '/' || ceil(v_nr / 2.0)::int::text || '/true/false')
+      || test_harness.line('064: a report shows both people''s names', test_harness.as_user(g1, 'authenticated', format($q$select reporter_name || ' > ' || reported_name from public.admin_reports_page(null, null, null, 100) where reporter_id = %L$q$, g3)), 'Wild_Card Wanda > Pct%Seven')
+      || test_harness.line('064: a report is closed or open as in the old list', test_harness.as_user(g1, 'authenticated', format($q$select status from public.admin_reports_page(null, null, null, 100) where reporter_id = %L$q$, g3)), 'dismissed')
+      || test_harness.line('064: half a reports cursor returns nothing', test_harness.as_user(g1, 'authenticated', 'select count(*)::text from public.admin_reports_page(true, null, null, 25)'), '0');
+
+    -- weekly: only the weeks asked for
+    v_rep := v_rep
+      || test_harness.line('064: one week is at most one row, and not an older week', test_harness.as_user(g1, 'authenticated', $q$select (count(*) <= 1 and coalesce(min(week) >= date_trunc('week', now())::date, true))::text from public.admin_weekly_recent(1)$q$), 'true')
+      || test_harness.line('064: a nonsense number of weeks is treated as one', test_harness.as_user(g1, 'authenticated', $q$select (count(*) <= 1)::text from public.admin_weekly_recent(-3)$q$), 'true')
+      || test_harness.line('064: a huge number of weeks is cut', test_harness.as_user(g1, 'authenticated', $q$select (count(*) <= 521)::text from public.admin_weekly_recent(100000)$q$), 'true')
+      || test_harness.line('064: it says there are older weeks when there are', test_harness.as_user(g1, 'authenticated', $q$select coalesce(bool_and(has_older), false)::text from public.admin_weekly_recent(2)$q$), 'true')
+      || test_harness.line('064: ...and that there are none when the whole history is asked for', test_harness.as_user(g1, 'authenticated', $q$select coalesce(bool_or(has_older), false)::text from public.admin_weekly_recent(520)$q$), 'false')
+      || test_harness.line('064: newest week first', test_harness.as_user(g1, 'authenticated', $q$select (array_agg(week) = array_agg(week order by week desc))::text from public.admin_weekly_recent(12)$q$), 'true')
+      || test_harness.line('064: the last twelve weeks are exactly what the old week-by-week list says for them',
+           test_harness.as_user(g1, 'authenticated', $q$select coalesce(string_agg(week || ':' || people_opened || ':' || sessions || ':' || entries, ',' order by week), 'none') from public.admin_weekly_recent(12)$q$),
+           test_harness.as_user(g1, 'authenticated', $q$select coalesce(string_agg(week || ':' || people_opened || ':' || sessions || ':' || entries, ',' order by week), 'none') from public.admin_weekly() where week >= (date_trunc('week', now()) - interval '11 weeks')::date$q$));
+
+    -- the Overview's numbers
+    v_rep := v_rep
+      || test_harness.line('064: the attention numbers match a direct count (open reports, accounts due, accounts counting down)',
+           test_harness.as_user(g1, 'authenticated', 'select concat_ws(''/'', open_reports, deletions_due, deletions_counting_down) from public.admin_attention_counts()'),
+           (select count(*) from public.reports where status = 'open')::text || '/' || (select count(*) from public.profiles where deletion_requested_at < now() - interval '30 days')::text
+             || '/' || (select count(*) from public.profiles where deletion_requested_at >= now() - interval '30 days')::text)
+      || test_harness.line('064: ...the abuse number is the old abuse list''s length', test_harness.as_user(g1, 'authenticated', 'select abuse_signals::text from public.admin_attention_counts()'),
+           test_harness.as_user(g1, 'authenticated', 'select count(*)::text from public.admin_abuse_signals()'))
+      || test_harness.line('064: a person counting down shows in the numbers', test_harness.as_user(g1, 'authenticated', 'select (deletions_counting_down >= 1)::text from public.admin_attention_counts()'), 'true');
+
+    -- who may ask
+    v_rep := v_rep
+      || test_harness.line('064: an ordinary person gets nothing: people', test_harness.as_user(g2, 'authenticated', 'select count(*)::text from public.admin_people_page()'), '0')
+      || test_harness.line('064: ...audit', test_harness.as_user(g2, 'authenticated', 'select count(*)::text from public.admin_audit_page()'), '0')
+      || test_harness.line('064: ...reports', test_harness.as_user(g2, 'authenticated', 'select count(*)::text from public.admin_reports_page()'), '0')
+      || test_harness.line('064: ...weeks', test_harness.as_user(g2, 'authenticated', 'select count(*)::text from public.admin_weekly_recent()'), '0')
+      || test_harness.line('064: ...the attention numbers', test_harness.as_user(g2, 'authenticated', 'select count(*)::text from public.admin_attention_counts()'), '0')
+      || test_harness.line('064: the signed-out cannot ask: people', test_harness.as_user(null, 'anon', 'select count(*)::text from public.admin_people_page()'), 'ERR:42501')
+      || test_harness.line('064: ...audit', test_harness.as_user(null, 'anon', 'select count(*)::text from public.admin_audit_page()'), 'ERR:42501')
+      || test_harness.line('064: ...reports', test_harness.as_user(null, 'anon', 'select count(*)::text from public.admin_reports_page()'), 'ERR:42501')
+      || test_harness.line('064: ...weeks', test_harness.as_user(null, 'anon', 'select count(*)::text from public.admin_weekly_recent()'), 'ERR:42501')
+      || test_harness.line('064: ...the attention numbers', test_harness.as_user(null, 'anon', 'select count(*)::text from public.admin_attention_counts()'), 'ERR:42501')
+      || test_harness.line('064: the five are open to signed-in people (they check for an admin inside) and closed to the signed-out', (
+           select string_agg(p.proname || ':' || has_function_privilege('anon', p.oid, 'execute')::text || '/' || has_function_privilege('authenticated', p.oid, 'execute')::text, ',' order by p.proname collate "C")
+             from pg_proc p where p.pronamespace = 'public'::regnamespace
+              and p.proname in ('admin_people_page', 'admin_audit_page', 'admin_reports_page', 'admin_weekly_recent', 'admin_attention_counts')),
+           'admin_attention_counts:false/true,admin_audit_page:false/true,admin_people_page:false/true,admin_reports_page:false/true,admin_weekly_recent:false/true')
+      || test_harness.line('064: the five pin their search path, run with the owner''s rights, and only read', (
+           select count(*)::text from pg_proc p where p.pronamespace = 'public'::regnamespace
+              and p.proname in ('admin_people_page', 'admin_audit_page', 'admin_reports_page', 'admin_weekly_recent', 'admin_attention_counts')
+              and p.prosecdef and p.provolatile = 's' and coalesce(p.proconfig::text like '%search_path%', false) and p.prosrc ~ 'bb_is_admin'), '5');
+
+    raise exception 'UNDO_PAGING';   -- throw the throw-away people away
+  exception when others then
+    if sqlerrm <> 'UNDO_PAGING' then
+      v_rep := v_rep || 'FAIL  064 paging checks crashed: ' || sqlerrm || E'\n';
+    end if;
+  end;
+  return v_rep;
+end
+$p$;
 
 
 -- Speed on synthetic volume: people and entries are created inside a

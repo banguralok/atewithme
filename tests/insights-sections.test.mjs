@@ -7,8 +7,9 @@ import { readFileSync } from 'node:fs';
 
 const JS = readFileSync(new URL('../js/insights.js', import.meta.url), 'utf8');
 const HTML = readFileSync(new URL('../insights.html', import.meta.url), 'utf8');
-const { sectionFromHash, sectionIsFresh, pageSlice, INSIGHTS_PAGE_SIZE } = vm.runInNewContext(
-  `${JS}\n;({ sectionFromHash, sectionIsFresh, pageSlice, INSIGHTS_PAGE_SIZE })`,
+const ESC = readFileSync(new URL('../js/escape.js', import.meta.url), 'utf8');
+const { sectionFromHash, sectionIsFresh, pageArgs, pageHasMore, describeAttention, personRowHtml, INSIGHTS_PAGE_SIZE, INSIGHTS_PAGES } = vm.runInNewContext(
+  `${ESC}\n${JS}\n;({ sectionFromHash, sectionIsFresh, pageArgs, pageHasMore, describeAttention, personRowHtml, INSIGHTS_PAGE_SIZE, INSIGHTS_PAGES })`,
   { document: { addEventListener() {} }, console }
 );
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -31,18 +32,58 @@ test('a section opened again within a minute is not fetched again; a missing or 
   assert.equal(sectionIsFresh(5000, 4000), false, 'a clock that went backwards fetches again');
 });
 
-test('lists are shown 25 at a time and "Show more" never repeats or skips a row', () => {
+test('the long lists are read 25 rows at a time, each page asking for the rows after the last one shown', () => {
   assert.equal(INSIGHTS_PAGE_SIZE, 25);
-  const rows = Array.from({ length: 60 }, (_, i) => i);
-  let p = pageSlice(rows, 0);
-  assert.deepEqual([p.visible.length, p.shown, p.left], [25, 25, 35]);
-  p = pageSlice(rows, p.shown);
-  assert.deepEqual([p.visible.length, p.shown, p.left], [50, 50, 10]);
-  p = pageSlice(rows, p.shown);
-  assert.deepEqual([p.visible.length, p.shown, p.left], [60, 60, 0]);
-  assert.deepEqual(plain(p.visible), rows, 'all rows once, in order');
-  assert.deepEqual(plain(pageSlice([], 0)), { visible: [], shown: 0, left: 0 });
-  assert.equal(pageSlice(rows.slice(0, 3), 0).left, 0, 'a short list has no button');
+  assert.deepEqual(plain(pageArgs('people', null)), { p_limit: 25 }, 'the first page has no cursor');
+  const person = { user_id: 'u-1', joined_at: '2026-12-06T20:24:30.226523+00:00' };
+  assert.deepEqual(plain(pageArgs('people', person, { p_q: 'pri' })), { p_q: 'pri', p_after_created: '2026-12-06T20:24:30.226523+00:00', p_after_id: 'u-1', p_limit: 25 },
+    'the cursor is handed back exactly as the database gave it (microseconds and all), with the search kept');
+  assert.deepEqual(plain(pageArgs('audit', { id: 7, at: '2026-12-06T20:24:30.1+00:00' })), { p_after_at: '2026-12-06T20:24:30.1+00:00', p_after_id: 7, p_limit: 25 });
+  const open = { id: 'r-1', status: 'open', created_at: '2026-12-06T20:24:30.5+00:00' };
+  assert.deepEqual(plain(pageArgs('reports', open)), { p_after_open: true, p_after_at: '2026-12-06T20:24:30.5+00:00', p_after_id: 'r-1', p_limit: 25 });
+  assert.equal(pageArgs('reports', { id: 'r-2', status: 'dismissed', created_at: 'x' }).p_after_open, false, 'a closed report is after every open one');
+  // a page is asked for by the function whose name the script and the migration share
+  assert.deepEqual(Object.values(INSIGHTS_PAGES).map((p) => p.fn).sort(), ['admin_audit_page', 'admin_people_page', 'admin_reports_page']);
+  const MIG = readFileSync(new URL('../supabase/migrations/064_admin_insights_paging.sql', import.meta.url), 'utf8');
+  for (const p of Object.values(INSIGHTS_PAGES)) assert.ok(MIG.includes(`function public.${p.fn}(`), p.fn);
+});
+
+test('"Show more" appears only when the last row of a page says there is more', () => {
+  assert.equal(pageHasMore([{ has_more: false }, { has_more: true }]), true);
+  assert.equal(pageHasMore([{ has_more: true }, { has_more: false }]), false);
+  assert.equal(pageHasMore([]), false);
+  assert.equal(pageHasMore(null), false);
+  assert.equal(pageHasMore([{}]), false, 'a row that does not say is not a yes');
+});
+
+test('the Overview lists only what needs a look, with the section to open', () => {
+  assert.deepEqual(plain(describeAttention({ open_reports: 0, abuse_signals: '0', deletions_due: 0, deletions_counting_down: 0 })), []);
+  assert.deepEqual(plain(describeAttention({})), []);
+  const got = plain(describeAttention({ open_reports: 3, abuse_signals: 1, deletions_due: 0, deletions_counting_down: 20 }));
+  assert.deepEqual(got.map((g) => [g.count, g.href]), [[3, '#safety'], [1, '#safety'], [20, '#accounts']]);
+  assert.equal(got[0].label, 'open reports');
+  assert.equal(got[1].label, 'sign of abuse right now');
+});
+
+test('a person row escapes the name, and shows the admin and account-state badges', () => {
+  const row = personRowHtml({ name: '<img src=x onerror=alert(1)>', joined_at: '2026-12-06T20:24:30+00:00', is_admin: false, account_state: 'deleting', entries: 3,
+    first_entry: '2026-11-26', last_entry: '2026-12-03', days_opened: 4, days_opened_without_logging: 2, pct_pure_remember: 50, last_seen: '2026-12-03' });
+  assert.ok(!row.includes('<img'), 'the name is escaped');
+  assert.ok(row.includes('&lt;img'));
+  assert.ok(row.includes('>deleting<') && !row.includes('>admin<'));
+  assert.ok(row.includes('2026-12-06') && row.includes('50%'));
+  const bare = personRowHtml({ name: null, joined_at: null, is_admin: true, account_state: 'active', entries: 0, first_entry: null, last_entry: null, days_opened: 0, days_opened_without_logging: 0, pct_pure_remember: null, last_seen: null });
+  assert.ok(bare.includes('(no name set)') && bare.includes('>admin<') && !bare.includes('>active<'));
+  assert.ok(bare.includes('—'), 'missing values are dashes');
+});
+
+test('the page no longer downloads a whole list: no call to the unbounded functions, and every list asks for a page', () => {
+  for (const old of ["rpc('admin_people')", "rpc('admin_list_roles')", "rpc('admin_weekly')", "admin_list_audit_log", "listReports"]) {
+    assert.ok(!JS.includes(old), `${old} is gone from the Insights script`);
+  }
+  assert.ok(JS.includes("rpc('admin_weekly_recent'") && JS.includes("rpc('admin_attention_counts')"));
+  assert.ok(/pageArgs\(kind, last/.test(JS), 'the pager sends the cursor of the last row');
+  assert.ok(HTML.includes('id="people-search-form"') && HTML.includes('id="weekly-more"') && HTML.includes('id="insights-attention"'));
 });
 
 test('every section in the script has a tab and a panel, and nothing is fetched before a section is opened', () => {
@@ -68,7 +109,7 @@ test('every panel starts hidden and names its tab; every tab starts unselected',
 });
 
 test('all the old reports are still on the page, each inside exactly one panel', () => {
-  for (const id of ['insights-overview', 'insights-retention', 'insights-funnel', 'insights-sharing', 'insights-roles', 'insights-people',
+  for (const id of ['insights-overview', 'insights-retention', 'insights-funnel', 'insights-sharing', 'insights-people', 'insights-attention',
     'insights-weekly', 'insights-pages', 'deletions-results', 'insights-reports', 'insights-abuse', 'insights-audit']) {
     assert.equal((HTML.match(new RegExp(`id="${id}"`, 'g')) || []).length, 1, id);
   }
