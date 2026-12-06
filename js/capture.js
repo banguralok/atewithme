@@ -717,7 +717,7 @@ document.addEventListener('atewithme:ready', async () => {
   async function applyPlaceFromCoords(coords, options = {}) {
     const { lat, lon } = coords;
     try {
-      const data = await reverseGeocodeLookup(lat, lon);
+      const data = await reverseGeocodeLookup(lat, lon, { poi: true });   // the nearest named place first: the restaurant, not the building
       const context = inferPlaceContext(data, coords);
       entry.coords = coords; entry.placeSource = 'geolocation';
       entry.city = cityFromGeocode(data); entry.country = countryFromGeocode(data);
@@ -730,17 +730,40 @@ document.addEventListener('atewithme:ready', async () => {
       if (context.placeType) entry.placeType = context.placeType;
       if (context.cuisine && !entry.cuisine) { entry.cuisine = context.cuisine; auto.add('cuisine'); }
       suggestMaker();
-      say(entry.placeName ? `📍 ${entry.placeName}` : '📍 Location added.', 'ok');
+      if (entry.placeName.trim()) geoSay(`📍 ${entry.placeName}`, 'ok');
+      else geoSay("Found the spot, but the map has no name for it — type the place's name.", 'error');
     } catch (err) {
       entry.coords = coords; entry.placeAddress = `${lat.toFixed(5)}, ${lon.toFixed(5)}`; entry.placeSource = 'geolocation';
-      say(options.keepTypedName ? "Got the photo's position but couldn't look up the address." : "Got your coordinates but couldn't look up the address — name the place below.", 'error');
+      geoSay(options.keepTypedName ? "Got the photo's position but couldn't look up the address." : "Got your coordinates but couldn't look up the address — name the place below.", 'error');
     }
     changed();
   }
 
   // ---------- "Here": geolocation ----------
+  // Why a tap on Here can come back empty, and what the person is told. The message used to go only to the line under the writing
+  // box, which is out of sight when the Where sheet is open or the tiles are scrolled into view (2026-12-02: an entry saved with no
+  // place and no position at all, i.e. the lookup never answered, and nothing was visible). It is now also written next to the
+  // sheet's own button, and it says what to do.
+  let lastGeoMessage = '';
+  function geoSay(message, kind) {
+    lastGeoMessage = message || '';
+    say(message, kind);
+    const status = document.getElementById('wh-geo-status');
+    if (status) status.textContent = message || '';
+  }
+  function geoFailureMessage(err) {
+    const onIphone = /iPhone|iPad|iPod/.test(navigator.userAgent || '');
+    if (err && err.code === 1) {
+      return onIphone
+        ? 'Location is turned off for this site. On your iPhone: Settings → Privacy & Security → Location Services → Safari Websites → While Using, then tap Here again. Or just type the place.'
+        : "Location is turned off for this site. Allow it in your browser's site settings, then tap Here again. Or just type the place.";
+    }
+    if (err && err.code === 3) return "Couldn't get your position in time. Tap Here again (it helps to be near a window), or just type the place.";
+    return "Couldn't find your position. Tap Here again, or just type the place.";
+  }
+
   async function locate(btn) {
-    if (!navigator.geolocation) { say("Location isn't available here — just type the place.", 'error'); return; }
+    if (!navigator.geolocation) { geoSay("Location isn't available here — just type the place.", 'error'); return; }
     const original = btn ? btn.innerHTML : '';
     if (btn) { btn.disabled = true; btn.textContent = 'Locating…'; }
     return new Promise((resolve) => {
@@ -748,10 +771,10 @@ document.addEventListener('atewithme:ready', async () => {
         await applyPlaceFromCoords({ lat: pos.coords.latitude, lon: pos.coords.longitude });
         resolve();
       }, (err) => {
-        say(err && err.code === 1 ? "No worries — permission wasn't given. Just type the place." : "Couldn't get your location — just type the place.", 'error');
+        geoSay(geoFailureMessage(err), 'error');
         if (btn) { btn.disabled = false; btn.innerHTML = original; }
         resolve();
-      }, { timeout: 10000, maximumAge: 60000 });
+      }, { timeout: 20000, maximumAge: 60000 });
     });
   }
 
@@ -982,7 +1005,7 @@ document.addEventListener('atewithme:ready', async () => {
   $('wh-geo').addEventListener('click', async () => {
     const b = $('wh-geo'); b.disabled = true; $('wh-geo-status').textContent = 'Locating…';
     await locate(null);
-    b.disabled = false; $('wh-geo-status').textContent = entry.placeName ? `📍 ${entry.placeName}` : '';
+    b.disabled = false; $('wh-geo-status').textContent = entry.placeName ? `📍 ${entry.placeName}` : lastGeoMessage;
     await whereRender();
   });
   $('wh-note-edit').addEventListener('click', () => {

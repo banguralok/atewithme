@@ -32,23 +32,42 @@ let geocodeChain = Promise.resolve();
 let geocodeLastAt = 0;
 let geocodeBlockedUntil = 0;
 
-async function reverseGeocodeLookup(lat, lon) {
+// One request to the lookup service. `layer` is null for the ordinary street-address answer, or 'poi' for the nearest named
+// place (a restaurant, cafe, shop): the ordinary answer for a spot inside a restaurant is usually the building or the road,
+// with no name, while the 'poi' layer names the restaurant (checked 2026-12-06 at a well-known deli: building vs. its name).
+// Every request goes through the same one-at-a-time, 1.1-second, stop-when-refused rules.
+async function nominatimReverse(la, lo, layer) {
+  if (Date.now() < geocodeBlockedUntil) throw new Error('geocode failed');
+  const wait = geocodeLastAt + GEOCODE_MIN_GAP_MS - Date.now();
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  geocodeLastAt = Date.now();
+  const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${la}&lon=${lo}&extratags=1${layer ? `&layer=${layer}` : ''}`;
+  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+  if (res.status === 429 || res.status === 403) geocodeBlockedUntil = Date.now() + GEOCODE_BLOCK_MS;
+  if (!res.ok) throw new Error('geocode failed');
+  return res.json();
+}
+
+// `options.poi`: ask for the nearest named place first (the entry editor does, to name the restaurant), and fall back to the
+// ordinary street address when there is none. Anyone else (the pages that only group meals by city) leaves it out and makes
+// the same single request as before.
+async function reverseGeocodeLookup(lat, lon, options) {
   const la = Number(lat);
   const lo = Number(lon);
   if (!Number.isFinite(la) || !Number.isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) throw new Error('geocode failed');
-  const key = `${la.toFixed(4)},${lo.toFixed(4)}`;
+  const wantPoi = !!(options && options.poi);
+  const key = `${la.toFixed(4)},${lo.toFixed(4)}${wantPoi ? ':poi' : ''}`;
   if (geocodeCache.has(key)) return geocodeCache.get(key);
   const run = geocodeChain.then(async () => {
     if (geocodeCache.has(key)) return geocodeCache.get(key);
-    if (Date.now() < geocodeBlockedUntil) throw new Error('geocode failed');
-    const wait = geocodeLastAt + GEOCODE_MIN_GAP_MS - Date.now();
-    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-    geocodeLastAt = Date.now();
-    const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${la}&lon=${lo}&extratags=1`;
-    const res = await fetch(url, { headers: { Accept: 'application/json' } });
-    if (res.status === 429 || res.status === 403) geocodeBlockedUntil = Date.now() + GEOCODE_BLOCK_MS;
-    if (!res.ok) throw new Error('geocode failed');
-    const data = await res.json();
+    let data = null;
+    if (wantPoi) {
+      try {
+        const named = await nominatimReverse(la, lo, 'poi');
+        if (named && !named.error && named.name) data = named;
+      } catch (err) { /* no named place, or the service said no: the ordinary answer below decides */ }
+    }
+    if (!data) data = await nominatimReverse(la, lo, null);
     if (geocodeCache.size >= GEOCODE_CACHE_MAX) geocodeCache.delete(geocodeCache.keys().next().value);
     geocodeCache.set(key, data);
     return data;
