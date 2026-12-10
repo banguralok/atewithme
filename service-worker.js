@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atewithme-v11';
+const CACHE_NAME = 'atewithme-v12';
 
 // Everything a signed-in person's pages need, so the app opens with no connection after the first visit. Kept complete by
 // tests/service-worker.test.mjs: a page or script added without being listed here fails there. (Admin pages are left out:
@@ -49,6 +49,9 @@ const APP_SHELL = [
   'js/invite.js',
   'js/labels.js',
   'js/login.js',
+  'js/notification-settings.js',
+  'js/push-config.js',
+  'js/push.js',
   'js/social-login.js',
   'js/menu-lookup.js',
   'js/notifications.js',
@@ -146,3 +149,32 @@ async function fromCache(req) {
   }
   return Response.error();
 }
+
+// ---------- push notifications (migration 054, js/push.js) ----------
+// The server sends a small message: a title, a few words and one page of this app. It never carries a dish or a name. Only a plain page
+// name is accepted as the place a tap goes to, so a message cannot send anyone to another site.
+const PUSH_PAGE_OK = /^[a-z][a-z0-9-]*\.html(?:\?[A-Za-z0-9=&_-]*)?$/;
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (err) { data = {}; }
+  const title = String(data.title || '8w/me').slice(0, 120);
+  const body = String(data.body || '').slice(0, 300);
+  const url = PUSH_PAGE_OK.test(String(data.url || '')) ? String(data.url) : 'notifications.html';
+  event.waitUntil(self.registration.showNotification(title, { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: `awm-${url}`, data: { url } }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const wanted = event.notification.data && PUSH_PAGE_OK.test(String(event.notification.data.url || '')) ? event.notification.data.url : 'notifications.html';
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of open) {
+      if ('focus' in client) {
+        await client.focus();
+        if ('navigate' in client) { try { await client.navigate(wanted); } catch (err) { /* it stays where it was */ } }
+        return;
+      }
+    }
+    if (self.clients.openWindow) await self.clients.openWindow(wanted);
+  })());
+});
