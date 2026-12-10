@@ -18,8 +18,8 @@ const AteWithMeShare = (() => {
   const BRAND = '#f0672c';
   // Where a friend who sees a shared card can find the app. Printed on the card
   // itself as well as sent as text, because apps like Instagram keep only the picture.
-  const SITE_URL = 'https://atewithme.netlify.app';
-  const SITE_LABEL = 'atewithme.netlify.app';
+  const SITE_URL = 'https://atewithme.com';
+  const SITE_LABEL = 'atewithme.com';
 
   function track(name, props) {
     if (typeof AteWithMeTrack !== 'undefined') AteWithMeTrack.event(name, props);

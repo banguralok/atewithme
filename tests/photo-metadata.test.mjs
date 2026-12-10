@@ -19,7 +19,9 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
 const SRC = read('js/photo-meta.js');
 const ctx = vm.createContext({});
 const M = vm.runInContext(`${SRC}\n;AteWithMePhotoMeta`, ctx);
-const NOW = new Date(2026, 11, 6, 12, 0, 0);   // 6 December 2026, local time
+// built inside the reader's own realm: `now instanceof Date` is false for a Date from outside it, and the reader then falls back to the
+// real clock, which made the 'tomorrow is refused' checks pass only until the real date moved past 7 December 2026
+const NOW = vm.runInContext('new Date(2026, 11, 6, 12, 0, 0)', ctx);   // 6 December 2026, local time
 const asFile = (bytes) => new Blob([bytes]);
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
