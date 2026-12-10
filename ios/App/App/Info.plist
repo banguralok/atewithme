@@ -35,6 +35,8 @@
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>8w/me uses the camera only when you choose to take a photo of a meal for your journal.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>8w/me looks through the photos on your phone for pictures of food, to start a draft for each meal. The looking happens on your phone; only the photos you tick are added to your journal.</string>
 	<key>UIApplicationSceneManifest</key>
