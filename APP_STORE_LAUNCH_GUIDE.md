@@ -16,7 +16,9 @@ Two different stores, two different sets of rules:
 
 ---
 
-## Where things stand today (2026-10-23)
+## Where things stand today (2026-10-23; the iPhone and Apple rows were updated 2026-12-10)
+
+> **2026-12-10:** the iPhone project now has the push-notifications plugin, the push entitlement, iPhone-only, and no export-compliance question; it builds for the simulator. The step-by-step to get it onto TestFlight and the App Store, including the push keys, is in `IPHONE_APP_STORE_STEPS.md`.
 
 | | Status |
 |---|---|
@@ -26,7 +28,7 @@ Two different stores, two different sets of rules:
 | Domain | ✅ `atewithme.com` registered at Hostinger on 2026-10-07 (paid through 2029-10-07). ✅ Its DNS now runs on Cloudflare (2026-10-22). ❌ Not yet pointed at the website, and no email addresses on it yet. |
 | Sign-up and password-reset email | ✅ **Live 2026-10-27.** Mail is sent from noreply@atewithme.com through Resend; a password-reset email reached an inbox and opened the new-password page. Still to try: a real sign-up confirmation, and to set the email limits and Resend's plan before a busy day (audit 6.1, 8.2). |
 | Google Play developer account | ❌ Not created, as far as this file knows (not checkable from here). |
-| Apple developer account | ❌ Not created, as far as this file knows (not checkable from here). |
+| Apple developer account | ✅ Exists (owner, 2026-12-10); Team ID `667KU3FY2P` is set in the Xcode project. |
 | Privacy policy, Terms, Contact page | ✅ Live since 2026-10-22 (`privacy.html`, `terms.html`, `contact.html`, linked from every page). ❌ No lawyer has read them yet (audit 3.8), and the contact address is still a personal one until addresses on `atewithme.com` exist. |
 | Account deletion | ✅ Inside the app (Profile, "Delete my account"; 30 days to change your mind, then a daily job erases everything) and ✅ on a public page anyone can open without the app (`delete-account.html`) — Google Play asks for that link. |
 | Age rule and consent | ✅ Accounts are for people 18 or older. Two unticked boxes at sign-up (age; Terms and Privacy Policy), and the agreement is recorded; existing accounts see an agreement page once. |
