@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Push notifications (migration 054, supabase/PUSH_SETUP.md). "development" here; Xcode signs a build for TestFlight or the App Store
+	     with the production value automatically. Needs the Push Notifications capability on the App ID in the Apple developer account. -->
+	<key>aps-environment</key>
+	<string>development</string>
+</dict>
+</plist>
