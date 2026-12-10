@@ -4,22 +4,32 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
-## 2026-12-10 (twenty-fourth release) — shared cards show atewithme.com, and the photo controls line up
+## 2026-12-10 (twenty-fourth release) — a reminder day on Want to Try, "Plan it" fills one in, notifications on your phone, shared cards say atewithme.com, and the photo controls line up
 
 ### What changed for you
+- **A reminder day on Want to Try.** When you add a dish or a place to your Want to Try list you can now pick a day ("Remind me on"). Each item on the list also has a bell to set, change or clear that day later. On that day, from 9 in the morning your time, 8w/me puts a note in your bell ("Today is the day: … is on your Want to Try list") once, and, if you have turned on phone notifications, sends a push. The item stays on your list until you mark it tried.
+- **"Plan it" now does something.** On a birthday or anniversary card, "Plan it" opens Want to Try with the title filled in ("Anniversary dinner", "Birthday meal") and the day set to the occasion. Nothing is saved until you press "Add to the List", and you can change either one first. It used to open a blank entry.
+- **Notifications on your phone and in your browser (you choose).** Profile has a new Notifications section: switch on push on this device, and choose what you hear about (Activity, which covers shares, reactions and your Want to Try reminders; gentle nudges; "on this day" memories), with quiet hours (21:00 to 08:00 by default). A push never names a dish or a person: it says "Someone reacted to your entry" and you open 8w/me to see who. Nothing is sent until you switch it on on a device.
 - **The cards you share now say atewithme.com.** The picture you send from an entry, a trip or a year used to print the older address, atewithme.netlify.app, in the bottom corner and in the text that goes with it. Both now say atewithme.com. Cards you shared before keep the old address in the picture; both addresses open the same site.
 - **Photo controls line up on a phone.** In the Photos & video sheet of an entry with two or more photos, the first photo's "Cover" label was shorter than the "Make cover" buttons beside it, so its arrows and caption box sat a little higher than the others. The Cover label now has the same height as the buttons, so the arrows and captions of every photo are in a straight row.
-- **Nothing else changed.** No journal data, setting or screen was touched, and nobody is asked to agree to anything again.
+- **The iPhone app can now receive notifications** (it needs a new build from the App Store; see "iPhone app" below). The web version of the app on the phone picks up everything above without a new build.
+- **Nothing was removed from your journal.** The Privacy Policy gained one line naming the push services of browsers and phones (see Known gaps).
 
 ### Under the hood
-- `js/share-card.js` (the address constants) and the four pages that load it, which now ask for `share-card.js?v=4` so a phone that kept the old script fetches the new one. No database change, no function change; the app shell cache stays `atewithme-v11`.
-- `css/style.css`: `.photo-cover-badge` is centred and gets the same 44-pixel floor as a button on a touch screen. Stylesheet version 22 on every page. Measured in the demo at phone size: arrows at 413 pixels in all three columns (413, 413 and 395 with the fix taken away).
-- A new test (`tests/share-card-address.test.mjs`) fails if the card names the old address or a page loads the old script version. Two older tests were brought up to date: the list of outside addresses the policy allows now includes atewithme.com, and the photo-date test now builds its fixed "today" inside the reader's own realm (it had started to pass the real clock once the real date moved past 7 December).
+- Migration **054** (push: `push_devices`, `notification_prefs`, `push_outbox`, the queue trigger, the hourly nudge and memory generators and the `push-send` job) and migration **067** (below). The `send-push` Edge Function (`supabase/functions/send-push`) signs and sends the pushes; its keys (VAPID for browsers, an Apple APNs key for iPhone) are set by the owner as function secrets, never in the repository. Setup steps: `supabase/PUSH_SETUP.md`.
+- Migration **067**: `wishlist.remind_on` (a date, 2000 to 2100) and `remind_sent_at`; a trigger so only the scheduler can say a reminder was sent (a person's write cannot set it, and a new date makes the item due again); the notification kind `wish_due` and its push text (activity category, no item name in the push); `generate_wish_reminders()` run at 17 minutes past every hour for open items due today in the person's own time zone from 09:00, once, not for a paused account or one waiting to be deleted; not callable by anyone signed in.
+- App: `js/storage.js` (`remindOn`, `setWishReminder`), `wishlist.html` and `js/wishlist.js` (date field, bell editor, reminder tag, `?plan=&on=` prefill), `js/occasions.js` ("Plan it"), `js/notifications.js` (a card for `wish_due`), `profile.html` (push settings; Activity wording). Shell cache `atewithme-v12`, stylesheet 22, storage.js 16, wishlist.js 4, notifications.js 4, occasions.js 4.
+- `js/share-card.js`: the address constants (pages ask for `share-card.js?v=4`). `css/style.css`: `.photo-cover-badge` is centred with the same 44-pixel floor as a button on a touch screen; measured in the demo at phone size: arrows at 413 pixels in all three columns (413, 413 and 395 with the fix taken away).
+- iPhone app (`ios/`): the `@capacitor/push-notifications` plugin, `App.entitlements` with `aps-environment`, iPhone only (no iPad build), `ITSAppUsesNonExemptEncryption` false, the new icons and start-up screens, and the camera sentence the photo picker needs. Builds for the simulator. Android is unchanged and does not get the push plugin until its Firebase file exists.
+- Tests: 864 in all; 861 pass, one is skipped, and the one that does not pass yet is the release-gate test, which waits for migrations 054 and 067 to be on production (`tests/wish-reminders.test.mjs` has 15 for the reminder feature; each was checked by breaking the code and seeing the test fail). Three older tests were brought up to date: the allowed outside addresses include atewithme.com, the photo-date test builds its fixed "today" inside the reader's own realm, and the iPhone promise test now allows the camera text while still forbidding location, contacts, and any camera use by the photo search.
 
 ### Database
-- None. No migration in this release.
+- Migrations **054** and **067**, applied to the beta stage first and proven there with the 1,214-check run (none failed; one known, a knowledge-graph owner decision), then to production after the plan was stated. Undo steps are in each migration's header.
 
 ### Known gaps, not changed in this release
+- **Nothing has been pushed to a real phone yet.** Push needs the keys the owner sets (see `supabase/PUSH_SETUP.md`); until they are set the switch does nothing, and reminders appear only in the bell.
+- The Privacy Policy now names push services, but whether the Terms version should change for this has not been decided; nobody was asked to agree again.
+- "Plan it" only adds to the list. Booking a table, by the person or by an AI agent, is a later feature that will attach to the same item.
 - The Privacy Policy still says it applies at atewithme.netlify.app and atewithme.com; that wording is true while both addresses work.
 - Everything listed under the twenty-third release's known gaps still stands.
 
