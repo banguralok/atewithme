@@ -35,6 +35,8 @@
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSCameraUsageDescription</key>
 	<string>8w/me uses the camera only when you choose to take a photo of a meal for your journal.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
