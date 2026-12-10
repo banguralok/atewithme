@@ -1554,8 +1554,17 @@ const AteWithMeStorage = (() => {
       note: row.note,
       status: row.status,
       entryId: row.entry_id,
+      remindOn: row.remind_on || null,   // 'YYYY-MM-DD': the day 8w/me reminds the person (migration 067)
       createdAt: row.created_at,
     };
+  }
+
+  // A real calendar day as 'YYYY-MM-DD', or null. The database also refuses days outside 2000-2100.
+  function cleanDay(text) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(text || ''));
+    if (!m) return null;
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    return (d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]) && Number(m[1]) >= 2000 && Number(m[1]) <= 2100) ? String(text) : null;
   }
 
   async function listWishes() {
@@ -1585,6 +1594,7 @@ const AteWithMeStorage = (() => {
           city: wish.city ? clipText(String(wish.city), 100) : null,
           recommended_by: wish.recommendedBy ? clipText(String(wish.recommendedBy), 200) : null,
           note: wish.note ? clipText(String(wish.note), 2000) : null,
+          remind_on: cleanDay(wish.remindOn),
         })
         .select('*')
         .single(),
@@ -1597,6 +1607,17 @@ const AteWithMeStorage = (() => {
       row = found.error ? null : found.data;
     }
     return row ? mapWishRow(row) : null;
+  }
+
+  // Set, change or clear (null) the day an open item reminds the person. A new day makes it due again (the database does that).
+  async function setWishReminder(id, day) {
+    const clean = day === null ? null : cleanDay(day);
+    if (day !== null && !clean) return false;
+    const { error } = await AteWithMeWrites.write(
+      () => supabaseClient.from('wishlist').update({ remind_on: clean, updated_at: new Date().toISOString() }).eq('id', id),
+      { idempotent: true }
+    );
+    return !error;
   }
 
   async function deleteWish(id) {
@@ -1795,6 +1816,7 @@ const AteWithMeStorage = (() => {
     recommendedPlaces,
     listWishes,
     createWish,
+    setWishReminder,
     deleteWish,
     logWish,
     reopenWish,

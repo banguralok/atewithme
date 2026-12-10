@@ -208,6 +208,9 @@ document.addEventListener('atewithme:ready', async () => {
       if (n.type === 'shared_with_you' && n.otherUserId) {
         extra = `<button type="button" class="btn btn-back" data-mute>Mute</button><button type="button" class="btn btn-back" data-block>Block</button>`;
       }
+    } else if (n.type === 'wish_due') {
+      body = `<div>🔔 ${escapeHtml(n.message)}</div>`;
+      primary = `<a href="wishlist.html" class="${goClass}">Open Want to Try</a>`;
     } else if (INFO_ICON[n.type]) {
       body = `<div>${INFO_ICON[n.type]} ${escapeHtml(n.message)}</div>`;
       if (n.type.startsWith('nudge_')) primary = `<a href="entry.html" class="${goClass}">New entry</a>`;
