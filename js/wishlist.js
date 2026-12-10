@@ -22,6 +22,7 @@ document.addEventListener('atewithme:ready', async () => {
   const byInput = document.getElementById('wish-by');
   const peopleList = document.getElementById('wish-people');
   const noteInput = document.getElementById('wish-note');
+  const remindInput = document.getElementById('wish-remind');
   const saveBtn = document.getElementById('wish-save-btn');
   const statusEl = document.getElementById('wish-status');
   const openListEl = document.getElementById('wish-open-list');
@@ -77,6 +78,25 @@ document.addEventListener('atewithme:ready', async () => {
     doneListEl.style.display = isOpen ? 'none' : 'flex';
   });
 
+  // The person's own calendar day, as 'YYYY-MM-DD' (not the UTC day).
+  function dayText(date) {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  }
+  const todayText = () => dayText(new Date());
+  function dayLabel(text) {
+    const [y, m, d] = text.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: y === new Date().getFullYear() ? undefined : 'numeric' });
+  }
+  // What an open item says about its reminder: nothing is shown for an item with no date.
+  function reminderBits(wish) {
+    if (wish.status !== 'open' || !wish.remindOn) return '';
+    const today = todayText();
+    const text = wish.remindOn === today ? 'Reminder today'
+      : wish.remindOn > today ? `Reminder on ${dayLabel(wish.remindOn)}`
+      : `Reminder was ${dayLabel(wish.remindOn)}`;
+    return `<span class="entry-tag">${AteWithMeIcons.svg('bell')} ${escapeHtml(text)}</span>`;
+  }
+
   function wishCard(wish) {
     const kindLabel = wish.kind === 'dish' ? 'Dish' : 'Place';
     const bits = [];
@@ -84,7 +104,8 @@ document.addEventListener('atewithme:ready', async () => {
     if (wish.recommendedBy) bits.push(`From ${wish.recommendedBy}`);
 
     const actions = wish.status === 'open'
-      ? `<button type="button" class="entry-icon-btn" title="I went — start an entry" aria-label="Log &quot;${escapeHtml(wish.title)}&quot;" data-log="${escapeHtml(wish.id)}">${AteWithMeIcons.svg('check')}</button>
+      ? `<button type="button" class="entry-icon-btn" title="${wish.remindOn ? 'Change the reminder' : 'Remind me on a day'}" aria-label="${wish.remindOn ? 'Change the reminder for' : 'Set a reminder for'} &quot;${escapeHtml(wish.title)}&quot;" data-remind="${escapeHtml(wish.id)}">${AteWithMeIcons.svg('bell')}</button>
+         <button type="button" class="entry-icon-btn" title="I went — start an entry" aria-label="Log &quot;${escapeHtml(wish.title)}&quot;" data-log="${escapeHtml(wish.id)}">${AteWithMeIcons.svg('check')}</button>
          <button type="button" class="entry-icon-btn" title="Remove from the list" aria-label="Remove &quot;${escapeHtml(wish.title)}&quot;" data-remove="${escapeHtml(wish.id)}">${AteWithMeIcons.svg('trash')}</button>`
       : `<button type="button" class="entry-icon-btn" title="Put it back on the list" aria-label="Reopen &quot;${escapeHtml(wish.title)}&quot;" data-reopen="${escapeHtml(wish.id)}">${AteWithMeIcons.svg('repeat')}</button>`;
 
@@ -99,7 +120,9 @@ document.addEventListener('atewithme:ready', async () => {
           <div class="entry-card-tags">
             <span class="entry-tag">${wish.kind === 'dish' ? AteWithMeIcons.svg('plate') : AteWithMeIcons.svg('pin')} ${kindLabel}</span>
             ${bits.map((b) => `<span class="entry-tag">${escapeHtml(b)}</span>`).join('')}
+            ${reminderBits(wish)}
           </div>
+          <div class="wish-remind-edit" data-remind-edit="${escapeHtml(wish.id)}" hidden></div>
           ${wish.note ? `<p class="story-quote" style="margin: 10px 0 0;">${escapeHtml(wish.note)}</p>` : ''}
           ${link ? `<div style="margin-top: 10px;">${link}</div>` : ''}
         </div>
@@ -151,6 +174,38 @@ document.addEventListener('atewithme:ready', async () => {
       });
     });
 
+    // A small inline editor under the item: pick a day, or clear it. A day in the past is refused.
+    document.querySelectorAll('[data-remind]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const wish = wishes.find((w) => w.id === btn.dataset.remind);
+        const box = document.querySelector(`[data-remind-edit="${CSS.escape(btn.dataset.remind)}"]`);
+        if (!wish || !box) return;
+        if (!box.hidden) { box.hidden = true; box.innerHTML = ''; return; }
+        box.hidden = false;
+        box.style.cssText = 'display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px;';
+        box.innerHTML = `<input type="date" class="text-input" aria-label="Reminder day" min="${todayText()}" max="2100-12-31" value="${escapeHtml(wish.remindOn && wish.remindOn >= todayText() ? wish.remindOn : '')}" style="max-width:200px;">
+          <button type="button" class="btn btn-primary" data-remind-save>Save</button>
+          ${wish.remindOn ? '<button type="button" class="btn btn-back" data-remind-clear>No reminder</button>' : ''}
+          <span class="upload-status" data-remind-status></span>`;
+        const input = box.querySelector('input');
+        const status = box.querySelector('[data-remind-status]');
+        const finish = async (day) => {
+          const ok = await AteWithMeStorage.setWishReminder(wish.id, day);
+          if (!ok) { status.textContent = "⚠️ Couldn't save that — try again."; status.classList.add('error'); return; }
+          wish.remindOn = day;
+          render();
+        };
+        box.querySelector('[data-remind-save]').addEventListener('click', () => {
+          if (!input.value) { status.textContent = 'Pick a day first.'; status.classList.add('error'); return; }
+          if (input.value < todayText()) { status.textContent = 'Pick today or a later day.'; status.classList.add('error'); return; }
+          finish(input.value);
+        });
+        const clear = box.querySelector('[data-remind-clear]');
+        if (clear) clear.addEventListener('click', () => finish(null));
+        input.focus();
+      });
+    });
+
     document.querySelectorAll('[data-reopen]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         btn.disabled = true;
@@ -170,6 +225,12 @@ document.addEventListener('atewithme:ready', async () => {
       titleInput.focus();
       return;
     }
+    if (remindInput.value && remindInput.value < todayText()) {
+      statusEl.textContent = 'Pick today or a later day for the reminder.';
+      statusEl.classList.add('error');
+      remindInput.focus();
+      return;
+    }
     saveBtn.disabled = true;
     const label = saveBtn.textContent;
     saveBtn.textContent = 'Adding...';
@@ -183,6 +244,7 @@ document.addEventListener('atewithme:ready', async () => {
       city: cityInput.value.trim() || null,
       recommendedBy: byInput.value.trim() || null,
       note: noteInput.value.trim() || null,
+      remindOn: remindInput.value || null,
     });
 
     saveBtn.disabled = false;
@@ -198,6 +260,10 @@ document.addEventListener('atewithme:ready', async () => {
       AteWithMeTrack.event('wish_added', { kind: created.kind });
     }
     wishes.unshift(created);
+    if (created.remindOn) {
+      statusEl.textContent = `Added. 8w/me will remind you on ${dayLabel(created.remindOn)}: in the bell, and on your phone if you turned notifications on in your Profile.`;
+    }
+    remindInput.value = '';
     titleInput.value = '';
     placeInput.value = '';
     cityInput.value = '';
@@ -225,6 +291,25 @@ document.addEventListener('atewithme:ready', async () => {
       window.location.href = `entry.html?id=${encodeURIComponent(entryId)}`;
     });
   }
+
+  remindInput.min = todayText();
+
+  // "Plan it" on a birthday or anniversary card opens this page with the item filled in: wishlist.html?plan=Anniversary%20dinner&on=2026-12-12.
+  // Nothing is saved until the person taps Add to the List.
+  (function prefillFromOccasion() {
+    const params = new URLSearchParams(window.location.search);
+    const plan = (params.get('plan') || '').trim().slice(0, 200);
+    if (!plan) return;
+    const on = params.get('on') || '';
+    addWrap.style.display = 'block';
+    titleInput.value = plan;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(on) && on >= todayText() && on <= '2100-12-31') remindInput.value = on;
+    statusEl.textContent = remindInput.value
+      ? `Check the details, then tap Add to the List. We'll remind you on ${dayLabel(remindInput.value)}.`
+      : 'Check the details, then tap Add to the List.';
+    statusEl.classList.remove('error');
+    titleInput.focus();
+  })();
 
   applyKind();
   fillPeopleSuggestions();

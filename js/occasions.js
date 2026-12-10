@@ -54,10 +54,10 @@ const AteWithMeOccasions = (() => {
     const out = [];
     if (!profile) return out;
     if (profile.birthday) {
-      out.push({ icon: '🎂', label: 'Your birthday', monthDay: monthDayOf(profile.birthday) });
+      out.push({ icon: '🎂', label: 'Your birthday', planTitle: 'Birthday meal', monthDay: monthDayOf(profile.birthday) });
     }
     if (profile.anniversary) {
-      out.push({ icon: '💍', label: 'Your anniversary', monthDay: monthDayOf(profile.anniversary) });
+      out.push({ icon: '💍', label: 'Your anniversary', planTitle: 'Anniversary dinner', monthDay: monthDayOf(profile.anniversary) });
     }
     return out.filter((o) => o.monthDay);
   }
@@ -100,6 +100,14 @@ const AteWithMeOccasions = (() => {
   }
 
 
+  // "Plan it" opens Want to Try with the item and the day filled in; nothing is saved until the person taps Add to the List. The day is
+  // this year's (or next year's) date of the occasion, in the person's own calendar.
+  function planHref(o) {
+    const d = o.date;
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return `wishlist.html?plan=${encodeURIComponent(o.planTitle || o.label)}&on=${day}`;
+  }
+
   function render(containerId, profile, entries) {
     const container = document.getElementById(containerId);
     if (!container) return;
@@ -125,7 +133,7 @@ const AteWithMeOccasions = (() => {
 
       const action = o.lastTime
         ? `<a class="link-pill" href="entry-view.html?id=${encodeURIComponent(o.lastTime.id)}">See it</a>`
-        : `<a class="link-pill" href="entry.html">Plan it</a>`;
+        : `<a class="link-pill" href="${escapeHtml(planHref(o))}">Plan it</a>`;
 
       return `
         <div class="on-this-day-card">
