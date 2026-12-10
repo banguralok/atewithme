@@ -881,7 +881,10 @@
   /* The cover and the order of photos (audit item 1.9): shown only when an entry has two or more photos, so a single photo looks as before. */
   .photo-order { display: flex; flex-wrap: wrap; gap: 6px; }
   .photo-cover-badge, .photo-order-btn { flex: 1 1 100%; text-align: center; white-space: nowrap; font-size: .72rem; font-weight: 700; border-radius: var(--r-pill); padding: 4px 8px; }
-  .photo-cover-badge { letter-spacing: .02em; color: var(--accent); background: var(--accent-soft); }
+  /* The badge is a span and the "Make cover" control is a button, and on a touch screen every button is at least 44px tall: without the same floor on the
+     badge the first photo's arrows and caption sat higher than its neighbours' (owner's screenshot, 2026-12-10). The badge now matches the button. */
+  .photo-cover-badge { display: flex; align-items: center; justify-content: center; letter-spacing: .02em; color: var(--accent); background: var(--accent-soft); }
+  @media (pointer: coarse) { .photo-cover-badge { min-block-size: 44px; } }
   .photo-order-btn { font-weight: 600; color: var(--text-2); background: transparent; border: 1px solid var(--line-strong); cursor: pointer; }
   .photo-order-btn:hover { border-color: var(--accent); color: var(--accent); }
   .photo-order-move { display: flex; flex: 1 1 100%; gap: 6px; }
