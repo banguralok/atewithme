@@ -4,14 +4,16 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
-## 2026-12-10 (twenty-fourth release) — shared cards show atewithme.com
+## 2026-12-10 (twenty-fourth release) — shared cards show atewithme.com, and the photo controls line up
 
 ### What changed for you
 - **The cards you share now say atewithme.com.** The picture you send from an entry, a trip or a year used to print the older address, atewithme.netlify.app, in the bottom corner and in the text that goes with it. Both now say atewithme.com. Cards you shared before keep the old address in the picture; both addresses open the same site.
+- **Photo controls line up on a phone.** In the Photos & video sheet of an entry with two or more photos, the first photo's "Cover" label was shorter than the "Make cover" buttons beside it, so its arrows and caption box sat a little higher than the others. The Cover label now has the same height as the buttons, so the arrows and captions of every photo are in a straight row.
 - **Nothing else changed.** No journal data, setting or screen was touched, and nobody is asked to agree to anything again.
 
 ### Under the hood
 - `js/share-card.js` (the address constants) and the four pages that load it, which now ask for `share-card.js?v=4` so a phone that kept the old script fetches the new one. No database change, no function change; the app shell cache stays `atewithme-v11`.
+- `css/style.css`: `.photo-cover-badge` is centred and gets the same 44-pixel floor as a button on a touch screen. Stylesheet version 22 on every page. Measured in the demo at phone size: arrows at 413 pixels in all three columns (413, 413 and 395 with the fix taken away).
 - A new test (`tests/share-card-address.test.mjs`) fails if the card names the old address or a page loads the old script version. Two older tests were brought up to date: the list of outside addresses the policy allows now includes atewithme.com, and the photo-date test now builds its fixed "today" inside the reader's own realm (it had started to pass the real clock once the real date moved past 7 December).
 
 ### Database
