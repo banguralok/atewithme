@@ -143,7 +143,11 @@ test('the promise holds on the iPhone too: Apple\'s on-device classifier, no net
   assert.match(read('ios/App/App/SceneDelegate.swift'), /rootViewController = MainViewController\(\)/, 'the app starts our screen, or the plugin is never registered');
   const plist = read('ios/App/App/Info.plist');
   assert.match(plist, /NSPhotoLibraryUsageDescription/);
-  assert.doesNotMatch(plist, /NSCameraUsageDescription|NSLocationWhenInUseUsageDescription|NSContactsUsageDescription/);
+  // The photo search never uses the camera, location or contacts. The camera text exists only because the photo picker offers "Take Photo"
+  // when a person adds a photo by hand, and App Review needs the words; it must say the camera is used only when the person chooses.
+  assert.doesNotMatch(plist, /NSLocationWhenInUseUsageDescription|NSContactsUsageDescription/);
+  assert.match(plist, /NSCameraUsageDescription<\/key>\s*<string>[^<]*only when you choose/);
+  assert.doesNotMatch(SWIFT, /AVCapture|UIImagePickerController|CLLocationManager|CNContact/, 'the plugin itself never touches the camera, location or contacts');
 });
 
 test('the permission is asked for only when the person taps, never on load', () => {

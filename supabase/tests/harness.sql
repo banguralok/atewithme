@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:efd0ebbdbfbd7df0'::text $k$;
+language sql immutable as $k$ select 'sha256:95a38308d909e3b6'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -2048,6 +2048,8 @@ begin
         perform set_config('request.jwt.claims', '', true);
         perform set_config('request.jwt.claim.sub', '', true);
         insert into auth.users (id) values (x1), (x2), (x3);
+        -- an earlier block lowers the Want to Try limit to two an hour to test it; these checks add more, so lift it (like the blocks after it do)
+        update public.rate_limits set per_hour = 1000, per_day = 10000 where key = 'wishlist';
         v_utc := extract(hour from now() at time zone 'UTC')::integer;
         v_off := ((12 - v_utc + 12) % 24 + 24) % 24 - 12;           -- offset that makes the local hour 12
         v_noon := case when v_off = 0 then 'UTC' when v_off > 0 then 'Etc/GMT-' || v_off else 'Etc/GMT+' || (-v_off) end;
@@ -2059,7 +2061,8 @@ begin
         perform test_harness.as_user(x3, 'authenticated', format($q$select public.set_notification_prefs(true, true, true, false, 21, 8, %L)::text$q$, v_early));
         perform test_harness.as_user(x1, 'authenticated', format($q$select public.register_push_device('web', %L, 'BPkey', 'authsecret', %L)::text$q$, v_web, v_noon));
 
-        -- setting a date
+        -- setting a date. (A check that reads, as plain SQL, a row written earlier in the same expression would not see it, so each
+        -- write-then-read is its own statement, as in the 054 block.)
         v_rep := v_rep
           || test_harness.line('067: a person adds an item with a date', test_harness.as_user(x1, 'authenticated',
                format($q$with i as (insert into public.wishlist (id, owner_id, title, remind_on) values (%L, %L, 'Soup of the day', %L) returning 1) select count(*)::text from i$q$, xa, x1, v_today)), '1')
@@ -2068,14 +2071,16 @@ begin
           || test_harness.line('067: a date that cannot be right is refused', test_harness.as_user(x1, 'authenticated',
                format($q$with i as (insert into public.wishlist (owner_id, title, remind_on) values (%L, 'Old', date '1999-05-05') returning 1) select count(*)::text from i$q$, x1)), 'ERR:23514')
           || test_harness.line('067: a person cannot say a reminder was already sent', test_harness.as_user(x1, 'authenticated',
-               format($q$with i as (insert into public.wishlist (id, owner_id, title, remind_on, remind_sent_at) values (%L, %L, 'Tomorrow soup', %L, now()) returning 1) select count(*)::text from i$q$, xb, x1, v_today + 1)), '1')
+               format($q$with i as (insert into public.wishlist (id, owner_id, title, remind_on, remind_sent_at) values (%L, %L, 'Tomorrow soup', %L, now()) returning 1) select count(*)::text from i$q$, xb, x1, v_today + 1)), '1');
+        v_rep := v_rep
           || test_harness.line('067: ...it is stored as not sent', (select (remind_sent_at is null)::text from public.wishlist where id = xb), 'true');
         insert into public.wishlist (id, owner_id, title, remind_on) values (xc, x1, 'Yesterday soup', v_today - 1), (xd, x1, 'Tried soup', v_today), (xe, x2, 'Paused soup', v_today);
         update public.wishlist set status = 'done' where id = xd;
         update public.profiles set account_paused = true where id = x2;
         insert into public.wishlist (id, owner_id, title, remind_on) values ('af100000-0000-4000-8000-000000000010', x3, 'Early soup', v_early_today);
 
-        -- the daily reminder
+        -- the daily reminder: run by the scheduler, so nobody is signed in
+        perform set_config('request.jwt.claims', '', true); perform set_config('request.jwt.claim.sub', '', true);
         v_n := public.generate_wish_reminders();
         v_rep := v_rep
           || test_harness.line('067: only the item that is due today, open, and on a live account makes a reminder', v_n::text, '1')
@@ -2083,22 +2088,32 @@ begin
           || test_harness.line('067: ...nobody else got one (not before 09:00 for them, not paused, not tried, not tomorrow, not yesterday)', (select count(*)::text from public.notifications where type = 'wish_due' and user_id <> x1), '0')
           || test_harness.line('067: the item is marked as reminded', (select (remind_sent_at is not null)::text from public.wishlist where id = xa), 'true')
           || test_harness.line('067: the message names the item for its owner', (select (message like '%Soup of the day%')::text from public.notifications where type = 'wish_due' and user_id = x1), 'true')
-          || test_harness.line('067: a second run on the same day makes nothing', public.generate_wish_reminders()::text, '0')
+          || test_harness.line('067: the reminder became one push that names nothing', (select count(*)::text || '/' || coalesce(min(category), '-') || '/' || (coalesce(min(body), '') like '%Soup%')::text || '/' || coalesce(min(url), '-')
+               from public.push_outbox where user_id = x1 and title = 'A reminder you set is due today'), '1/activity/false/wishlist.html');
+        v_got := public.generate_wish_reminders()::text;
+        v_rep := v_rep
+          || test_harness.line('067: a second run on the same day makes nothing', v_got, '0')
           || test_harness.line('067: the owner sees it, another person does not', test_harness.as_user(x1, 'authenticated', $q$select count(*)::text from public.notifications where type = 'wish_due'$q$) || '/' ||
                test_harness.as_user(x2, 'authenticated', $q$select count(*)::text from public.notifications where type = 'wish_due'$q$), '1/0')
-          || test_harness.line('067: the reminder became one push that names nothing', (select count(*)::text || '/' || coalesce(min(category), '-') || '/' || (coalesce(min(body), '') like '%Soup%')::text || '/' || coalesce(min(url), '-')
-               from public.push_outbox where user_id = x1 and title = 'A reminder you set is due today'), '1/activity/false/wishlist.html')
           || test_harness.line('067: a person cannot clear the "sent" mark', test_harness.as_user(x1, 'authenticated',
-               format($q$with u as (update public.wishlist set remind_sent_at = null where id = %L returning 1) select count(*)::text from u$q$, xa)), '1')
-          || test_harness.line('067: ...it is still there', (select (remind_sent_at is not null)::text from public.wishlist where id = xa), 'true')
-          || test_harness.line('067: changing the date makes the item due again', test_harness.as_user(x1, 'authenticated',
-               format($q$with u as (update public.wishlist set remind_on = %L where id = %L returning 1) select count(*)::text from u$q$, v_today + 2, xa)) || '/' ||
-               (select (remind_sent_at is null)::text from public.wishlist where id = xa), '1/true');
-        perform test_harness.as_user(x1, 'authenticated', format($q$with u as (update public.wishlist set remind_on = %L where id = %L returning 1) select count(*)::text from u$q$, v_today, xa));
+               format($q$with u as (update public.wishlist set remind_sent_at = null where id = %L returning 1) select count(*)::text from u$q$, xa)), '1');
         v_rep := v_rep
-          || test_harness.line('067: ...and it reminds again on the new day', public.generate_wish_reminders()::text || '/' || (select count(*)::text from public.notifications where type = 'wish_due' and user_id = x1), '1/2')
-          || test_harness.line('067: an item with its date cleared makes nothing', (select (
-               (select count(*) from (select 1 from public.wishlist where id = xf and remind_on is null) q) = 1)::text), 'true');
+          || test_harness.line('067: ...it is still there', (select (remind_sent_at is not null)::text from public.wishlist where id = xa), 'true');
+        v_got := test_harness.as_user(x1, 'authenticated',
+               format($q$with u as (update public.wishlist set remind_on = %L where id = %L returning 1) select count(*)::text from u$q$, v_today + 2, xa));
+        v_rep := v_rep
+          || test_harness.line('067: changing the date makes the item due again', v_got || '/' || (select (remind_sent_at is null)::text from public.wishlist where id = xa), '1/true');
+        perform test_harness.as_user(x1, 'authenticated', format($q$with u as (update public.wishlist set remind_on = %L where id = %L returning 1) select count(*)::text from u$q$, v_today, xa));
+        perform set_config('request.jwt.claims', '', true); perform set_config('request.jwt.claim.sub', '', true);
+        v_got := public.generate_wish_reminders()::text;
+        v_rep := v_rep
+          || test_harness.line('067: ...and it reminds again on the new day', v_got || '/' || (select count(*)::text from public.notifications where type = 'wish_due' and user_id = x1), '1/2');
+        v_got := test_harness.as_user(x1, 'authenticated',
+               format($q$with u as (update public.wishlist set remind_on = null where id = %L returning 1) select count(*)::text from u$q$, xa));
+        perform set_config('request.jwt.claims', '', true); perform set_config('request.jwt.claim.sub', '', true);
+        v_rep := v_rep
+          || test_harness.line('067: a person can clear the date again', v_got || '/' || (select (remind_on is null)::text from public.wishlist where id = xa), '1/true')
+          || test_harness.line('067: ...and an item with no date makes nothing', public.generate_wish_reminders()::text, '0');
 
         -- who can run it
         v_rep := v_rep
