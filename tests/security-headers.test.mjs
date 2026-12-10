@@ -133,7 +133,7 @@ test('outside scripts are pinned to an exact version and carry an integrity hash
 });
 
 test('the only outside addresses the code and pages use are the ones the policy allows', () => {
-  const allowed = new Set(['https://cdn.jsdelivr.net', SUPABASE, 'https://nominatim.openstreetmap.org', 'https://atewithme.netlify.app', 'http://www.w3.org']);
+  const allowed = new Set(['https://cdn.jsdelivr.net', SUPABASE, 'https://nominatim.openstreetmap.org', 'https://atewithme.netlify.app', 'https://atewithme.com', 'http://www.w3.org']);
   const origin = (u) => u.replace(/^(https?:\/\/[^/'"`\s)]+).*$/s, '$1');
   const files = [...htmlFiles(), ...readdirSync(new URL('../js/', import.meta.url)).filter((f) => f.endsWith('.js')).map((f) => `js/${f}`), 'css/style.css', 'css/fonts.css', 'manifest.json'];
   for (const file of files) {
