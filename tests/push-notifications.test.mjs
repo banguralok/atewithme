@@ -226,7 +226,12 @@ test('the card and its scripts are on the profile page, hidden until the script 
   assert.ok(at('push-config.js') > 0 && at('push-config.js') < at('push.js') && at('push.js') < at('notification-settings.js'));
   const sw = SW;
   for (const f of ['js/push.js', 'js/push-config.js', 'js/notification-settings.js']) assert.ok(sw.includes(`'${f}'`), f);
-  assert.match(read('js/push-config.js'), /vapidPublicKey: ''/, 'the public key stays empty until the keys are made');
+  const cfg = read('js/push-config.js');
+  const m = cfg.match(/vapidPublicKey: '([^']*)'/);
+  assert.ok(m, 'the config names a vapidPublicKey');
+  // empty (browsers are not offered notifications) or an uncompressed P-256 point: 65 bytes, starting 0x04, written as 87 URL-safe characters
+  assert.match(m[1], /^$|^B[A-Za-z0-9_-]{86}$/, 'the key is either empty or a public P-256 key (never the 43-character private half)');
+  assert.ok(!/private/i.test(cfg.replace(/the private half|private half/gi, '')), 'no private key text in the config');
 });
 
 test('the notifications page shows an on-this-day note like any other that opens a meal', () => {

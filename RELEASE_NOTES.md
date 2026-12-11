@@ -4,6 +4,26 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-12-11 (twenty-fifth release) — notifications can now be switched on in a browser
+
+### What changed for you
+- **Push notifications in a browser are available.** The Notifications section of Profile now offers "switch on push on this device" in a browser (Android Chrome, a desktop browser, or an iPhone once 8w/me is on its Home Screen). What you get, and which kinds you choose, is as described in the twenty-fourth release. Nothing is switched on for anyone unless they choose it.
+- **The iPhone app still needs its new build** from the App Store before it can receive notifications; the web version on a phone has what is here.
+
+### Under the hood
+- `js/push-config.js` now holds the public half of the browser key pair (a public key by design; the private half is only a secret on the `send-push` function, set by the owner in the Supabase dashboard). The `send-push` Edge Function (three files) was deployed to production, with JWT verification on; it answers 401 to a call without the scheduler's secret and 405 to anything but POST, which also shows that the browser push library loads with the keys. The `push_url` vault entry exists on both projects (the beta one had been set to the production address by mistake and was corrected before anything was queued).
+- `tests/push-notifications.test.mjs`: the key check now accepts an empty key or a well-formed public key, and refuses anything else.
+
+### Database
+- No database change in this release.
+
+### Known gaps, not changed in this release
+- **No push has been delivered to a real device yet.** The first one will come from a person switching it on in a browser; whether the browser push library delivers from Supabase's runtime is proven only up to its loading.
+- iPhone and Android app pushes need their own keys and builds (Apple key set up by the owner; Android needs a Firebase project).
+- Everything listed under the twenty-fourth release's known gaps still stands.
+
+---
+
 ## 2026-12-10 (twenty-fourth release) — a reminder day on Want to Try, "Plan it" fills one in, notifications on your phone, shared cards say atewithme.com, and the photo controls line up
 
 ### What changed for you
