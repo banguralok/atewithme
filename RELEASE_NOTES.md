@@ -4,6 +4,36 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-12-12 (twenty-sixth release) — Explore stops the page behind it from scrolling, the home page says the app is on the App Store, and the Here button's location permission
+
+Not deployed yet: the web part goes out when the owner says push; the location permission needs the new iPhone build (version 1.0.1).
+
+### What changed for you
+- **Explore no longer lets the page scroll behind it.** After tapping Explore the menu opened but the page underneath still scrolled with your finger. While the menu is open the page now stays still, and it moves again when the menu closes.
+- **The home page says the iPhone app is on the App Store.** A "Get the iPhone app" link opens the App Store page, and on a computer there is also a QR code to scan with an iPhone camera. Neither shows on a phone's browser (the link does) or inside the app itself.
+- **Here (finding where you are) in the iPhone app.** The first iPhone app (version 1.0) never asked for permission to use your location, so the Here button waited 20 seconds and then failed. That cannot be fixed inside that version. It now says at once that this version cannot use your location yet and to type the place. The next iPhone version asks for location permission (only when you tap Here, never in the background) and Android's app declares the same.
+- **If you deny location in the app**, the message now points to the app's own settings (Settings, 8w/me, Location), not to Safari's.
+
+### Under the hood
+- `css/style.css`: `html:has(.explore-pop:popover-open)` (and its body) get `overflow: hidden`; the popover has `overscroll-behavior: contain`. The stylesheet is asked for as `?v=23` on every page.
+- `js/capture.js` (asked for as `?v=6`): `locationUnavailableInThisApp()` reads the app's build number through Capacitor's App plugin and answers at once for the iPhone app's build 1; anything unknown means "ask as before". `geoFailureMessage` has an in-app branch for a denied permission.
+- `ios/App/App/Info.plist`: `NSLocationWhenInUseUsageDescription`. `android/app/src/main/AndroidManifest.xml`: `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`. Neither takes effect until a new build.
+- `index.html`, `js/index-gate.js` (`?v=4`), `icons/app-store-qr.svg`: the App Store block. The QR code was made on this Mac with Apple's CoreImage generator and decoded back to the exact address; no outside QR service is used or loaded.
+- Tests: `tests/app-feedback-fixes.test.mjs` (7 tests, each broken on purpose and caught). Three older guard tests were changed deliberately: the photo-feature tests no longer forbid the location text and the coarse and fine location permissions (the photo search itself still touches no location), the policy test allows a link to apps.apple.com, and the one HTML-writing line in `locate` was re-read and re-reviewed. Suite: 870 pass, 0 fail, 1 skipped.
+
+### Database
+- No database change in this release.
+
+### Known gaps, not changed in this release
+- **After sign-up, the confirmation link opens the website, not the app.** Not fixed. The email link is Supabase's own address and then redirects, and iPhone decides by the address that was tapped, so a link on atewithme.com would not catch it. It needs a changed confirmation email, a page that verifies the token, an app-site association file and the Associated Domains entitlement in the new build.
+- **A scroll animation that overlays another page** (same feedback): no way to reproduce it yet; waiting for screenshots and the page name.
+- **Typing an address and having it fetched from a map**: not built; a new feature (see audit 18.90).
+- **The permission itself needs a new iPhone build** (1.0.1, build 2 or later). App Privacy must gain a Location row and the Privacy Policy wording must be read against it before that build is submitted.
+- **Not seen on a real iPhone:** the Explore lock (proven in Chrome only) and the location behaviour.
+- Everything listed under the twenty-fifth release's known gaps still stands.
+
+---
+
 ## 2026-12-11 (twenty-fifth release) — notifications can now be switched on in a browser
 
 ### What changed for you

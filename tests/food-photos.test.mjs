@@ -145,7 +145,9 @@ test('the promise holds on the iPhone too: Apple\'s on-device classifier, no net
   assert.match(plist, /NSPhotoLibraryUsageDescription/);
   // The photo search never uses the camera, location or contacts. The camera text exists only because the photo picker offers "Take Photo"
   // when a person adds a photo by hand, and App Review needs the words; it must say the camera is used only when the person chooses.
-  assert.doesNotMatch(plist, /NSLocationWhenInUseUsageDescription|NSContactsUsageDescription/);
+  assert.doesNotMatch(plist, /NSContactsUsageDescription/);
+  // 2026-12-12: location text added for the entry editor's Here button only (tests/app-feedback-fixes.test.mjs); the photo search above still never uses it
+  assert.match(plist, /NSLocationWhenInUseUsageDescription<\/key>\s*<string>[^<]*only when you tap Here/);
   assert.match(plist, /NSCameraUsageDescription<\/key>\s*<string>[^<]*only when you choose/);
   assert.doesNotMatch(SWIFT, /AVCapture|UIImagePickerController|CLLocationManager|CNContact/, 'the plugin itself never touches the camera, location or contacts');
 });
@@ -161,7 +163,7 @@ test('the app declares exactly the photo permissions it needs and registers the 
     assert.match(MANIFEST, new RegExp(`android\\.permission\\.${p}"`));
   }
   assert.match(MANIFEST, /READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/, 'the old storage permission only on old Android');
-  assert.doesNotMatch(MANIFEST, /MANAGE_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_VIDEO|READ_MEDIA_AUDIO|CAMERA|RECORD_AUDIO|ACCESS_FINE_LOCATION|READ_CONTACTS/);
+  assert.doesNotMatch(MANIFEST, /MANAGE_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|READ_MEDIA_VIDEO|READ_MEDIA_AUDIO|CAMERA|RECORD_AUDIO|ACCESS_BACKGROUND_LOCATION|READ_CONTACTS/);  // coarse and fine location are declared for the Here button only (2026-12-12)
   assert.match(MAIN, /registerPlugin\(FoodPhotosPlugin\.class\);\s*\n\s*super\.onCreate/, 'registered before the bridge starts');
 });
 

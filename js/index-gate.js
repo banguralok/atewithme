@@ -59,3 +59,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       cta.textContent = label;
     });
 });
+
+// "Now on the App Store" (and its QR code) is for people on the website. Inside the app itself it is noise.
+(() => {
+  const native = typeof window.Capacitor !== 'undefined' && typeof window.Capacitor.isNativePlatform === 'function'
+    && window.Capacitor.isNativePlatform();
+  const block = document.getElementById('lp-store');
+  if (native && block) block.remove();
+})();

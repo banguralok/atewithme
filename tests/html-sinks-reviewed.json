@@ -1,11 +1,12 @@
 {
   "capture.js#locate#btn.innerHTML": {
-    "reason": "Puts back the button's own earlier markup (original = btn.innerHTML read just before it was replaced by plain text); no outside text.",
+    "reason": "Puts back the button's own earlier markup (original = btn.innerHTML read just before it was replaced by plain text); no outside text. Re-read 2026-12-12 after the function gained an early return for build 1 of the iPhone app; those lines are unchanged.",
     "hashes": [
       "cf0a99ec0d4f",
       "9cf9317367c3",
       "8285f1145f90",
-      "ebdee8f27bad"
+      "ebdee8f27bad",
+      "e89b2c9ac6b8"
     ]
   },
   "dedupe.js#(callback)#counts[n]": {
