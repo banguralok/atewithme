@@ -81,6 +81,13 @@ test('iPhone side: the system picker, registered, in the project, and no permiss
   assert.match(swift, /CNContactPickerViewController\(\)/, "iOS's own picker");
   assert.match(swift, /jsName = "ContactsPicker"/);
   assert.doesNotMatch(swift, /CNContactStore|requestAccess|unifiedContacts|enumerateContacts|URLSession|URLRequest/, 'no address-book access, no network');
+  // iOS picks single or multiple choice by which delegate method EXISTS: a delegate with the "several" method never gets the "one"
+  // callback, so single choice ("Share with") would never answer. Each mode must be its own class with only its own method.
+  const single = swift.slice(swift.indexOf('class SinglePickerDelegate'), swift.indexOf('class MultiPickerDelegate'));
+  const multi = swift.slice(swift.indexOf('class MultiPickerDelegate'));
+  assert.ok(single.includes('didSelect contact: CNContact') && !/\[CNContact\]/.test(single), 'single choice: only the one-contact method');
+  assert.ok(multi.includes('didSelect contacts: [CNContact]') && !/didSelect contact: CNContact/.test(multi), 'multiple choice: only the several-contacts method');
+  assert.match(swift, /multiple \? MultiPickerDelegate\(done: done\) : SinglePickerDelegate\(done: done\)/);
   assert.match(swift, /phoneNumbers\.first/); assert.match(swift, /emailAddresses\.first/);
   assert.doesNotMatch(swift, /birthday|postalAddresses|note\b|imageData|socialProfiles|urlAddresses|relations/, 'only name, phone and email are read');
   assert.match(read('ios/App/App/MainViewController.swift'), /registerPluginInstance\(ContactsPickerPlugin\(\)\)/);

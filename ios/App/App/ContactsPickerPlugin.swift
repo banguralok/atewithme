@@ -19,8 +19,8 @@ public class ContactsPickerPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "pick", returnType: CAPPluginReturnPromise),
     ]
 
-    // The picker's delegate is only weakly held by the picker, so it is kept here until the picker is done.
-    private var active: PickerDelegate?
+    // The picker only holds its delegate weakly, so it is kept here until the picker is done.
+    private var active: PickerDelegateBase?
 
     @objc func pick(_ call: CAPPluginCall) {
         let multiple = call.getBool("multiple") ?? false
@@ -29,51 +29,46 @@ public class ContactsPickerPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.reject("unavailable")
                 return
             }
-            if self.active != nil {   // one picker at a time
-                call.resolve(["contacts": []])
-                return
+            if let old = self.active {
+                if host.presentedViewController is CNContactPickerViewController {   // one picker at a time
+                    call.resolve(["contacts": []])
+                    return
+                }
+                old.abandon()   // its picker is gone without having said so: answer its call (empty) and carry on
             }
-            let picker = CNContactPickerViewController()
-            let delegate = PickerDelegate(multiple: multiple) { [weak self] contacts in
+            let done: ([JSObject]) -> Void = { [weak self] contacts in
                 self?.active = nil
                 call.resolve(["contacts": contacts])
             }
+            let delegate: PickerDelegateBase = multiple ? MultiPickerDelegate(done: done) : SinglePickerDelegate(done: done)
             self.active = delegate
-            picker.delegate = delegate
+            let picker = CNContactPickerViewController()
+            picker.delegate = delegate as? CNContactPickerDelegate
             host.present(picker, animated: true)
         }
     }
 }
 
-/// Answers for one picker: the people tapped, or none when it is cancelled. Single and multiple choice are different delegate methods,
-/// and implementing the "several" one is what makes the picker allow several, so each mode answers through its own method.
-private final class PickerDelegate: NSObject, CNContactPickerDelegate {
-    private let multiple: Bool
+/// Answers for one picker: the people tapped, or none when it is cancelled.
+///
+/// iOS decides single or several choice by WHICH delegate method exists: a delegate that has the "several" method puts the picker in
+/// multiple-choice mode and the "one" method is then never called. So the two modes are two separate classes, each with only its own
+/// method; one class with both would never answer a single choice (the "Share with" path).
+private class PickerDelegateBase: NSObject {
     private let done: ([JSObject]) -> Void
     private var finished = false
 
-    init(multiple: Bool, done: @escaping ([JSObject]) -> Void) {
-        self.multiple = multiple
+    init(done: @escaping ([JSObject]) -> Void) {
         self.done = done
     }
 
-    private func finish(_ contacts: [CNContact]) {
+    fileprivate func finish(_ contacts: [CNContact]) {
         guard !finished else { return }
         finished = true
-        done(contacts.map(Self.describe))
+        done(contacts.map(PickerDelegateBase.describe))
     }
 
-    func contactPicker(_ picker: CNContactPickerViewController, didSelect contact: CNContact) {
-        if !multiple { finish([contact]) }
-    }
-
-    func contactPicker(_ picker: CNContactPickerViewController, didSelect contacts: [CNContact]) {
-        if multiple { finish(contacts) }
-    }
-
-    func contactPickerDidCancel(_ picker: CNContactPickerViewController) {
-        finish([])
-    }
+    fileprivate func abandon() { finish([]) }
 
     private static func describe(_ contact: CNContact) -> JSObject {
         var out: JSObject = [:]
@@ -81,5 +76,25 @@ private final class PickerDelegate: NSObject, CNContactPickerDelegate {
         out["tel"] = contact.phoneNumbers.first?.value.stringValue ?? ""
         out["email"] = (contact.emailAddresses.first?.value as String?) ?? ""
         return out
+    }
+}
+
+private final class SinglePickerDelegate: PickerDelegateBase, CNContactPickerDelegate {
+    func contactPicker(_ picker: CNContactPickerViewController, didSelect contact: CNContact) {
+        finish([contact])
+    }
+
+    func contactPickerDidCancel(_ picker: CNContactPickerViewController) {
+        finish([])
+    }
+}
+
+private final class MultiPickerDelegate: PickerDelegateBase, CNContactPickerDelegate {
+    func contactPicker(_ picker: CNContactPickerViewController, didSelect contacts: [CNContact]) {
+        finish(contacts)
+    }
+
+    func contactPickerDidCancel(_ picker: CNContactPickerViewController) {
+        finish([])
     }
 }
