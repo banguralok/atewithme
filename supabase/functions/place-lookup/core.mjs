@@ -8,7 +8,9 @@
 //
 // What it does, in order, for every call (all answers are HTTP 200 with an {ok, ...} envelope, like the AI proxy):
 //   1. kill switch: PLACES_ENABLED=false answers "paused" without touching anything;
-//   2. size cap and shape: only {lat, lon, provider?} gets through, with a real position;
+//   2. size cap and shape: only {lat, lon, provider?} (the Here look-up: the nearest food place) or {query, lat?, lon?, provider?} (a
+//      typed "Search maps": up to MAX_SEARCH_RESULTS places) gets through, with a real position or a 3 to 80 character query. A typed
+//      search uses the same allowance: one tap is one slot;
 //   3. if neither Apple nor Google is set up (no secrets) it says so BEFORE counting anything, and the app falls back to OpenStreetMap;
 //   4. the per-person limit: place_take_slot() (migration 066) counts the look-up against the signed-in person, using THEIR token;
 //   5. only then the provider call(s), each with a timeout: the preferred one first (the app says apple or google by the device),
