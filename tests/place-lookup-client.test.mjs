@@ -37,7 +37,7 @@ function world({ invoke, userAgent = 'Mozilla/5.0 (Linux; Android 14) Chrome/130
   }
   vm.runInContext(`${GEO_JS}\nthis.lookup = reverseGeocodeLookup; this.provider = placeProviderForDevice; this.shape = geocodeShapeFromPlace;
     this.nameOf = placeNameFromGeocode; this.addrOf = shortAddressFromGeocode; this.cityOf = cityFromGeocode; this.countryOf = countryFromGeocode;
-    this.contextOf = inferPlaceContext;`, ctx);
+    this.contextOf = inferPlaceContext; this.search = searchPlacesFromServer;`, ctx);
   return { ctx, fetchCalls, invokeCalls, pending };
 }
 const reply = (data) => () => Promise.resolve({ data, error: null });
@@ -153,4 +153,49 @@ test('the editor tells the person when their look-ups are used up, and still kee
   assert.match(body, /err\.code === 'PLACE_CAP'[\s\S]*used today's place look-ups/);
   assert.match(body, /entry\.coords = coords; entry\.placeAddress = `\$\{lat\.toFixed\(5\)\}, \$\{lon\.toFixed\(5\)\}`/);
   assert.match(body, /if \(options\.quiet\) return false;[\s\S]*PLACE_CAP/, 'a photo\'s place used automatically stays silent');
+});
+
+// ---------- typed search ----------
+test('search: sends the words, the device\'s provider and (when known) the position to the function, and never touches OpenStreetMap', async () => {
+  const w = world({ invoke: reply({ ok: true, provider: 'google', places: [PLACE, { name: '' }, null] }) });
+  const found = plain(await w.ctx.search('  Dean street works ', { lat: 19.076, lon: 72.8777 }));
+  assert.deepEqual(w.invokeCalls, [{ name: 'place-lookup', body: { query: 'Dean street works', provider: 'google', lat: 19.076, lon: 72.8777 } }]);
+  assert.equal(w.fetchCalls.length, 0, 'what was typed is not sent to OpenStreetMap');
+  assert.equal(found.status, 'ok');
+  assert.deepEqual(found.places.map((p) => p.name), ['Biryani House'], 'entries without a name are dropped');
+  const noPlace = world({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)', invoke: reply({ ok: true, provider: 'apple', places: [] }) });
+  const empty = plain(await noPlace.ctx.search('zzzzqqq', null));
+  assert.deepEqual(noPlace.invokeCalls[0].body, { query: 'zzzzqqq', provider: 'apple' }, 'no position, none sent');
+  assert.deepEqual(empty, { status: 'ok', places: [], provider: 'apple' });
+});
+
+test('search: too short, too long, no client and every failure come back as a plain status, nothing is asked or thrown', async () => {
+  for (const text of ['', 'ab', '   a ', 'x'.repeat(81), null, undefined]) {
+    const w = world({ invoke: reply({ ok: true, places: [] }) });
+    assert.deepEqual(plain(await w.ctx.search(text)), { status: 'unavailable' }, String(text).slice(0, 10));
+    assert.equal(w.invokeCalls.length, 0);
+  }
+  assert.deepEqual(plain(await world({ noClient: true }).ctx.search('Dean street')), { status: 'unavailable' });
+  assert.deepEqual(plain(await world({ invoke: reply({ ok: false, reason: 'daily_cap' }) }).ctx.search('Dean street')), { status: 'cap' });
+  for (const invoke of [reply({ ok: false, reason: 'unavailable' }), reply({ ok: false, reason: 'not_configured' }), reply(null), () => Promise.resolve({ data: null, error: new Error('x') }), () => { throw new Error('boom'); }]) {
+    assert.deepEqual(plain(await world({ invoke }).ctx.search('Dean street')), { status: 'unavailable' });
+  }
+  const slow = world({ invoke: () => new Promise(() => {}) });
+  const pending = slow.ctx.search('Dean street');
+  slow.pending.forEach((fire) => fire());
+  assert.deepEqual(plain(await pending), { status: 'unavailable' }, 'an answer that never comes does not leave the button spinning');
+  assert.equal(slow.fetchCalls.length, 0);
+});
+
+test('the Where sheet: a Search maps button that costs nothing until it is tapped, matches that fill the place, and plain messages', () => {
+  const sheet = CAPTURE_JS.slice(CAPTURE_JS.indexOf("makeSheet('where'"), CAPTURE_JS.indexOf("makeSheet('who'"));
+  assert.match(sheet, /id="wh-search" hidden/, 'hidden until three letters are typed');
+  assert.match(sheet, /\$\('wh-name'\)\.value\.trim\(\)\.length < 3/);
+  assert.match(sheet, /\$\('wh-search'\)\.addEventListener\('click'/);
+  assert.equal((sheet.match(/searchPlacesFromServer\(/g) || []).length, 1, 'only the button asks; typing never does');
+  assert.match(sheet, /searchPlacesFromServer\(\$\('wh-name'\)\.value, entry\.coords\)/);
+  assert.match(sheet, /entry\.placeSource = 'manual'/, 'a value the database accepts');
+  assert.match(sheet, /name\.textContent = place\.name/, 'a place name from outside is written as text, never as markup');
+  assert.match(sheet, /today's place look-ups/);
+  assert.doesNotMatch(sheet.slice(sheet.indexOf('// ---------- search maps')), /innerHTML/, 'built with DOM calls only');
 });

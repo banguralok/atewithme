@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   handleRequest, shapeProblem, providerOrder, normalizeApple, normalizeGoogle, distanceMeters, pemToDer, appleSignedToken,
-  resetCaches, NEARBY_METERS,
+  resetCaches, NEARBY_METERS, searchShapeProblem, normalizeAppleSearch, normalizeGoogleSearch, MAX_SEARCH_RESULTS, MAX_QUERY_CHARS,
 } from '../supabase/functions/place-lookup/core.mjs';
 
 const SUPA = 'https://proj.supabase.co';
@@ -344,4 +344,99 @@ test('the normalisers survive junk', () => {
     assert.equal(normalizeApple(junk, LAT, LON), null);
     assert.equal(normalizeGoogle(junk, LAT, LON), null);
   }
+});
+
+// ---------- typed search (first outside user's feedback, 2026-12-12: "when I write my address it should fetch from the map") ----------
+test('search shape: 3 to 80 plain characters, a position only as a pair, and nothing else', () => {
+  assert.equal(shapeProblem({ query: 'Dean street works' }), null);
+  assert.equal(shapeProblem({ query: 'Dean street works', lat: LAT, lon: LON, provider: 'apple' }), null);
+  for (const bad of [{ query: 'ab' }, { query: '   a  ' }, { query: 'x'.repeat(MAX_QUERY_CHARS + 1) }, { query: 5 }, { query: null }, { query: ['a', 'b', 'c'] },
+    { query: 'good one', lat: LAT }, { query: 'good one', lon: LON }, { query: 'good one', lat: 'x', lon: 'y' }, { query: 'good one', lat: 99, lon: 0 },
+    { query: 'good one', provider: 'bing' }, { query: 'good one', extra: 1 }, { query: 'line\nbreak' }, { query: 'nul\u0000byte' }]) {
+    assert.ok(shapeProblem(bad), `refused: ${JSON.stringify(bad).slice(0, 60)}`);
+  }
+  assert.equal(searchShapeProblem({ query: 'Dean street works', lat: LAT, lon: LON }), null);
+  assert.equal(shapeProblem({ lat: LAT, lon: LON }), null, 'the Here look-up is unchanged');
+});
+
+test('a search that is refused is never counted and no provider is asked', async () => {
+  const { out, fetch } = await call({ query: 'ab' });
+  assert.deepEqual(out, { ok: false, reason: 'bad_request' });
+  assert.equal(fetch.calls.length, 0);
+});
+
+test('Apple search: signs in, asks for the typed text near the person, returns up to five named places, counts one look-up', async () => {
+  const k = await appleKey();
+  const env = makeEnv({ APPLE_MAPS_TEAM_ID: 'T', APPLE_MAPS_KEY_ID: 'K', APPLE_MAPS_PRIVATE_KEY: k.pem });
+  const results = Array.from({ length: 7 }, (_, i) => appleResult(`Dean ${i}`, near(0.001 * (i + 1), 0)));
+  results.splice(2, 0, { name: '', coordinate: near(0, 0) }, { name: 'No position' });
+  const { out, fetch } = await call({ query: 'Dean street works', lat: LAT, lon: LON, provider: 'apple' }, { env, routes: { appleSearch: () => new Response(JSON.stringify({ results })) } });
+  const search = fetch.calls.find((c) => c.url.startsWith('https://maps-api.apple.com/v1/search'));
+  const q = new URL(search.url).searchParams;
+  assert.equal(q.get('q'), 'Dean street works');
+  assert.equal(q.get('searchLocation'), `${LAT},${LON}`);
+  assert.equal(q.get('resultTypeFilter'), null, 'any kind of place, not only restaurants: the person may be typing an address');
+  assert.equal(search.init.headers.Authorization, 'Bearer apple-access-1');
+  assert.equal(out.ok, true); assert.equal(out.provider, 'apple');
+  assert.equal(out.places.length, MAX_SEARCH_RESULTS);
+  assert.deepEqual(out.places.map((p) => p.name), ['Dean 0', 'Dean 1', 'Dean 2', 'Dean 3', 'Dean 4'], 'junk entries skipped, order kept');
+  assert.equal(out.places[0].city, 'Mumbai');
+  assert.ok(Number.isFinite(out.places[0].distance_m));
+  assert.equal(fetch.calls.filter((c) => c.url.endsWith('/rest/v1/rpc/place_take_slot')).length, 1, 'one search is one look-up');
+});
+
+test('Apple search without a position: no searchLocation is sent and no distance is claimed', async () => {
+  const k = await appleKey();
+  const env = makeEnv({ APPLE_MAPS_TEAM_ID: 'T', APPLE_MAPS_KEY_ID: 'K', APPLE_MAPS_PRIVATE_KEY: k.pem });
+  const { out, fetch } = await call({ query: 'Dean street works', provider: 'apple' }, { env });
+  const q = new URL(fetch.calls.find((c) => c.url.startsWith('https://maps-api.apple.com/v1/search')).url).searchParams;
+  assert.equal(q.get('searchLocation'), null);
+  assert.equal(out.places[0].distance_m, null);
+});
+
+test('Google search: the key in a header, the text and a bias towards the person in the body, five at most', async () => {
+  const places = Array.from({ length: 8 }, (_, i) => googlePlace(`Place ${i}`, near(0.001 * i, 0)));
+  const { out, fetch } = await call({ query: 'Dean street works', lat: LAT, lon: LON, provider: 'google' }, { routes: { google: () => new Response(JSON.stringify({ places })) } });
+  const g = fetch.calls.find((c) => c.url.startsWith('https://places.googleapis.com/'));
+  assert.equal(g.url, 'https://places.googleapis.com/v1/places:searchText');
+  assert.ok(!g.url.includes('google-secret-key-XYZ') && !g.url.includes('Dean'), 'neither the key nor the typed text is in the address');
+  assert.equal(g.init.headers['X-Goog-Api-Key'], 'google-secret-key-XYZ');
+  const sent = JSON.parse(g.init.body);
+  assert.equal(sent.textQuery, 'Dean street works');
+  assert.equal(sent.maxResultCount, MAX_SEARCH_RESULTS);
+  assert.deepEqual(sent.locationBias.circle.center, { latitude: LAT, longitude: LON });
+  assert.equal(out.places.length, MAX_SEARCH_RESULTS);
+  assert.equal(out.places[0].name, 'Place 0');
+  assert.equal(out.places[0].cuisine, 'indian');
+});
+
+test('a search that matches nothing is an answer (an empty list), not an error, and the other provider is not asked', async () => {
+  const k = await appleKey();
+  const env = makeEnv({ APPLE_MAPS_TEAM_ID: 'T', APPLE_MAPS_KEY_ID: 'K', APPLE_MAPS_PRIVATE_KEY: k.pem });
+  const { out, fetch } = await call({ query: 'zzzzqqq', provider: 'apple' }, { env, routes: { appleSearch: () => new Response(JSON.stringify({ results: [] })) } });
+  assert.deepEqual(out, { ok: true, provider: 'apple', places: [] });
+  assert.ok(!fetch.calls.some((c) => c.url.startsWith('https://places.googleapis.com/')));
+});
+
+test('a search obeys the same allowance and the same failures as the Here look-up', async () => {
+  const capped = await call({ query: 'Dean street works', provider: 'google' }, { routes: { slot: () => new Response(JSON.stringify({ ok: false })) } });
+  assert.deepEqual(capped.out, { ok: false, reason: 'daily_cap' });
+  assert.ok(!capped.fetch.calls.some((c) => c.url.startsWith('https://places.googleapis.com/')), 'nothing is spent over the limit');
+  const unchecked = await call({ query: 'Dean street works', provider: 'google' }, { routes: { slot: () => new Response('nope', { status: 500 }) } });
+  assert.equal(unchecked.out.reason, 'usage_check_failed');
+  const none = await call({ query: 'Dean street works' }, { env: (n) => ({ SUPABASE_URL: SUPA, SUPABASE_ANON_KEY: 'k' })[n] });
+  assert.equal(none.out.reason, 'not_configured');
+  assert.ok(!none.fetch.calls.some((c) => c.url.endsWith('place_take_slot')), 'unconfigured: nothing counted');
+  const down = await call({ query: 'Dean street works', provider: 'google' }, { routes: { google: () => new Response('boom', { status: 503 }) } });
+  assert.equal(down.out.reason, 'unavailable');
+  assert.ok(!JSON.stringify(down.out).includes('Dean street works'), 'the typed text is never echoed into an error');
+  const paused = await call({ query: 'Dean street works' }, { env: makeEnv({ PLACES_ENABLED: 'false' }) });
+  assert.equal(paused.out.reason, 'paused');
+});
+
+test('the search normalisers survive junk', () => {
+  assert.deepEqual(normalizeAppleSearch(null, 1, 2), []);
+  assert.deepEqual(normalizeAppleSearch({ results: [null, 3, {}, { name: 'x' }] }, 1, 2), []);
+  assert.deepEqual(normalizeGoogleSearch({ places: [null, {}, { displayName: { text: 'x' } }] }, 1, 2), []);
+  assert.deepEqual(normalizeGoogleSearch(undefined), []);
 });

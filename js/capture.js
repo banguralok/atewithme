@@ -1035,7 +1035,9 @@ document.addEventListener('atewithme:ready', async () => {
   makeSheet('where', 'Where', 'Where did it happen?', `
     <div class="field-group"><label class="field-label" for="wh-name">The place</label>
       <input id="wh-name" class="text-input" type="text" maxlength="200" list="wh-list" placeholder="e.g. Dhaba, or Mom's kitchen" autocomplete="off"><datalist id="wh-list"></datalist>
-      <p class="field-sublabel" style="margin-top:10px">Where the food came from — even if you're writing this later, somewhere else.</p></div>
+      <p class="field-sublabel" style="margin-top:10px">Where the food came from — even if you're writing this later, somewhere else.</p>
+      <div class="geo-row" style="margin-top:8px"><button type="button" class="btn-geo" id="wh-search" hidden>${svg('pin')} Search maps</button><span class="geo-status" id="wh-search-status" role="status"></span></div>
+      <div id="wh-results" class="wh-results" hidden></div></div>
     <div class="geo-row"><button type="button" class="btn-geo" id="wh-geo">${svg('pin')} Use my current location</button><span class="geo-status" id="wh-geo-status"></span></div>
     <div id="wh-history" hidden>
       <p class="field-sublabel" id="wh-visit"></p>
@@ -1061,6 +1063,7 @@ document.addEventListener('atewithme:ready', async () => {
   async function whereRender() {
     await getAllEntries();
     $('wh-name').value = entry.placeName || '';
+    clearSearchResults(); syncSearchButton();
     $('wh-list').innerHTML = recentPlaces(30).map((p) => `<option value="${esc(p)}"></option>`).join('');
     $('wh-addr').value = entry.placeAddress || '';
     $('wh-addr-wrap').hidden = !entry.placeAddress; $('wh-addr-on').hidden = !!entry.placeAddress;
@@ -1098,6 +1101,55 @@ document.addEventListener('atewithme:ready', async () => {
     if (known && !touched.has('placeType') && !entry.placeType) { entry.placeType = known.placeType; auto.add('placeType'); placeTypes.render(); }
     suggestMaker();
     afterSheetChange(); clearTimeout(lookupTimer); lookupTimer = setTimeout(lookupHistory, 500);
+  });
+  // ---------- search maps ----------
+  // Typing a place or an address and tapping "Search maps" lists up to five matches from Apple Maps or Google Maps (the same service, and
+  // the same daily allowance, as the Here button). Tapping one fills in the name, address, city, country and position. Nothing is sent
+  // until the button is tapped, so typing never costs a look-up; the typed words are sent only then, to name matches, and are not kept.
+  function clearSearchResults() { $('wh-results').replaceChildren(); $('wh-results').hidden = true; $('wh-search-status').textContent = ''; }
+  function syncSearchButton() { $('wh-search').hidden = $('wh-name').value.trim().length < 3; }
+  $('wh-name').addEventListener('input', () => { syncSearchButton(); clearSearchResults(); });
+  function pickSearchResult(place, provider) {
+    const data = geocodeShapeFromPlace(place, provider);
+    const coords = Number.isFinite(place.lat) && Number.isFinite(place.lon) ? { lat: place.lat, lon: place.lon } : null;
+    const context = inferPlaceContext(data, coords);
+    if (coords) entry.coords = coords;
+    entry.placeSource = 'manual';
+    entry.city = cityFromGeocode(data) || entry.city; entry.country = countryFromGeocode(data) || entry.country;
+    entry.placeName = placeNameFromGeocode(data) || place.name;
+    auto.add('placeName'); touched.delete('placeName');
+    entry.placeAddress = shortAddressFromGeocode(data) || entry.placeAddress;
+    if (context.placeType && !touched.has('placeType')) entry.placeType = context.placeType;
+    if (context.cuisine && !entry.cuisine) { entry.cuisine = context.cuisine; auto.add('cuisine'); }
+    suggestMaker();
+    $('wh-name').value = entry.placeName;
+    $('wh-addr').value = entry.placeAddress || '';
+    $('wh-addr-wrap').hidden = !entry.placeAddress; $('wh-addr-on').hidden = !!entry.placeAddress;
+    clearSearchResults();
+    $('wh-search-status').textContent = `📍 ${entry.placeName}`;
+    afterSheetChange();
+    placeTypes.render();
+    lookupHistory();
+  }
+  $('wh-search').addEventListener('click', async () => {
+    const b = $('wh-search'); const status = $('wh-search-status');
+    b.disabled = true; status.textContent = 'Searching…'; $('wh-results').replaceChildren(); $('wh-results').hidden = true;
+    const found = await searchPlacesFromServer($('wh-name').value, entry.coords);
+    b.disabled = false;
+    if (found.status === 'cap') { status.textContent = "You've used today's place look-ups. Type the place yourself, or try again tomorrow."; return; }
+    if (found.status !== 'ok') { status.textContent = "Couldn't search just now. Just type the place."; return; }
+    if (!found.places.length) { status.textContent = 'No match. Try the street or the area too, or keep what you typed.'; return; }
+    status.textContent = 'Tap the right one:';
+    found.places.forEach((place) => {
+      const row = document.createElement('button');
+      row.type = 'button'; row.className = 'wh-result';
+      const name = document.createElement('strong'); name.textContent = place.name;
+      const where = document.createElement('span'); where.textContent = place.address || [place.area, place.city].filter(Boolean).join(', ');
+      row.append(name, where);
+      row.addEventListener('click', () => pickSearchResult(place, found.provider));
+      $('wh-results').append(row);
+    });
+    $('wh-results').hidden = false;
   });
   $('wh-addr').addEventListener('input', () => { entry.placeAddress = $('wh-addr').value.trim() || null; entry.placeSource = 'manual'; afterSheetChange(false); });
   $('wh-addr-on').addEventListener('click', () => { $('wh-addr-wrap').hidden = false; $('wh-addr-on').hidden = true; $('wh-addr').focus(); });
