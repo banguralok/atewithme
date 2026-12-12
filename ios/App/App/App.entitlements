@@ -6,5 +6,11 @@
 	     with the production value automatically. Needs the Push Notifications capability on the App ID in the Apple developer account. -->
 	<key>aps-environment</key>
 	<string>development</string>
+	<!-- Universal links: a link to https://atewithme.com/confirm (the emailed confirmation link) opens the app, not Safari. The site side is
+	     .well-known/apple-app-site-association. Needs the Associated Domains capability on the App ID in the Apple developer account. -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:atewithme.com</string>
+	</array>
 </dict>
 </plist>

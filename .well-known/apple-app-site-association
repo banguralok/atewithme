@@ -1,0 +1,13 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["667KU3FY2P.com.alokbangur.atewithme"],
+        "components": [
+          { "/": "/confirm", "comment": "the emailed confirmation / sign-in link, with its token in the query" },
+          { "/": "/confirm.html" }
+        ]
+      }
+    ]
+  }
+}

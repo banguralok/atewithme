@@ -21,6 +21,7 @@ const PUBLIC = [
   /^manifest\.json$/, /^service-worker\.js$/, /^robots\.txt$/,
   /^RELEASE_NOTES\.md$/,                // written for the people who use the app
   /^\.well-known\/security\.txt$/,
+  /^\.well-known\/apple-app-site-association$/,   // Apple fetches it to learn which links open the app; public by design
   /^www\/index\.html$/,                 // the native shell's placeholder page
   /^netlify\.toml$/, /^_redirects$/, /^\.gitignore$/,   // configuration the host reads; reveals nothing secret
 ];
@@ -39,7 +40,7 @@ test('the blocking rules really are forced (a rule without the ! is ignored when
 test('nothing sensitive is in the intentionally public set', () => {
   const sensitive = /(audit|roadmap|vision|features|readme|claude|package|launch|guide|schema|migration|harness|\.sql$|\.tar|\.env|key|secret)/i;
   const publicFiles = tracked.filter((p) => PUBLIC.some((re) => re.test(p)) && !blocked(p));
-  const odd = publicFiles.filter((p) => sensitive.test(p) && !/^(js|css|icons|fonts)\//.test(p) && p !== 'RELEASE_NOTES.md' && p !== '.well-known/security.txt');
+  const odd = publicFiles.filter((p) => sensitive.test(p) && !/^(js|css|icons|fonts)\//.test(p) && p !== 'RELEASE_NOTES.md' && p !== '.well-known/security.txt' && p !== '.well-known/apple-app-site-association');
   assert.deepEqual(odd, []);
 });
 

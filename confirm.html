@@ -1,0 +1,47 @@
+<!--
+  confirm.html
+  Where the emailed "confirm your email" / sign-in / reset links land: they carry a one-time token (token_hash) and a type, this page
+  exchanges them for a session, then sends the person on. Because it is on atewithme.com, the iPhone app can open it (universal link:
+  .well-known/apple-app-site-association), so the person ends up signed in INSIDE the app rather than on the website in Safari.
+  Logic in confirm.js; the app-side handover in app-links.js.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
+<title>Confirming your email — 8w/me</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css?v=23">
+<script src="js/vendor/supabase-js-2.118.0.js" integrity="sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp"></script>
+</head>
+<body>
+
+<main class="wizard login">
+  <a class="login-brand" href="index.html" aria-label="8w/me home">
+    <img class="logo-light" src="icons/logo-sm.png" alt="8w/me" width="110" height="64">
+    <img class="logo-dark" src="icons/logo-dark-sm.png" alt="" aria-hidden="true" width="110" height="64">
+  </a>
+  <div class="wizard-card edge">
+    <p class="wizard-kicker">almost there</p>
+    <h1 id="confirm-title">Confirming your email…</h1>
+    <p class="wizard-help" id="confirm-help">One moment while we check your link.</p>
+    <p class="upload-status" id="confirm-status" role="status"></p>
+    <p class="field-sublabel" id="confirm-fallback" hidden style="margin-block-start: 18px;">
+      <a class="btn btn-primary" href="login.html">Go to sign in</a>
+    </p>
+    <p class="field-sublabel login-legal"><a href="terms.html">Terms</a> · <a href="privacy.html">Privacy Policy</a> · <a href="contact.html">Contact us</a></p>
+  </div>
+</main>
+
+<script src="js/escape.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/confirm.js?v=1"></script>
+</body>
+</html>
