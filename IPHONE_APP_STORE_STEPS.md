@@ -100,3 +100,24 @@ Use "Release this version" if you chose manual release. From then on, web change
 
 ## Android (later)
 Push on Android needs a Firebase project, `google-services.json` in `android/app/`, the plugin added to the Android project, and the `FCM_SERVICE_ACCOUNT` secret. It was left out of this build on purpose, so the Android app builds as before.
+
+## Version 1.0.1 (the first update; written 2026-12-12)
+**What is in it:** location permission for the Here button, the contacts picker for "Share with", and links that open the app (sign-up confirmation). Version `1.0.1`, build `2` are already set in the project; a later upload needs build 3 or higher, and Apple needs a new build number for every upload.
+
+**Before you archive**
+1. Apple developer site → Certificates, Identifiers & Profiles → Identifiers → `com.alokbangur.atewithme`: tick **Associated Domains** and save (Push Notifications stays ticked). In Xcode (Signing & Capabilities) the Associated Domains line `applinks:atewithme.com` should be listed; if it is not, press **+ Capability**, add Associated Domains, and check the line is there.
+2. Production email templates: follow `supabase/EMAIL_TEMPLATES.md` (after the release is live).
+3. Run `npx cap sync ios`, pick **Any iOS Device (arm64)**, Product → Archive, Distribute App → App Store Connect.
+
+**In App Store Connect**
+- **Version:** add a new version `1.0.1` under iOS App, choose build 2 once it finishes processing.
+- **What's New:** "Choose people from your contacts when you share. Your location can now be used to fill in where you are, only when you tap Here. Sign-up and sign-in links open the app. Photos with people in them are found too, and you can pick photos yourself. Search for a place by typing its name or address."
+- **App Privacy:** add **Location → Precise Location**: collected, linked to the user, used for App Functionality, not for tracking (same as the website's "device location" row in `supabase/ops/DATA_MAP.md`). Contacts: nothing to add, the app uses iOS's own contact picker and receives only the person tapped. Publish the change.
+- **Privacy Policy:** the page already describes location and the typed search. Read it once more against the new App Privacy answers.
+- **Reviewer notes:** add "Version 1.0.1 adds a location button (Here, in the entry's Where step), a contacts picker in Share with, and sign-in links that open the app. Use the demo account above."
+
+**Check in TestFlight before submitting**
+1. Entry → Where → Use my current location: the iPhone asks for permission once; the place fills in.
+2. Open an entry → Share → Choose from your contacts: the iPhone's contact list opens; tap one person: their number or email fills the box.
+3. After the email templates are changed: create a new account, tap the confirmation email: the app opens, signed in.
+
