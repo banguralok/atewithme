@@ -423,6 +423,11 @@
      the page under the menu). A popover does not lock the page by itself; this does, and lets go on close. */
   html:has(.explore-pop:popover-open), html:has(.explore-pop:popover-open) body { overflow: hidden; }
   .explore-pop { overscroll-behavior: contain; }
+  /* The Where sheet's "Search maps" matches: a name over its address, one tap each. */
+  .wh-results { display: grid; gap: 8px; margin-block-start: 10px; }
+  .wh-result { display: grid; gap: 2px; text-align: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; min-block-size: 44px; }
+  .wh-result span { color: var(--text-2); font-size: .85rem; }
+  .wh-result:hover, .wh-result:focus-visible { border-color: var(--accent); outline: none; }
   /* On a phone the Explore button is in the bottom bar, so the menu rises from there (it opened at the top of the screen, far
      from the button) and is solid: the see-through version let the page behind show through while it was open. */
   @media (max-width: 860px) {

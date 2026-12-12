@@ -82,6 +82,32 @@ async function lookupPlaceFromServer(lat, lon) {
   }
 }
 
+// A typed search (the Where sheet's "Search maps"): up to five places that match the words, nearest first when the position is known.
+// One search counts as one look-up against the same per-person allowance as the Here button. Never throws.
+//   ok          { places: [...], provider }  (the list can be empty: nothing matched)
+//   cap         today's look-ups are used up
+//   unavailable the function is not set up, paused, down, too slow, or the text is not a search
+async function searchPlacesFromServer(query, near) {
+  const text = String(query || '').trim();
+  if (text.length < 3 || text.length > 80) return { status: 'unavailable' };
+  if (typeof supabaseClient === 'undefined' || !supabaseClient || !supabaseClient.functions) return { status: 'unavailable' };
+  try {
+    const body = { query: text, provider: placeProviderForDevice() };
+    if (near && Number.isFinite(near.lat) && Number.isFinite(near.lon) && Math.abs(near.lat) <= 90 && Math.abs(near.lon) <= 180) { body.lat = near.lat; body.lon = near.lon; }
+    const asked = supabaseClient.functions.invoke('place-lookup', { body });
+    let timer;
+    const tooSlow = new Promise((resolve) => { timer = setTimeout(() => resolve({ error: new Error('too slow') }), PLACE_LOOKUP_TIMEOUT_MS); });
+    const { data, error } = await Promise.race([asked, tooSlow]);
+    clearTimeout(timer);
+    if (error || !data) return { status: 'unavailable' };
+    if (data.ok && Array.isArray(data.places)) return { status: 'ok', places: data.places.filter((p) => p && p.name), provider: data.provider };
+    if (data.reason === 'daily_cap') return { status: 'cap' };
+    return { status: 'unavailable' };
+  } catch (e) {
+    return { status: 'unavailable' };
+  }
+}
+
 // A named place from the function, in the shape of a Nominatim answer, so placeNameFromGeocode, shortAddressFromGeocode, cityFromGeocode,
 // countryFromGeocode and inferPlaceContext read it as they always did. The place is a food place (that is all the function looks for),
 // so `type` is 'restaurant': the entry gets the restaurant type and "made by a restaurant", and a cuisine when the service knows one.

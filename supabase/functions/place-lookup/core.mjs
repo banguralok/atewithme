@@ -27,6 +27,9 @@ export const NEARBY_METERS = 100;
 export const PROVIDER_TIMEOUT_MS = 8000;
 const APPLE_API = 'https://maps-api.apple.com';
 const GOOGLE_NEARBY = 'https://places.googleapis.com/v1/places:searchNearby';
+const GOOGLE_TEXT = 'https://places.googleapis.com/v1/places:searchText';
+export const MAX_QUERY_CHARS = 80;
+export const MAX_SEARCH_RESULTS = 5;
 const APPLE_TOKEN_LIFETIME_S = 25 * 60;       // the signed token we send to Apple; Apple answers with its own access token (30 minutes)
 const APPLE_FOOD_CATEGORIES = ['Restaurant', 'Cafe', 'Bakery', 'FoodMarket', 'Brewery', 'Winery', 'Nightlife'];
 const GOOGLE_FOOD_TYPES = [
@@ -76,10 +79,29 @@ export function placesPaused(env) {
 // null when the body is {lat, lon} (and optionally provider) with a real position, otherwise a short reason.
 export function shapeProblem(body) {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return 'the body must be an object';
+  if (Object.prototype.hasOwnProperty.call(body, 'query')) return searchShapeProblem(body);
   if (!Object.keys(body).every((k) => ['lat', 'lon', 'provider'].includes(k))) return 'unexpected field';
   const { lat, lon, provider } = body;
   if (typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon)) return 'lat and lon must be numbers';
   if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return 'that is not a position on Earth';
+  if (provider !== undefined && provider !== 'apple' && provider !== 'google') return 'provider must be apple or google';
+  return null;
+}
+
+// A typed search: {query, lat?, lon?, provider?}. The position is only to put places near the person first; without it the service
+// ranks by its own idea of relevance.
+export function searchShapeProblem(body) {
+  if (!Object.keys(body).every((k) => ['query', 'lat', 'lon', 'provider'].includes(k))) return 'unexpected field';
+  const { query, lat, lon, provider } = body;
+  if (typeof query !== 'string') return 'query must be text';
+  const q = query.trim();
+  if (q.length < 3 || q.length > MAX_QUERY_CHARS) return `query must be 3 to ${MAX_QUERY_CHARS} characters`;
+  if (/[\u0000-\u001f\u007f]/.test(q)) return 'query has control characters';
+  if ((lat === undefined) !== (lon === undefined)) return 'give both lat and lon, or neither';
+  if (lat !== undefined) {
+    if (typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon)) return 'lat and lon must be numbers';
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return 'that is not a position on Earth';
+  }
   if (provider !== undefined && provider !== 'apple' && provider !== 'google') return 'provider must be apple or google';
   return null;
 }
@@ -169,7 +191,10 @@ export function normalizeApple(json, lat, lon) {
     if (d <= NEARBY_METERS && (!best || d < best.d)) best = { r, d };
   }
   if (!best) return null;
-  const { r, d } = best;
+  return applePlace(best.r, best.d);
+}
+
+function applePlace(r, d) {
   const s = r.structuredAddress || {};
   return {
     name: clean(r.name),
@@ -182,10 +207,34 @@ export function normalizeApple(json, lat, lon) {
     countryCode: clean(r.countryCode, 8),
     lat: r.coordinate.latitude,
     lon: r.coordinate.longitude,
-    distance_m: Math.round(d),
+    distance_m: Number.isFinite(d) ? Math.round(d) : null,
     category: clean(r.poiCategory),
     cuisine: null,
   };
+}
+
+// Apple's answer to a typed search: up to MAX_SEARCH_RESULTS named places, nearest first when the person's position is known.
+export function normalizeAppleSearch(json, lat, lon) {
+  const results = json && Array.isArray(json.results) ? json.results : [];
+  const known = Number.isFinite(lat) && Number.isFinite(lon);
+  const out = [];
+  for (const r of results) {
+    const c = r && r.coordinate;
+    if (!clean(r && r.name) || !c || typeof c.latitude !== 'number' || typeof c.longitude !== 'number') continue;
+    out.push(applePlace(r, known ? distanceMeters(lat, lon, c.latitude, c.longitude) : NaN));
+    if (out.length >= MAX_SEARCH_RESULTS) break;
+  }
+  return out;
+}
+
+async function appleSearch(env, doFetch, query, lat, lon, nowMs) {
+  const token = await appleAccessToken(env, doFetch, nowMs);
+  const params = new URLSearchParams({ q: query, lang: 'en-US' });
+  if (Number.isFinite(lat) && Number.isFinite(lon)) params.set('searchLocation', `${lat},${lon}`);
+  const res = await timedFetch(doFetch, `${APPLE_API}/v1/search?${params}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (res.status === 401) appleAccess = { token: null, expiresAtMs: 0, keyId: null };
+  if (!res.ok) throw Object.assign(new Error('apple search'), { status: res.status, stage: 'search' });
+  return normalizeAppleSearch(await res.json(), lat, lon);
 }
 
 async function appleLookup(env, doFetch, lat, lon, nowMs) {
@@ -228,7 +277,10 @@ export function normalizeGoogle(json, lat, lon) {
     if (d <= NEARBY_METERS && (!best || d < best.d)) best = { p, d };
   }
   if (!best) return null;
-  const { p, d } = best;
+  return googlePlace(best.p, best.d);
+}
+
+function googlePlace(p, d) {
   const comps = p.addressComponents;
   const country = component(comps, 'country');
   const route = component(comps, 'route');
@@ -246,10 +298,40 @@ export function normalizeGoogle(json, lat, lon) {
     countryCode: clean(country && country.shortText, 8),
     lat: p.location.latitude,
     lon: p.location.longitude,
-    distance_m: Math.round(d),
+    distance_m: Number.isFinite(d) ? Math.round(d) : null,
     category: clean(p.primaryType) || clean(types[0]),
     cuisine: cuisineType ? GOOGLE_CUISINE[cuisineType] : null,
   };
+}
+
+export function normalizeGoogleSearch(json, lat, lon) {
+  const places = json && Array.isArray(json.places) ? json.places : [];
+  const known = Number.isFinite(lat) && Number.isFinite(lon);
+  const out = [];
+  for (const p of places) {
+    const loc = p && p.location;
+    if (!clean(p && p.displayName && p.displayName.text) || !loc || typeof loc.latitude !== 'number' || typeof loc.longitude !== 'number') continue;
+    out.push(googlePlace(p, known ? distanceMeters(lat, lon, loc.latitude, loc.longitude) : NaN));
+    if (out.length >= MAX_SEARCH_RESULTS) break;
+  }
+  return out;
+}
+
+async function googleSearch(env, doFetch, query, lat, lon) {
+  const key = clean(env('GOOGLE_PLACES_API_KEY'));
+  const body = { textQuery: query, maxResultCount: MAX_SEARCH_RESULTS, languageCode: 'en' };
+  if (Number.isFinite(lat) && Number.isFinite(lon)) body.locationBias = { circle: { center: { latitude: lat, longitude: lon }, radius: 20000 } };
+  const res = await timedFetch(doFetch, GOOGLE_TEXT, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': key,   // in a header, never in the address
+      'X-Goog-FieldMask': 'places.displayName,places.formattedAddress,places.location,places.primaryType,places.types,places.addressComponents',
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw Object.assign(new Error('google search'), { status: res.status, stage: 'search' });
+  return normalizeGoogleSearch(await res.json(), lat, lon);
 }
 
 async function googleLookup(env, doFetch, lat, lon) {
@@ -341,8 +423,16 @@ export async function handleRequest(req, { env, fetch: doFetch, now = () => Date
   if (!slot.ok) return reply({ ok: false, reason: 'daily_cap' });
 
   const failures = [];
+  const searching = typeof body.query === 'string';
+  const query = searching ? body.query.trim() : '';
   for (const provider of order) {
     try {
+      if (searching) {
+        const places = provider === 'apple'
+          ? await appleSearch(env, doFetch, query, body.lat, body.lon, now())
+          : await googleSearch(env, doFetch, query, body.lat, body.lon);
+        return reply({ ok: true, provider, places });   // an empty list is an answer too: nothing matched
+      }
       const place = provider === 'apple'
         ? await appleLookup(env, doFetch, body.lat, body.lon, now())
         : await googleLookup(env, doFetch, body.lat, body.lon);
