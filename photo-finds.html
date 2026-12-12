@@ -67,6 +67,7 @@
         <button type="button" class="btn" id="pf-create">Start drafts</button>
         <a class="btn btn-back" href="entries.html">Cancel</a>
       </div>
+      <p class="field-sublabel">Is one missing? <button type="button" class="toggle-link" id="pf-manual-results" style="margin:0">Choose photos myself</button></p>
     </div>
 
     <div id="pf-done" hidden>
@@ -75,7 +76,13 @@
         <a class="btn" href="entries.html">Open my journal</a>
         <button type="button" class="btn btn-back" id="pf-again" hidden>Look for more</button>
       </div>
+      <p class="field-sublabel">Missed a photo of a meal? Pick it yourself from your photo library, or have 8w/me look again through everything, including photos you left out before.</p>
+      <div class="pf-actions">
+        <button type="button" class="btn btn-back" id="pf-manual">Choose photos myself</button>
+        <button type="button" class="btn btn-back" id="pf-everything">Look again at all my photos</button>
+      </div>
     </div>
+    <input type="file" id="pf-manual-input" accept="image/*" multiple hidden aria-label="Choose photos from your photo library">
   </div>
 </main>
 
@@ -97,6 +104,7 @@
 <script src="js/storage.js?v=16"></script>
 <script src="js/labels.js?v=5"></script>
 <script src="js/profile.js?v=5"></script>
+<script src="js/photo-meta.js"></script>
 <script src="js/food-photos.js"></script>
 <script src="js/photo-finds.js"></script>
 </body>

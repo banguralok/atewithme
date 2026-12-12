@@ -23,9 +23,15 @@ const AteWithMeAppLinks = (() => {
   async function start(win) {
     const app = plugin(win);
     if (!app) return false;
+    // iOS keeps handing getLaunchUrl() the same link for as long as the app runs, so a link is followed ONCE per app session: without
+    // this, a person who has just confirmed would be sent back to the (now used) link every time a page loaded.
+    const KEY = 'atewithme:followed-app-link';
+    const seen = (address) => { try { return win.sessionStorage.getItem(KEY) === address; } catch (err) { return false; } };
+    const remember = (address) => { try { win.sessionStorage.setItem(KEY, address); } catch (err) { /* the check above then lets it through once more */ } };
     const follow = (address) => {
       const page = target(address);
-      if (!page || /\/confirm(\.html)?$/.test(win.location.pathname)) return;
+      if (!page || /\/confirm(\.html)?$/.test(win.location.pathname) || seen(address)) return;
+      remember(address);
       win.location.replace(page);
     };
     if (typeof app.addListener === 'function') app.addListener('appUrlOpen', (event) => follow(event && event.url));
