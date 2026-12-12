@@ -118,6 +118,6 @@ Push on Android needs a Firebase project, `google-services.json` in `android/app
 
 **Check in TestFlight before submitting**
 1. Entry → Where → Use my current location: the iPhone asks for permission once; the place fills in.
-2. Open an entry → Share → Choose from your contacts: the iPhone's contact list opens; tap one person: their number or email fills the box.
+2. Open an entry → Share → Choose from your contacts: the iPhone's contact list opens and lets you tap ONE person (their number or email fills the box). Then, in a new entry's "Who was with you", choose from your contacts: the same list lets you tap SEVERAL people. Cancel once from each and check the button still works afterwards.
 3. After the email templates are changed: create a new account, tap the confirmation email: the app opens, signed in.
 
