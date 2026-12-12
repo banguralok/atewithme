@@ -4,32 +4,37 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
-## 2026-12-12 (twenty-sixth release) — Explore stops the page behind it from scrolling, the home page says the app is on the App Store, and the Here button's location permission
+## 2026-12-12 (twenty-sixth release) — the first outside user's feedback: Explore, photos, the graph, searching a place, and links that open the app
 
-Not deployed yet: the web part goes out when the owner says push; the location permission needs the new iPhone build (version 1.0.1).
+Web changes reach the installed apps on their next open. The new iPhone version (1.0.1, build 2) is needed for the location permission, the contacts picker and links that open the app.
 
 ### What changed for you
-- **Explore no longer lets the page scroll behind it.** After tapping Explore the menu opened but the page underneath still scrolled with your finger. While the menu is open the page now stays still, and it moves again when the menu closes.
-- **The home page says the iPhone app is on the App Store.** A "Get the iPhone app" link opens the App Store page, and on a computer there is also a QR code to scan with an iPhone camera. Neither shows on a phone's browser (the link does) or inside the app itself.
-- **Here (finding where you are) in the iPhone app.** The first iPhone app (version 1.0) never asked for permission to use your location, so the Here button waited 20 seconds and then failed. That cannot be fixed inside that version. It now says at once that this version cannot use your location yet and to type the place. The next iPhone version asks for location permission (only when you tap Here, never in the background) and Android's app declares the same.
-- **If you deny location in the app**, the message now points to the app's own settings (Settings, 8w/me, Location), not to Safari's.
+- **Explore** now opens from the bottom bar on a phone, on a solid background, and the page behind it stays still while it is open. (Before, it opened at the top of the screen over a page that kept scrolling underneath, which looked like one animation sitting on top of another.)
+- **Finding meals in your photos** (iPhone and Android apps):
+  - photos with people in them are offered now (the food-or-not cut-off was too strict for a table full of people);
+  - there is always a way forward: **Choose photos myself** picks any photos from your library into drafts, and **Look again at all my photos** goes back through everything, including photos you left out earlier (photos that already became a draft are not offered twice).
+- **The graph:** a bright line now runs from You to everything shown, whichever kinds you switch on (food, places, people, taste). Lines from You are the colour of You, no longer faint grey.
+- **Search maps** in the Where sheet: type a place or an address, tap Search maps, and pick the right match from Apple Maps (Apple devices) or Google Maps. It fills in the name, address, city and position. One search counts as one place look-up (20 an hour, 60 a day), and nothing is sent while you type.
+- **Share with** (iPhone app, version 1.0.1): a button to choose a person from your contacts. It uses the iPhone's own contact picker, so 8w/me never sees your address book, only the person you tap.
+- **Sign-up and sign-in links can open the app** (iPhone app 1.0.1, and the emails changed by the owner, see `supabase/EMAIL_TEMPLATES.md`).
+- **The home page says the iPhone app is on the App Store**, with a link and, on a computer, a QR code.
+- **Here (finding where you are)** in the iPhone app: version 1.0 never asked for permission to use your location, so Here waited 20 seconds and failed. The old version now says at once that an update is coming; version 1.0.1 asks for permission properly.
 
 ### Under the hood
-- `css/style.css`: `html:has(.explore-pop:popover-open)` (and its body) get `overflow: hidden`; the popover has `overscroll-behavior: contain`. The stylesheet is asked for as `?v=23` on every page.
-- `js/capture.js` (asked for as `?v=6`): `locationUnavailableInThisApp()` reads the app's build number through Capacitor's App plugin and answers at once for the iPhone app's build 1; anything unknown means "ask as before". `geoFailureMessage` has an in-app branch for a denied permission.
-- `ios/App/App/Info.plist`: `NSLocationWhenInUseUsageDescription`. `android/app/src/main/AndroidManifest.xml`: `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`. Neither takes effect until a new build.
-- `index.html`, `js/index-gate.js` (`?v=4`), `icons/app-store-qr.svg`: the App Store block. The QR code was made on this Mac with Apple's CoreImage generator and decoded back to the exact address; no outside QR service is used or loaded.
-- Tests: `tests/app-feedback-fixes.test.mjs` (7 tests, each broken on purpose and caught). Three older guard tests were changed deliberately: the photo-feature tests no longer forbid the location text and the coarse and fine location permissions (the photo search itself still touches no location), the policy test allows a link to apps.apple.com, and the one HTML-writing line in `locate` was re-read and re-reviewed. Suite: 870 pass, 0 fail, 1 skipped.
+- Web: `css/style.css` (`?v=23`), `js/capture.js` (`?v=7`), `js/geo.js` (`?v=6`), `js/graph-view.js` (`?v=3`), `js/photo-finds.js`, `js/food-photos.js` (`MIN_SCORE` 0.3; state now keeps which photos became drafts), `js/contacts.js`, new `confirm.html`, `js/confirm.js`, `js/app-links.js` (each link is followed once per app session; iOS keeps reporting the launch link), `js/index-gate.js` (`?v=4`), `icons/app-store-qr.svg`, `.well-known/apple-app-site-association` (served as `application/json`, covering only `/confirm` and `/confirm.html`), `netlify.toml` (generated), `privacy.html` (typed-search wording; the "Last updated" date and the legal version are unchanged, the owner decides about a bump).
+- Function: `supabase/functions/place-lookup` gains a typed search (`{query, lat?, lon?, provider?}`, 3 to 80 characters, up to five places, same allowance and same failure behaviour as the Here look-up). It must be deployed before the web part is used; the app treats any failure as "just type the place".
+- iPhone: `ContactsPickerPlugin.swift` (iOS's own picker, no permission string, only name, first phone number and first email are read), registered in `MainViewController.swift`; `App.entitlements` gains `applinks:atewithme.com`; `Info.plist` has `NSLocationWhenInUseUsageDescription`; version 1.0.1, build 2. Android: location permissions in the manifest; the native contacts picker is not built yet.
+- Tests: 901 (new: app-feedback-fixes, app-link-confirm, contacts-picker, and additions to the photo, graph and place-lookup tests); each new behaviour was broken on purpose and caught.
 
 ### Database
 - No database change in this release.
 
 ### Known gaps, not changed in this release
-- **After sign-up, the confirmation link opens the website, not the app.** Not fixed. The email link is Supabase's own address and then redirects, and iPhone decides by the address that was tapped, so a link on atewithme.com would not catch it. It needs a changed confirmation email, a page that verifies the token, an app-site association file and the Associated Domains entitlement in the new build.
-- **A scroll animation that overlays another page** (same feedback): no way to reproduce it yet; waiting for screenshots and the page name.
-- **Typing an address and having it fetched from a map**: not built; a new feature (see audit 18.90).
-- **The permission itself needs a new iPhone build** (1.0.1, build 2 or later). App Privacy must gain a Location row and the Privacy Policy wording must be read against it before that build is submitted.
-- **Not seen on a real iPhone:** the Explore lock (proven in Chrome only) and the location behaviour.
+- **Nothing here has been seen on a real iPhone.** The Explore lock, the graph lines and Search maps were checked in Chrome and the offline demo only; the contacts picker and app links compile but need the new build on TestFlight.
+- **Search maps has not talked to Apple or Google yet** (their keys are on production only, and the Google key is not set, so Android devices search through Apple Maps until it is).
+- **The sign-up link needs the owner's change to the production email templates** (`supabase/EMAIL_TEMPLATES.md`); until then the emails behave as before.
+- **The contacts picker is iPhone only**; the Android app needs its own native part.
+- **Storing and showing Apple and Google place names** is still waiting for the lawyer's read (audit 3.8); the Privacy Policy has a sentence on typed searches.
 - Everything listed under the twenty-fifth release's known gaps still stands.
 
 ---

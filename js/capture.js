@@ -850,7 +850,8 @@ document.addEventListener('atewithme:ready', async () => {
     try {
       const cap = window.Capacitor;
       if (!cap || typeof cap.isNativePlatform !== 'function' || !cap.isNativePlatform() || cap.getPlatform() !== 'ios') return false;
-      const app = cap.Plugins && cap.Plugins.App;
+      let app = cap.Plugins && cap.Plugins.App;
+      if (!app && typeof cap.registerPlugin === 'function') { try { app = cap.registerPlugin('App'); } catch (err) { app = null; } }
       if (!app || typeof app.getInfo !== 'function') return false;
       const info = await app.getInfo();
       return Number(info && info.build) < 2;
