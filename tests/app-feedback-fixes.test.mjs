@@ -84,3 +84,16 @@ test('Explore on a phone rises from the bottom bar and is solid, so the page beh
   assert.match(block[0], /backdrop-filter: none/, 'no see-through blur');
   assert.match(block[0], /overflow-y: auto/, 'a long list scrolls inside the menu');
 });
+
+test('graph: every thing that shows is linked to You, brightly, whichever kinds are switched on (feedback 2026-12-12)', () => {
+  const view = readFileSync(new URL('../js/graph-view.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
+  assert.match(view, /M\.nodes\.forEach\(\(n\) => \{\s*const id = `you>\$\{n\.id\}`;\s*if \(E\.edges\.has\(id\)\) return;/, 'a drawn line from You to every thing that has none');
+  assert.match(view, /class: 'kg-edge is-hub is-tie'/);
+  assert.doesNotMatch(view.slice(view.indexOf("M.nodes.forEach((n) => {\n        const id = `you>")), /M\.edges\.push|S\.sim\.links/, 'drawn only: the layout is not changed');
+  assert.match(view, /if \(show && ed\.tie\) show = !linked\.has\(ed\.b\) \|\| ed\.b === S\.selected;/, 'shown for a thing with no other visible link, and for the selected thing');
+  assert.match(view, /if \(S\.vis\.size\) refreshEdges\(\);/, 'selecting a thing brings out its own line to You');
+  assert.match(css, /\.kg-edge\.is-hub \{\s*stroke: color-mix\(in oklab, var\(--kg-you, var\(--accent\)\) 82%, transparent\);\s*stroke-width: 1\.8px; opacity: \.9;/, 'bright, in the colour of You');
+  assert.doesNotMatch(css, /\.kg-edge\.is-hub \{ opacity: \.55; \}/, 'no longer faint');
+  assert.match(readFileSync(new URL('../stats.html', import.meta.url), 'utf8'), /js\/graph-view\.js\?v=3/);
+});

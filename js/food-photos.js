@@ -17,6 +17,10 @@ const AteWithMeFoodPhotos = (() => {
   const GROUP_NEAR_M = 300;                             // ...if they were also taken near each other
   const MAX_PER_MEAL = 5;                               // an entry holds up to five photos
   const FIRST_LOOK_DAYS = 120;
+  // How sure the phone's classifier must be that a photo shows food before it is offered. It was 0.6, which dropped photos with people in
+  // them: the more of a picture is faces and a table, the lower the score for the food on it (reported 2026-12-12). 0.3 offers those too;
+  // the person ticks what they want, and "Choose photos myself" on the same page covers anything still missed.
+  const MIN_SCORE = 0.3;
 
   let plugin;   // undefined = not looked up yet, null = not available
   function native() {
@@ -83,23 +87,28 @@ const AteWithMeFoodPhotos = (() => {
   function loadState(userId) {
     try {
       const raw = JSON.parse(localStorage.getItem(STATE_KEY + userId) || 'null');
-      if (raw && Array.isArray(raw.ids)) return { ids: raw.ids.filter((x) => Number.isFinite(x) || (typeof x === 'string' && x)), scannedUpToMs: Number(raw.scannedUpToMs) || 0 };
+      const keep = (list) => (Array.isArray(list) ? list.filter((x) => Number.isFinite(x) || (typeof x === 'string' && x)) : []);
+      if (raw && Array.isArray(raw.ids)) return { ids: keep(raw.ids), made: keep(raw.made), scannedUpToMs: Number(raw.scannedUpToMs) || 0 };
     } catch (err) { /* private window or blocked storage: start fresh */ }
-    return { ids: [], scannedUpToMs: 0 };
+    return { ids: [], made: [], scannedUpToMs: 0 };
   }
 
   function saveState(userId, state) {
     try {
       // The oldest ids fall off first; a photo older than the look-back is not offered anyway.
       const ids = state.ids.slice(-2000);
-      localStorage.setItem(STATE_KEY + userId, JSON.stringify({ ids, scannedUpToMs: state.scannedUpToMs || 0 }));
+      const made = (state.made || []).slice(-2000);   // the photos that became a draft (a photo only left unticked is not in here)
+      localStorage.setItem(STATE_KEY + userId, JSON.stringify({ ids, made, scannedUpToMs: state.scannedUpToMs || 0 }));
     } catch (err) { /* it will simply be offered again */ }
   }
 
-  function scanOptions(state, now) {
+  // `everything`: look through the whole look-back again, offering the photos left unticked before too. Only photos that already became a
+  // draft are skipped, so they are not added twice.
+  function scanOptions(state, now, everything) {
     const lookBack = now - FIRST_LOOK_DAYS * 24 * 3600 * 1000;
+    if (everything) return { sinceMs: lookBack, maxPhotos: 600, maxResults: 60, minScore: MIN_SCORE, skipIds: state.made || [] };
     const since = state.scannedUpToMs ? Math.max(lookBack, state.scannedUpToMs - 24 * 3600 * 1000) : lookBack;
-    return { sinceMs: since, maxPhotos: 600, maxResults: 60, minScore: 0.6, skipIds: state.ids };
+    return { sinceMs: since, maxPhotos: 600, maxResults: 60, minScore: MIN_SCORE, skipIds: state.ids };
   }
 
   // ---------- turning photos into meals ----------
@@ -199,6 +208,6 @@ const AteWithMeFoodPhotos = (() => {
   return {
     isSupported, settingsHint, getStatus, requestAccess, cancel, scan, photoFile, scanOptions, loadState, saveState,
     groupIntoMeals, mealTypeFor, timeOfDayFor, placeOf, dataUrlToFile,
-    limits: { MAX_PER_MEAL },
+    limits: { MAX_PER_MEAL, MIN_SCORE },
   };
 })();

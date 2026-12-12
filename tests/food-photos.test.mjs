@@ -102,9 +102,9 @@ test('inside the iPhone app the feature is offered, and photo ids there are text
 
 test('what was dealt with is kept per person, and broken storage means a fresh start, not an error', () => {
   const { FP, storage } = load();
-  assert.deepEqual(plain(FP.loadState('u1')), { ids: [], scannedUpToMs: 0 });
+  assert.deepEqual(plain(FP.loadState('u1')), { ids: [], made: [], scannedUpToMs: 0 });
   FP.saveState('u1', { ids: [1, 2, 3], scannedUpToMs: 99 });
-  assert.deepEqual(JSON.parse(storage['atewithme:photo-finds:u1']), { ids: [1, 2, 3], scannedUpToMs: 99 });
+  assert.deepEqual(JSON.parse(storage['atewithme:photo-finds:u1']), { ids: [1, 2, 3], made: [], scannedUpToMs: 99 });
   assert.equal(FP.loadState('u2').ids.length, 0, 'another person on the same phone starts empty');
   storage['atewithme:photo-finds:u3'] = '{not json';
   assert.equal(FP.loadState('u3').ids.length, 0);
@@ -172,4 +172,42 @@ test('the journal card and the page are listed for offline use, and the card onl
   for (const f of ['photo-finds.html', 'js/food-photos.js', 'js/photo-finds.js']) assert.ok(sw.includes(`'${f}'`), `${f} is in the offline list`);
   assert.match(read('entries.html'), /id="photo-finds-card"[^>]*display: none/);
   assert.match(FOOD_JS, /if \(!host \|\| !isSupported\(\) \|\| cardHidden\(\)\) return;/);
+});
+
+test('photos with people in them are offered too: the cut-off is 0.3, not 0.6 (iPhone report, 2026-12-12)', () => {
+  const { FP } = load();
+  assert.equal(FP.limits.MIN_SCORE, 0.3);
+  const now = Date.UTC(2026, 11, 12);
+  assert.equal(FP.scanOptions({ ids: [], made: [], scannedUpToMs: 0 }, now).minScore, 0.3);
+  assert.equal(FP.scanOptions({ ids: [], made: [], scannedUpToMs: 0 }, now, true).minScore, 0.3);
+});
+
+test('"Look again at all my photos" re-offers what was left unticked but never what already became a draft', () => {
+  const { FP, storage } = load();
+  const now = Date.UTC(2026, 11, 12);
+  const state = { ids: ['a', 'b', 'c'], made: ['c'], scannedUpToMs: now - 3600 * 1000 };
+  const normal = FP.scanOptions(state, now);
+  assert.deepEqual([...normal.skipIds], ['a', 'b', 'c'], 'a normal look skips everything dealt with');
+  assert.equal(normal.sinceMs, now - 25 * 3600 * 1000);
+  const again = FP.scanOptions(state, now, true);
+  assert.deepEqual([...again.skipIds], ['c'], 'only the photo that became a draft is skipped');
+  assert.equal(again.sinceMs, now - 120 * 24 * 3600 * 1000, 'the whole look-back, not just since the last look');
+  FP.saveState('u5', state);
+  assert.deepEqual(plain(FP.loadState('u5').made), ['c'], 'which photos became drafts is kept');
+  storage['atewithme:photo-finds:u6'] = JSON.stringify({ ids: ['x'], scannedUpToMs: 5 });
+  assert.deepEqual(plain(FP.loadState('u6').made), [], 'a record from before this change has no drafts listed and still loads');
+});
+
+test('there is always a way forward: the finds page lets the person pick photos themselves, from the phone library picker', () => {
+  const page = read('photo-finds.html');
+  for (const id of ['pf-manual', 'pf-manual-results', 'pf-everything', 'pf-manual-input']) assert.match(page, new RegExp(`id="${id}"`), id);
+  assert.match(page, /<input type="file" id="pf-manual-input" accept="image\/\*" multiple hidden/);
+  assert.ok(page.indexOf('id="pf-manual-input"') > page.indexOf('id="pf-done"'), 'the picker input');
+  assert.match(page, /<script src="js\/photo-meta\.js"><\/script>\s*<script src="js\/food-photos\.js"><\/script>/, 'photo dates and places are read before the page script runs');
+  assert.match(PAGE_JS, /\$\('pf-manual-input'\)\.addEventListener\('change'/);
+  assert.match(PAGE_JS, /FP\.limits\.MAX_PER_MEAL/, 'five photos to a draft');
+  assert.match(PAGE_JS, /runScan\(true\)/, 'the whole look again');
+  assert.match(PAGE_JS, /everything !== true\) state = \{ \.\.\.state, scannedUpToMs: startedAt \}/, 'a full re-look does not move the last-looked marker');
+  assert.match(PAGE_JS, /made: \(state\.made \|\| \[\]\)\.concat\(madeIds\)/, 'drafts are remembered');
+  assert.doesNotMatch(PAGE_JS.slice(PAGE_JS.indexOf('choose photos myself')), /FP\.photoFile|FP\.scan\(/, 'the manual route never uses the library scan');
 });

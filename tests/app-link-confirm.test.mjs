@@ -89,6 +89,24 @@ test('in the app: a link that arrives while open, and the link that started the 
   await Links.start(already.win);
   assert.deepEqual(already.replaced, [], 'already on the confirm page: no loop');
 
+  // iOS reports the same launch link for the life of the app: after the confirm page has done its work and the person is on entries.html,
+  // that link must NOT send them back to a used token (and, from there, round and round)
+  const store = new Map();
+  const session = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) };
+  const first = make(link); first.win.sessionStorage = session;
+  await Links.start(first.win);
+  assert.equal(first.replaced.length, 1, 'followed the first time');
+  const later = make(link, '/entries.html'); later.win.sessionStorage = session;
+  await Links.start(later.win);
+  later.listeners.appUrlOpen({ url: link });
+  assert.deepEqual(later.replaced, [], 'the same link on a later page of the same session is not followed again');
+  const another = `https://atewithme.com/confirm?token_hash=${HASH.slice(0, -1)}9&type=signup`;
+  later.listeners.appUrlOpen({ url: another });
+  assert.equal(later.replaced.length, 1, 'a different link (a new email) is still followed');
+  const broken = make(link); broken.win.sessionStorage = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+  await Links.start(broken.win);
+  assert.equal(broken.replaced.length, 1, 'storage that refuses does not stop the link working');
+
   assert.equal(await Links.start({ location: { pathname: '/' }, Capacitor: { isNativePlatform: () => false } }), false, 'a browser does nothing');
   assert.equal(await Links.start({ location: { pathname: '/' } }), false);
 });

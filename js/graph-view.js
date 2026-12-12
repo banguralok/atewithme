@@ -398,6 +398,17 @@ const AteWithMeGraphView = (() => {
         p.style.setProperty('--w', String(ed.hub ? 0.1 : Math.pow(ed.w / maxW, 0.7).toFixed(3)));
         E.edges.set(ed.id, { p, ed, bend: hash01(ed.id, 11) > 0.5 ? 1 : -1 });
       });
+      // A line from You to every other thing, drawn only (never part of the layout, so nothing moves). It is shown when that thing would
+      // otherwise float free, for example when only Places is switched on and their dishes are hidden, and for whatever is selected, so
+      // every line can be followed back to You (feedback 2026-12-12: "all lines should start from me").
+      M.nodes.forEach((n) => {
+        const id = `you>${n.id}`;
+        if (E.edges.has(id)) return;
+        const ed = { id, a: 'you', b: n.id, w: n.count, hub: true, tie: true, weak: false, avg: n.avg, first: n.first, last: n.last };
+        const p = el('path', { class: 'kg-edge is-hub is-tie', fill: 'none' }, gEdges);
+        p.style.setProperty('--w', '0.1');
+        E.edges.set(id, { p, ed, bend: hash01(id, 11) > 0.5 ? 1 : -1 });
+      });
 
       const all = [M.you, ...M.nodes];
       all.forEach((n, i) => {
@@ -576,6 +587,24 @@ const AteWithMeGraphView = (() => {
       });
     }
 
+    // Which links are on screen: both ends showing (and, in the replay, already born). A line from You to a thing that has other visible
+    // links is extra, so it appears only for the thing that is selected; for a thing with none it always appears.
+    function refreshEdges() {
+      const cutoff = S.cutoff;
+      const vis = S.vis;
+      const born = (ed) => !cutoff || !ed.first || ed.first <= cutoff;
+      const linked = new Set();
+      S.model.edges.forEach((ed) => {
+        if (!ed.hub && vis.get(ed.a) && vis.get(ed.b) && born(ed)) { linked.add(ed.a); linked.add(ed.b); }
+      });
+      E.edges.forEach((rec) => {
+        const ed = rec.ed;
+        let show = !!(vis.get(ed.a) && vis.get(ed.b) && born(ed));
+        if (show && ed.tie) show = !linked.has(ed.b) || ed.b === S.selected;
+        rec.p.toggleAttribute('data-hidden', !show);
+      });
+    }
+
     // Which nodes and links are on screen right now: the type switches and the
     // replay position both feed into this, and so does node size in the replay.
     function applyVisibility() {
@@ -598,11 +627,7 @@ const AteWithMeGraphView = (() => {
         rec.g.setAttribute('aria-hidden', hidden ? 'true' : 'false');
         rec.inner.style.setProperty('--s', hidden ? '0' : String(v));
       });
-      E.edges.forEach((rec) => {
-        const ed = rec.ed;
-        const show = vis.get(ed.a) && vis.get(ed.b) && (!cutoff || !ed.first || ed.first <= cutoff);
-        rec.p.toggleAttribute('data-hidden', !show);
-      });
+      refreshEdges();
       if (S.selected && !vis.get(S.selected)) { S.selected = null; applySelection(); renderPanel(); }
       layoutLabels();
       updateWhen();
@@ -633,6 +658,7 @@ const AteWithMeGraphView = (() => {
         rec.g.classList.toggle('is-new', S.newIds.has(nid));
       });
       E.edges.forEach((rec) => rec.p.classList.toggle('is-rel', !!id && (rec.ed.a === id || rec.ed.b === id)));
+      if (S.vis.size) refreshEdges();   // the selected thing's own line to You
       layoutLabels();
       // On narrow screens the panel slides over the lower half; nudge the whole
       // picture up so the chosen node stays in the clear part.

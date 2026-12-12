@@ -46,15 +46,16 @@ document.addEventListener('atewithme:ready', async () => {
   });
 
   $('pf-again').addEventListener('click', () => runScan());
+  $('pf-everything').addEventListener('click', () => runScan(true));   // the whole look-back again, including photos left unticked before
   $('pf-stop').addEventListener('click', () => { FP.cancel(); });
 
-  async function runScan() {
+  async function runScan(everything) {
     if (scanning) return;
     scanning = true;
     show('pf-scan');
     $('pf-bar-fill').style.inlineSize = '0%';
     $('pf-scan-text').textContent = 'Looking through your photos on this phone…';
-    const options = FP.scanOptions(state, Date.now());
+    const options = FP.scanOptions(state, Date.now(), everything === true);
     const startedAt = Date.now();
     try {
       const result = await FP.scan(options, (p) => {
@@ -62,7 +63,7 @@ document.addEventListener('atewithme:ready', async () => {
         $('pf-bar-fill').style.inlineSize = `${Math.min(100, Math.round((looked / options.maxPhotos) * 100))}%`;
         $('pf-scan-text').textContent = `Looked at ${looked} photos, found ${Number(p && p.found) || 0} that look like food…`;
       });
-      if (result.complete) state = { ...state, scannedUpToMs: startedAt };
+      if (result.complete && everything !== true) state = { ...state, scannedUpToMs: startedAt };
       FP.saveState(userId, state);
       showResults(result);
     } catch (err) {
@@ -87,7 +88,7 @@ document.addEventListener('atewithme:ready', async () => {
     if (!groups.length) {
       $('pf-done-text').textContent = result.access === 'partial'
         ? 'No new food photos among the photos you shared with 8w/me. To let it look at more, change the photo access ' + FP.settingsHint() + '.'
-        : 'No new photos of food found. Photos you already dealt with are not offered again.';
+        : 'No new photos of food found. Photos you already dealt with are not offered again. You can pick photos yourself, or look again through everything.';
       $('pf-again').hidden = true;
       show('pf-done');
       return;
@@ -145,6 +146,7 @@ document.addEventListener('atewithme:ready', async () => {
     let made = 0;
     let failed = 0;
     const handled = [];
+    const madeIds = [];
     for (const meal of meals) {
       const picked = meal.boxes.filter((b) => b.input.checked).map((b) => b.photo);
       // Left-out photos are not offered again; a meal that failed to save is offered again.
@@ -153,12 +155,12 @@ document.addEventListener('atewithme:ready', async () => {
       $('pf-results-note').textContent = `Adding meal ${made + failed + 1} of ${meals.length}…`;
       try {
         const ok = await makeDraft({ startMs: picked[0].takenMs, photos: picked });
-        if (ok) { made += 1; handled.push(...picked.map((p) => p.id), ...left); } else { failed += 1; }
+        if (ok) { made += 1; handled.push(...picked.map((p) => p.id), ...left); madeIds.push(...picked.map((p) => p.id)); } else { failed += 1; }
       } catch (err) {
         failed += 1;
       }
     }
-    state = { ...state, ids: state.ids.concat(handled) };
+    state = { ...state, ids: state.ids.concat(handled), made: (state.made || []).concat(madeIds) };
     FP.saveState(userId, state);
     $('pf-done-text').textContent = failed
       ? `Started ${made} ${made === 1 ? 'draft' : 'drafts'}. ${failed} could not be saved; they will be offered again next time.`
@@ -168,13 +170,16 @@ document.addEventListener('atewithme:ready', async () => {
   });
 
   async function makeDraft(group) {
+    const files = [];
+    for (const p of group.photos) files.push(await FP.photoFile(p.id));
+    return saveDraft(files, group.startMs, FP.placeOf(group));
+  }
+
+  // The photos are made small the same way any photo added to an entry is, then saved as one draft.
+  async function saveDraft(files, startMs, place) {
     const photos = [];
-    for (const p of group.photos) {
-      const file = await FP.photoFile(p.id);
-      photos.push(await decodePhotoForUpload(file, { maxBytes: 700 * 1024 }));
-    }
-    const when = new Date(group.startMs);
-    const place = FP.placeOf(group);
+    for (const file of files) photos.push(await decodePhotoForUpload(file, { maxBytes: 700 * 1024 }));
+    const when = new Date(startMs);
     const now = new Date().toISOString();
     return AteWithMeStorage.saveEntry({
       id: AteWithMeStorage.newId(),
@@ -193,4 +198,47 @@ document.addEventListener('atewithme:ready', async () => {
       photos,
     });
   }
+  // ---------- choose photos myself ----------
+  // For the photos the phone's classifier did not offer (a table with people round it, a dish it could not name). The person picks them
+  // in the phone's own photo picker (no library permission is needed for that), and they become drafts the same way: up to five photos,
+  // in the order they were taken, make one draft; more than five make more drafts. The date and place come from each photo when it has them.
+  async function takenOf(file) {
+    let meta = {};
+    try { if (typeof AteWithMePhotoMeta !== 'undefined' && AteWithMePhotoMeta.isOn()) meta = await AteWithMePhotoMeta.read(file, new Date()); } catch (err) { meta = {}; }
+    let ms = file.lastModified || Date.now();
+    if (meta.takenOn) {
+      const t = new Date(`${meta.takenOn}T${meta.takenTime || '12:00'}`);
+      if (Number.isFinite(t.getTime())) ms = t.getTime();
+    }
+    return { file, ms, coords: meta.coords || null };
+  }
+
+  function openManualPicker() { $('pf-manual-input').click(); }
+  $('pf-manual').addEventListener('click', openManualPicker);
+  $('pf-manual-results').addEventListener('click', openManualPicker);
+  $('pf-manual-input').addEventListener('change', async () => {
+    const input = $('pf-manual-input');
+    const chosen = Array.from(input.files || []).filter((f) => /^image\//.test(f.type) || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name || ''));
+    input.value = '';
+    if (!chosen.length) return;
+    show('pf-scan');
+    $('pf-bar-fill').style.inlineSize = '0%';
+    $('pf-scan-text').textContent = `Adding ${chosen.length} ${chosen.length === 1 ? 'photo' : 'photos'}…`;
+    const items = (await Promise.all(chosen.map(takenOf))).sort((a, b) => a.ms - b.ms);
+    let made = 0;
+    let failed = 0;
+    for (let i = 0; i < items.length; i += FP.limits.MAX_PER_MEAL) {
+      const part = items.slice(i, i + FP.limits.MAX_PER_MEAL);
+      const place = part.map((x) => x.coords).find((c) => c && Number.isFinite(c.lat) && Number.isFinite(c.lon)) || null;
+      try {
+        if (await saveDraft(part.map((x) => x.file), part[0].ms, place)) made += 1; else failed += 1;
+      } catch (err) { failed += 1; }
+      $('pf-bar-fill').style.inlineSize = `${Math.min(100, Math.round(((i + part.length) / items.length) * 100))}%`;
+    }
+    $('pf-done-text').textContent = failed
+      ? `Started ${made} ${made === 1 ? 'draft' : 'drafts'}. ${failed} could not be saved. You can pick those photos again.`
+      : `Started ${made} ${made === 1 ? 'draft' : 'drafts'} from the photos you chose. Find ${made === 1 ? 'it' : 'them'} in your journal under Drafts, add what you ate and finish.`;
+    $('pf-again').hidden = false;
+    show('pf-done');
+  });
 });

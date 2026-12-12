@@ -2136,8 +2136,12 @@
     stroke-width: calc(1px + var(--w, 0) * 3.2px); stroke-linecap: round;
     transition: stroke .3s, opacity .3s, stroke-width .3s;
   }
-  .kg-edge.is-hub { opacity: .55; }
-  .kg-edge.is-weak { stroke-dasharray: 2 6; opacity: .55; }
+  /* Lines from You: bright and in the colour of You, so each can be followed back to the centre (they were faint grey at half strength). */
+  .kg-edge.is-hub {
+    stroke: color-mix(in oklab, var(--kg-you, var(--accent)) 82%, transparent);
+    stroke-width: 1.8px; opacity: .9;
+  }
+  .kg-edge.is-weak { stroke-dasharray: 3 6; opacity: .8; }
   .kg-edge[data-hidden] { opacity: 0; }
   .kg-stage[data-sel="1"] .kg-edge:not(.is-rel) { opacity: .1; }
   .kg-edge.is-rel { stroke: var(--kg-sel, var(--accent)); opacity: 1; stroke-width: calc(1.8px + var(--w, 0) * 3px); stroke-dasharray: 5 7; }
