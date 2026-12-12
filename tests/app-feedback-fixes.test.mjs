@@ -74,3 +74,13 @@ test('pages that changed ask for the new files', () => {
     assert.match(read(page), /css\/style\.css\?v=23/, `${page} asks for the new stylesheet`);
   }
 });
+
+test('Explore on a phone rises from the bottom bar and is solid, so the page behind never shows through it (video, 2026-12-12)', () => {
+  const css = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
+  const block = css.match(/@media \(max-width: 860px\) \{\s*\.explore-pop \{[^}]*\}\s*\}/);
+  assert.ok(block, 'a phone-width rule for .explore-pop');
+  assert.match(block[0], /inset: auto auto calc\(104px \+ env\(safe-area-inset-bottom\)\) 50%/, 'anchored above the dock, not at the top of the screen');
+  assert.match(block[0], /background: var\(--surface-solid\)/, 'opaque');
+  assert.match(block[0], /backdrop-filter: none/, 'no see-through blur');
+  assert.match(block[0], /overflow-y: auto/, 'a long list scrolls inside the menu');
+});

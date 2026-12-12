@@ -79,6 +79,7 @@ const APP_SHELL = [
   'js/storage.js',
   'js/streak.js',
   'js/supabase-config.js',
+  'js/app-links.js',
   'js/track.js',
   'js/trip-view.js',
   'js/trips.js',

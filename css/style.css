@@ -423,6 +423,17 @@
      the page under the menu). A popover does not lock the page by itself; this does, and lets go on close. */
   html:has(.explore-pop:popover-open), html:has(.explore-pop:popover-open) body { overflow: hidden; }
   .explore-pop { overscroll-behavior: contain; }
+  /* On a phone the Explore button is in the bottom bar, so the menu rises from there (it opened at the top of the screen, far
+     from the button) and is solid: the see-through version let the page behind show through while it was open. */
+  @media (max-width: 860px) {
+    .explore-pop {
+      inset: auto auto calc(104px + env(safe-area-inset-bottom)) 50%;
+      max-block-size: calc(100dvh - 104px - env(safe-area-inset-bottom) - var(--safe-top) - 24px);
+      overflow-y: auto;
+      background: var(--surface-solid);
+      -webkit-backdrop-filter: none; backdrop-filter: none;
+    }
+  }
   .explore-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; }
   .explore-item {
     display: flex; align-items: center; gap: 12px;
