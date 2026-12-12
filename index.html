@@ -23,7 +23,7 @@
 <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/fonts.css">
-<link rel="stylesheet" href="css/style.css?v=22">
+<link rel="stylesheet" href="css/style.css?v=23">
 </head>
 <body class="is-landing">
 
@@ -64,6 +64,17 @@
       <div class="lp-cta">
         <a class="btn btn-primary btn-large" href="entry.html" data-cta>Start my journal</a>
         <a class="btn btn-ghost btn-large" href="#how">See how it works</a>
+      </div>
+      <!-- The iPhone app is on the App Store (approved 2026-12-12). Hidden inside the app itself; the QR is for people on a computer. -->
+      <div class="lp-store" id="lp-store">
+        <a class="lp-store-link" href="https://apps.apple.com/app/atewithme/id6846138771" rel="noopener">
+          <span class="lp-store-small">Now on the App Store</span>
+          <strong>Get the iPhone app</strong>
+        </a>
+        <figure class="lp-qr">
+          <img src="icons/app-store-qr.svg" width="96" height="96" alt="QR code that opens 8w/me on the App Store" loading="lazy" decoding="async">
+          <figcaption>Scan with your iPhone camera</figcaption>
+        </figure>
       </div>
       <ul class="lp-proof">
         <li>No calorie counting</li>
@@ -235,6 +246,6 @@
 <script src="js/profile.js?v=5"></script>
 <script src="js/geo.js?v=5"></script>
 <script src="js/main.js?v=3"></script>
-<script src="js/index-gate.js?v=3"></script>
+<script src="js/index-gate.js?v=4"></script>
 </body>
 </html>

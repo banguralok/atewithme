@@ -829,6 +829,12 @@ document.addEventListener('atewithme:ready', async () => {
   }
   function geoFailureMessage(err) {
     const onIphone = /iPhone|iPad|iPod/.test(navigator.userAgent || '');
+    const inApp = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+    if (err && err.code === 1 && inApp) {
+      return onIphone
+        ? "Location is off for 8w/me. On your iPhone: Settings → 8w/me → Location → While Using the App, then tap Here again. Or just type the place."
+        : "Location is off for 8w/me. Allow it in the phone's settings for this app, then tap Here again. Or just type the place.";
+    }
     if (err && err.code === 1) {
       return onIphone
         ? 'Location is turned off for this site. On your iPhone: Settings → Privacy & Security → Location Services → Safari Websites → While Using, then tap Here again. Or just type the place.'
@@ -838,8 +844,25 @@ document.addEventListener('atewithme:ready', async () => {
     return "Couldn't find your position. Tap Here again, or just type the place.";
   }
 
+  // The first iPhone app (version 1.0, build 1) shipped without the location permission text, so iOS never asks and the
+  // page's location request cannot be answered. Say so at once instead of waiting 20 seconds. Build 2 and later have the text.
+  async function locationUnavailableInThisApp() {
+    try {
+      const cap = window.Capacitor;
+      if (!cap || typeof cap.isNativePlatform !== 'function' || !cap.isNativePlatform() || cap.getPlatform() !== 'ios') return false;
+      const app = cap.Plugins && cap.Plugins.App;
+      if (!app || typeof app.getInfo !== 'function') return false;
+      const info = await app.getInfo();
+      return Number(info && info.build) < 2;
+    } catch (err) { return false; }
+  }
+
   async function locate(btn) {
     if (!navigator.geolocation) { geoSay("Location isn't available here — just type the place.", 'error'); return; }
+    if (await locationUnavailableInThisApp()) {
+      geoSay("This version of the app can't use your location yet; an update is coming. For now, just type the place.", 'error');
+      return;
+    }
     const original = btn ? btn.innerHTML : '';
     if (btn) { btn.disabled = true; btn.textContent = 'Locating…'; }
     return new Promise((resolve) => {
