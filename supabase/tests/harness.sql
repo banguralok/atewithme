@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:95a38308d909e3b6'::text $k$;
+language sql immutable as $k$ select 'sha256:06e1f0157789a32d'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -942,9 +942,10 @@ begin
           || test_harness.line('rate limits: the signed-out cannot use the admin list', test_harness.as_user(null, 'anon', $q$select count(*)::text from public.admin_list_rate_limits()$q$), 'ERR:42501')
           || test_harness.line('rate limits: an ordinary person cannot change a limit', test_harness.as_user(r1, 'authenticated',
                $q$select public.admin_set_rate_limit('reactions', 20, 100, null, true)::text$q$), 'ERR:42501')
-          || test_harness.line('rate limits: an admin sees every limit (thirteen, fifteen once the two expiry settings of 037 exist, and one more once the place look-up limit of 066 exists)', test_harness.as_user(z, 'authenticated', $q$select count(*)::text from public.admin_list_rate_limits()$q$),
+          || test_harness.line('rate limits: an admin sees every limit (thirteen, fifteen once the two expiry settings of 037 exist, and one more each once the place look-up limit of 066 and the error-report limit of 068 exist)', test_harness.as_user(z, 'authenticated', $q$select count(*)::text from public.admin_list_rate_limits()$q$),
                ((case when to_regprocedure('public.expire_old_invitations_and_offers()') is not null then 15 else 13 end)
-                 + (case when to_regprocedure('public.place_take_slot()') is not null then 1 else 0 end))::text)
+                 + (case when to_regprocedure('public.place_take_slot()') is not null then 1 else 0 end)
+                 + (case when to_regprocedure('public.report_client_error(text, text, text, text, text)') is not null then 1 else 0 end))::text)
           || test_harness.line('rate limits: ...with the busiest use this hour', test_harness.as_user(z, 'authenticated',
                $q$select (busiest_hour >= 3)::text from public.admin_list_rate_limits() where key = 'entries'$q$), 'true')
           -- changing, validating, resetting
@@ -2519,7 +2520,7 @@ begin
                -- includes the four push-notification functions (054): migration 054 is on the beta stage ahead of its release, and they were reviewed there;
                -- the five paged admin functions of 064; the place look-up counter of 066 (place_take_slot);
                -- and the four knowledge-graph functions that are on the beta stage (the KG project, not part of 8w/me: admin_kg_*, bb_community_dishes, kg_set_entry_dish)
-               'accept_legal_terms,accept_share,admin_abuse_signals,admin_attention_counts,admin_audit_page,admin_block_email_domain,admin_funnel,admin_kg_unresolved_terms,admin_kg_venue_candidates,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_people_page,admin_rate_limit_changes,admin_reports_page,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_second_factor_state,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_set_second_factor_required,admin_sharing,admin_unblock_email_domain,admin_weekly,admin_weekly_recent,ai_take_slot,bb_can_see_person,bb_community_dishes,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,get_notification_prefs,kg_set_entry_dish,place_take_slot,register_push_device,remove_push_device,report_possible_duplicate,resolve_duplicate_by_removing_mine,set_notification_prefs')
+               'accept_legal_terms,accept_share,admin_abuse_signals,admin_attention_counts,admin_audit_page,admin_block_email_domain,admin_funnel,admin_kg_unresolved_terms,admin_kg_venue_candidates,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_people_page,admin_rate_limit_changes,admin_reports_page,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_second_factor_state,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_set_second_factor_required,admin_sharing,admin_unblock_email_domain,admin_weekly,admin_weekly_recent,ai_take_slot,bb_can_see_person,bb_community_dishes,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,get_notification_prefs,kg_set_entry_dish,place_take_slot,register_push_device,remove_push_device,report_client_error,report_possible_duplicate,resolve_duplicate_by_removing_mine,set_notification_prefs')
           || test_harness.line('review: every admin function checks that the caller is an admin', (
                select coalesce(string_agg(p.proname, ','), '') from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname like 'admin\_%'
@@ -3377,6 +3378,187 @@ begin
              $q$select public.admin_set_rate_limit('place_lookups', 20, 60, null, false)::text$q$), 'ERR:22023')
         || test_harness.line('066: the starting numbers are 20 an hour and 60 a day', (
              select (default_per_hour::text || '/' || default_per_day::text) from public.rate_limits where key = 'place_lookups'), '20/60');
+    end if;
+
+    -- ---------- alerts to the admin mailbox: new sign-ups, errors people hit, failed jobs (068, owner's request 2026-12-13) ----------
+    -- Time rules are tested by moving the stored "last looked" time and the accounts' creation times (now() is the same all through this test).
+    if to_regprocedure('public.report_client_error(text, text, text, text, text)') is not null then
+      declare
+        q1 constant uuid := 'b8000000-0000-4000-8000-000000000001';
+        q2 constant uuid := 'b8000000-0000-4000-8000-000000000002';
+        q3 constant uuid := 'b8000000-0000-4000-8000-000000000003';
+        q4 constant uuid := 'b8000000-0000-4000-8000-000000000004';
+        q5 constant uuid := 'b8000000-0000-4000-8000-000000000005';
+        v_x text;
+      begin
+        perform set_config('request.jwt.claims', '', true);
+        perform set_config('request.jwt.claim.sub', '', true);
+        insert into auth.users (id) values (q1), (q2), (q3), (q4), (q5);
+        delete from public.admin_alerts; delete from public.admin_alert_mail; delete from public.admin_alert_state; delete from public.client_error_log;
+        update public.rate_limits set per_hour = 100, per_day = 100 where key = 'client_error_reports';
+
+        -- who may call what, and what is closed
+        v_rep := v_rep
+          || test_harness.line('068: the signed-out cannot report an error', test_harness.as_user(null, 'anon',
+               $q$select public.report_client_error('/x', 'js/a.js:1', 'boom', 'error', 'web')::text$q$), 'ERR:42501')
+          || test_harness.line('068: a signed-in person can', test_harness.as_user(q1, 'authenticated',
+               $q$select public.report_client_error('/entries.html', 'js/entries-list.js:10', 'boom one', 'error', 'web')::text$q$), '');
+        v_rep := v_rep
+          || test_harness.line('068: ...and it is stored', (select count(*)::text from public.client_error_log where message = 'boom one'), '1')
+          || test_harness.line('068: nobody signed in or out can read the four tables', (select bool_or(has_table_privilege(r, t, 'select'))::text
+               from (values ('anon'), ('authenticated')) x(r),
+                    (values ('public.admin_alerts'), ('public.admin_alert_mail'), ('public.admin_alert_state'), ('public.client_error_log')) y(t)), 'false')
+          || test_harness.line('068: row-level security is on for all four', (select count(*)::text from pg_class
+               where oid in ('public.admin_alerts'::regclass, 'public.admin_alert_mail'::regclass, 'public.admin_alert_state'::regclass, 'public.client_error_log'::regclass)
+                 and relrowsecurity), '4')
+          || test_harness.line('068: a signed-in person cannot read the log', test_harness.as_user(q1, 'authenticated', $q$select count(*)::text from public.client_error_log$q$), 'ERR:42501')
+          || test_harness.line('068: the generators, the queue and the cleaner are closed to everyone outside', (select bool_or(has_function_privilege(r, f, 'execute'))::text
+               from (values ('anon'), ('authenticated')) x(r),
+                    (values ('public.scrub_report_text(text, integer)'), ('public.generate_signup_alerts()'), ('public.generate_error_alerts()'), ('public.generate_health_alerts()'),
+                            ('public.call_admin_alert_sender()'), ('public.claim_admin_alerts(integer)'), ('public.finish_admin_alerts(bigint[], text)'), ('public.purge_admin_alerts()')) y(f)), 'false')
+          || test_harness.line('068: only the server function can claim and finish', test_harness.as_user(q1, 'authenticated', $q$select count(*)::text from public.claim_admin_alerts(5)$q$), 'ERR:42501')
+          || test_harness.line('068: no account is recorded with an alert or a report (no user column in any of the four)', (select count(*)::text from information_schema.columns
+               where table_schema = 'public' and table_name in ('admin_alerts', 'admin_alert_mail', 'admin_alert_state', 'client_error_log')
+                 and (column_name like '%user%' or column_name like '%owner%' or column_name like '%account%')), '0')
+          || test_harness.line('068: the five scheduler jobs exist', (select count(*)::text from cron.job where jobname in ('admin-alert-signups', 'admin-alert-errors', 'admin-alert-health', 'admin-alert-send', 'admin-alert-purge')), '5')
+          || test_harness.line('068: the limit cannot be switched off', test_harness.as_user(z, 'authenticated',
+               $q$select public.admin_set_rate_limit('client_error_reports', 20, 60, null, false)::text$q$), 'ERR:22023');
+
+        -- what is blanked
+        v_rep := v_rep
+          || test_harness.line('068: scrub blanks addresses, e-mails, identifiers, tokens and long numbers',
+               public.scrub_report_text('fail at https://atewithme.com/confirm?token_hash=abc123 for a.b@c.com id 123e4567-e89b-12d3-a456-426614174000 call 9876543210 key ' || repeat('x', 40)),
+               'fail at [url] for [email] id [id] call [number] key [token]')
+          || test_harness.line('068: scrub turns line breaks and tabs into spaces', public.scrub_report_text(E'a\nb\rc\td'), 'a b c d')
+          || test_harness.line('068: scrub shortens to 240', char_length(public.scrub_report_text(repeat('a b ', 200)))::text, '240')
+          || test_harness.line('068: scrub of nothing is nothing', coalesce(public.scrub_report_text(null), 'NULL'), '');
+
+        -- what is stored from a report
+        perform test_harness.as_user(q1, 'authenticated', $q$select public.report_client_error('/confirm?token_hash=SECRETSECRETSECRET', 'http://evil.example/x.js:1', 'Bad thing for a.b@c.com', 'weird', 'toaster')::text$q$);
+        v_rep := v_rep
+          || test_harness.line('068: a page with a query is stored as the root, never with its token', (select page from public.client_error_log where message like 'Bad thing%'), '/')
+          || test_harness.line('068: a source that is not a plain file is stored as unknown', (select source from public.client_error_log where message like 'Bad thing%'), 'unknown')
+          || test_harness.line('068: an unknown kind and platform become error and web', (select kind || '/' || platform from public.client_error_log where message like 'Bad thing%'), 'error/web')
+          || test_harness.line('068: the e-mail in a message is blanked before it is stored', (select message from public.client_error_log where message like 'Bad thing%'), 'Bad thing for [email]');
+        perform test_harness.as_user(q1, 'authenticated', $q$select public.report_client_error('/entries.html', 'js/entries-list.js:10', 'boom one', 'error', 'web')::text$q$);
+        perform test_harness.as_user(q2, 'authenticated', $q$select public.report_client_error('/entries.html', 'js/entries-list.js:10', 'boom one', 'error', 'web')::text$q$);
+        v_rep := v_rep
+          || test_harness.line('068: the same error from anyone is one row with a count', (select count::text from public.client_error_log where message = 'boom one'), '3')
+          || test_harness.line('068: a message of thousands of characters is accepted and kept short', test_harness.as_user(q1, 'authenticated',
+               $q$select public.report_client_error('/x', 'js/a.js:1', repeat('é', 5000), 'error', 'ios')::text$q$), '');
+        v_rep := v_rep
+          || test_harness.line('068: ...to 240', (select max(char_length(message))::text from public.client_error_log where platform = 'ios'), '240');
+
+        -- the person's own limit and the overall limit
+        update public.rate_limits set per_hour = 2, per_day = 5 where key = 'client_error_reports';
+        perform test_harness.as_user(q3, 'authenticated', format($q$select public.report_client_error('/p', 'js/a.js:1', 'cap-%s', 'error', 'web')::text$q$, g)) from generate_series(1, 4) g;
+        perform test_harness.as_user(q4, 'authenticated', $q$select public.report_client_error('/p', 'js/a.js:1', 'cap-other', 'error', 'web')::text$q$);
+        v_rep := v_rep
+          || test_harness.line('068: one person can report only two an hour (in this test)', (select count(*)::text from public.client_error_log where message in ('cap-1', 'cap-2', 'cap-3', 'cap-4')), '2')
+          || test_harness.line('068: another person has their own allowance', (select count(*)::text from public.client_error_log where message = 'cap-other'), '1');
+        update public.rate_limits set per_hour = 100, per_day = 100 where key = 'client_error_reports';
+        insert into public.client_error_log (signature, page, source, message, kind, platform)
+          select md5('flood' || g), '/', 'js/a.js:1', 'flood' || g, 'error', 'web' from generate_series(1, 200) g;
+        perform test_harness.as_user(q5, 'authenticated', $q$select public.report_client_error('/p', 'js/a.js:1', 'one too many', 'error', 'web')::text$q$);
+        perform test_harness.as_user(q5, 'authenticated', $q$select public.report_client_error('/p', 'js/a.js:1', 'flood7', 'error', 'web')::text$q$);
+        v_rep := v_rep
+          || test_harness.line('068: past 200 different errors in an hour a new one is not stored', (select count(*)::text from public.client_error_log where message = 'one too many'), '0')
+          || test_harness.line('068: ...but one already known still counts', (select count::text from public.client_error_log where message = 'flood7'), '1' , '2');
+        delete from public.client_error_log where message like 'flood%' or message like 'cap-%' or message = 'one too many';
+
+        -- the error alert
+        v_rep := v_rep
+          || test_harness.line('068: new errors become one alert', test_harness.as_user(null, 'service_role', $q$select public.generate_error_alerts()::text$q$), '1');
+        v_rep := v_rep
+          || test_harness.line('068: ...listing the errors, with nothing personal', (select (body like '%boom one%' and body like '%Bad thing for [email]%' and body !~ '@' and body !~ 'SECRET')::text
+               from public.admin_alerts where kind = 'error'), 'true')
+          || test_harness.line('068: the same errors are not alerted twice', test_harness.as_user(null, 'service_role', $q$select public.generate_error_alerts()::text$q$), '0');
+
+        -- the sign-up alert (no trigger; the database looks, one minute behind)
+        delete from public.admin_alerts; delete from public.admin_alert_state;
+        update public.profiles set created_at = now() - interval '5 minutes' where id in (q1, q2);
+        v_rep := v_rep
+          || test_harness.line('068: the first look only sets the starting point', public.generate_signup_alerts()::text, '0');
+        v_rep := v_rep
+          || test_harness.line('068: ...and keeps it', (select count(*)::text from public.admin_alert_state where key = 'signups_seen'), '1');
+        update public.admin_alert_state set ts = now() - interval '10 minutes' where key = 'signups_seen';
+        v_rep := v_rep
+          || test_harness.line('068: new accounts become one alert', public.generate_signup_alerts()::text, '1');
+        v_rep := v_rep
+          || test_harness.line('068: ...that counts them and carries no name or address', (select (body like '2 new accounts since the last check.%' and body !~ '@' and body !~ 'b8000000')::text from public.admin_alerts where kind = 'signup'), 'true')
+          || test_harness.line('068: the same accounts are not alerted twice', public.generate_signup_alerts()::text, '0');
+        update public.profiles set created_at = now() - interval '30 seconds' where id = q3;
+        update public.admin_alert_state set ts = now() - interval '2 minutes' where key = 'signups_seen';
+        v_rep := v_rep
+          || test_harness.line('068: an account made in the last minute waits for the next look (it might still be saving)', public.generate_signup_alerts()::text, '0');
+        insert into public.admins (user_id) values (q4);
+        update public.profiles set created_at = now() - interval '2 minutes' where id in (q4, q5);
+        update public.admin_alert_state set ts = now() - interval '4 minutes' where key = 'signups_seen';
+        delete from public.admin_alerts;
+        v_rep := v_rep
+          || test_harness.line('068: an admin account is not counted', public.generate_signup_alerts()::text, '1');
+        v_rep := v_rep
+          || test_harness.line('068: ...only the one ordinary account is', (select (body like '1 new account since%')::text from public.admin_alerts where kind = 'signup'), 'true');
+        delete from public.admins where user_id = q4;
+
+        -- the health alert
+        delete from public.admin_alerts; delete from public.admin_alert_state;
+        v_rep := v_rep || test_harness.line('068: the first health look only sets the starting point', public.generate_health_alerts()::text, '0');
+        update public.admin_alert_state set ts = now() - interval '10 minutes' where key = 'health_seen';
+        insert into public.job_runs (job, triggered_by, ok, started_at, finished_at, error)
+          values ('check-uploads', 'cron', false, now() - interval '5 minutes', now() - interval '5 minutes', 'boom for a.b@c.com');
+        insert into public.push_outbox (user_id, category, title, body, url, attempts, send_after)
+          values (q1, 'activity', 't', 'b', 'notifications.html', 4, now() - interval '5 minutes' + interval '10 minutes');
+        v_rep := v_rep
+          || test_harness.line('068: a failed job and a push given up on become one alert', public.generate_health_alerts()::text, '1');
+        v_rep := v_rep
+          || test_harness.line('068: ...naming the job and the count, with nothing personal', (select (body like '%check-uploads%' and body like '%1 push notification could not be delivered%' and body !~ '@')::text
+               from public.admin_alerts where kind = 'health'), 'true')
+          || test_harness.line('068: they are not alerted twice', public.generate_health_alerts()::text, '0');
+        delete from public.push_outbox where user_id = q1;
+        delete from public.job_runs where job = 'check-uploads' and error = 'boom for a.b@c.com';
+
+        -- the queue, and the daily allowance
+        delete from public.admin_alerts; delete from public.admin_alert_mail;
+        insert into public.admin_alerts (kind, body) values ('signup', 'one'), ('error', 'two');
+        v_rep := v_rep
+          || test_harness.line('068: the function claims what is waiting', test_harness.as_user(null, 'service_role', $q$select count(*)::text from public.claim_admin_alerts(10)$q$), '2')
+          || test_harness.line('068: ...each once: a second claim straight after finds nothing', test_harness.as_user(null, 'service_role', $q$select count(*)::text from public.claim_admin_alerts(10)$q$), '0');
+        perform public.finish_admin_alerts((select array_agg(id) from public.admin_alerts));
+        v_rep := v_rep
+          || test_harness.line('068: finishing marks them sent and counts one e-mail', (select (select count(*) from public.admin_alerts where sent_at is not null)::text || '/' || (select count(*) from public.admin_alert_mail)::text), '2/1');
+        delete from public.admin_alerts;
+        insert into public.admin_alerts (kind, body) values ('error', 'three');
+        insert into public.admin_alert_mail (alerts) select 1 from generate_series(1, 10);
+        v_rep := v_rep
+          || test_harness.line('068: after ten e-mails in a day nothing more is claimed, even with an alert waiting', test_harness.as_user(null, 'service_role', $q$select count(*)::text from public.claim_admin_alerts(10)$q$), '0')
+          || test_harness.line('068: ...and the minute job does not call the function', (select count(*)::text from net.http_request_queue where url like '%notify-admin%'), '0');
+        perform public.call_admin_alert_sender();
+        v_rep := v_rep
+          || test_harness.line('068: ...even when it runs', (select count(*)::text from net.http_request_queue where url like '%notify-admin%'), '0');
+        delete from public.admin_alert_mail;
+        update public.admin_alerts set attempts = 0, send_after = now() - interval '1 minute';
+        perform public.call_admin_alert_sender();
+        v_rep := v_rep
+          || test_harness.line('068: with an alert waiting and the day''s allowance unused, the minute job calls the function once (when this project has its three Vault entries)',
+               (select count(*)::text from net.http_request_queue where url like '%/notify-admin'),
+               (select case when (select count(*) from vault.decrypted_secrets where name in ('push_url', 'cron_secret', 'sweep_anon_key')) = 3 then '1' else '0' end))
+          || test_harness.line('068: a day later it is claimed again', test_harness.as_user(null, 'service_role', $q$select count(*)::text from public.claim_admin_alerts(10)$q$), '1');
+        update public.admin_alerts set created_at = now() - interval '4 days', attempts = 0, send_after = now() - interval '1 minute';
+        v_rep := v_rep
+          || test_harness.line('068: an alert older than three days is not sent', test_harness.as_user(null, 'service_role', $q$select count(*)::text from public.claim_admin_alerts(10)$q$), '0');
+
+        -- keeping it small
+        insert into public.client_error_log (signature, page, source, message, kind, platform, last_seen) values ('old', '/', 'js/a.js:1', 'old one', 'error', 'web', now() - interval '40 days');
+        insert into public.admin_alerts (kind, body, created_at) values ('error', 'ancient', now() - interval '20 days');
+        perform public.purge_admin_alerts();
+        v_rep := v_rep
+          || test_harness.line('068: the cleaner removes what is old', (select (select count(*) from public.client_error_log where signature = 'old')::text || '/' || (select count(*) from public.admin_alerts where body = 'ancient')::text), '0/0')
+          || test_harness.line('068: ...and keeps what is recent', (select count(*)::text from public.admin_alerts where body = 'three'), '1');
+
+        delete from public.admin_alerts; delete from public.admin_alert_mail; delete from public.admin_alert_state; delete from public.client_error_log;
+        delete from auth.users where id in (q1, q2, q3, q4, q5);
+      end;
     end if;
 
     raise exception 'UNDO_MATRIX';   -- throw the throw-away people away
