@@ -200,8 +200,9 @@ document.addEventListener('atewithme:ready', async () => {
   }
   // ---------- choose photos myself ----------
   // For the photos the phone's classifier did not offer (a table with people round it, a dish it could not name). The person picks them
-  // in the phone's own photo picker (no library permission is needed for that), and they become drafts the same way: up to five photos,
-  // in the order they were taken, make one draft; more than five make more drafts. The date and place come from each photo when it has them.
+  // in the phone's own photo picker (no library permission is needed for that), and they become drafts the same way as the scan: photos taken
+  // within 90 minutes (and 300 m, when both know where) of each other make one draft, up to five photos; everything else makes more drafts.
+  // The date and place come from each photo when it has them.
   async function takenOf(file) {
     let meta = {};
     try { if (typeof AteWithMePhotoMeta !== 'undefined' && AteWithMePhotoMeta.isOn()) meta = await AteWithMePhotoMeta.read(file, new Date()); } catch (err) { meta = {}; }
@@ -227,13 +228,13 @@ document.addEventListener('atewithme:ready', async () => {
     const items = (await Promise.all(chosen.map(takenOf))).sort((a, b) => a.ms - b.ms);
     let made = 0;
     let failed = 0;
-    for (let i = 0; i < items.length; i += FP.limits.MAX_PER_MEAL) {
-      const part = items.slice(i, i + FP.limits.MAX_PER_MEAL);
-      const place = part.map((x) => x.coords).find((c) => c && Number.isFinite(c.lat) && Number.isFinite(c.lon)) || null;
+    let done = 0;
+    for (const meal of FP.groupPicked(items)) {
       try {
-        if (await saveDraft(part.map((x) => x.file), part[0].ms, place)) made += 1; else failed += 1;
+        if (await saveDraft(meal.files, meal.startMs, meal.place)) made += 1; else failed += 1;
       } catch (err) { failed += 1; }
-      $('pf-bar-fill').style.inlineSize = `${Math.min(100, Math.round(((i + part.length) / items.length) * 100))}%`;
+      done += meal.files.length;
+      $('pf-bar-fill').style.inlineSize = `${Math.min(100, Math.round((done / items.length) * 100))}%`;
     }
     $('pf-done-text').textContent = failed
       ? `Started ${made} ${made === 1 ? 'draft' : 'drafts'}. ${failed} could not be saved. You can pick those photos again.`
