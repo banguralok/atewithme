@@ -95,5 +95,5 @@ test('graph: every thing that shows is linked to You, brightly, whichever kinds 
   assert.match(view, /if \(S\.vis\.size\) refreshEdges\(\);/, 'selecting a thing brings out its own line to You');
   assert.match(css, /\.kg-edge\.is-hub \{\s*stroke: color-mix\(in oklab, var\(--kg-you, var\(--accent\)\) 82%, transparent\);\s*stroke-width: 1\.8px; opacity: \.9;/, 'bright, in the colour of You');
   assert.doesNotMatch(css, /\.kg-edge\.is-hub \{ opacity: \.55; \}/, 'no longer faint');
-  assert.match(readFileSync(new URL('../stats.html', import.meta.url), 'utf8'), /js\/graph-view\.js\?v=3/);
+  assert.match(readFileSync(new URL('../stats.html', import.meta.url), 'utf8'), /js\/graph-view\.js\?v=4/);
 });

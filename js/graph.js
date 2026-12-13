@@ -1,8 +1,12 @@
 // The food graph: the entries a person can see (their own, plus the ones other
 // people have shared with them) turned into things and the links between them.
 //
-//   things  — people, places, dishes, cuisines and tastes ("delicious", "nostalgic" …)
+//   things  — people, places, dishes, cuisines, tastes ("delicious", "nostalgic" …) and occasions
 //   a link  — two things that showed up in the same meal, heavier the more often
+//   a meal  — the entry itself, kept as the node that joins its people, dish, place and occasion, the way a graph database would
+//             (model.meals, mealsFor). It is what says "Dal Makhani at Mehfil was with Yash and Dal Makhani at EROS was with Pankaj";
+//             pair links alone cannot. Meals are not drawn by default (hundreds of them would be a hairball): the view opens the
+//             meals of the thing you tap.
 //
 // No DOM in here. The picture lives in graph-view.js; this file only answers
 // "what is connected to what, and what does that say about you".
@@ -11,15 +15,17 @@
 // allowed to read (their own, or explicitly shared with them — see RLS on
 // `entries`). Nothing is fetched on anyone's behalf and nothing is stored.
 const AteWithMeGraph = (() => {
-  const TYPES = ['person', 'place', 'dish', 'cuisine', 'taste'];
-  const TYPE_LABEL = { person: 'Person', place: 'Place', dish: 'Dish', cuisine: 'Cuisine', taste: 'Taste' };
-  const TYPE_PLURAL = { person: 'People', place: 'Places', dish: 'Dishes', cuisine: 'Cuisines', taste: 'Tastes' };
+  const TYPES = ['person', 'place', 'dish', 'cuisine', 'taste', 'occasion'];
+  const TYPE_LABEL = { person: 'Person', place: 'Place', dish: 'Dish', cuisine: 'Cuisine', taste: 'Taste', occasion: 'Occasion' };
+  const TYPE_PLURAL = { person: 'People', place: 'Places', dish: 'Dishes', cuisine: 'Cuisines', taste: 'Tastes', occasion: 'Occasions' };
+  // The order things are listed in inside a meal, and the name of each link ("Pankaj" with, "EROS" at, "Office party" for).
+  const MEAL_ORDER = { person: 0, dish: 1, place: 2, occasion: 3, cuisine: 4, taste: 5 };
 
   // How many of each thing make the picture. More than this stops being a
   // picture and becomes a hairball; the list under the graph has everything.
   const CAPS = {
-    full: { person: 10, place: 12, dish: 16, cuisine: 7, taste: 6 },
-    compact: { person: 6, place: 7, dish: 9, cuisine: 4, taste: 3 },
+    full: { person: 10, place: 12, dish: 16, cuisine: 7, taste: 6, occasion: 6 },
+    compact: { person: 6, place: 7, dish: 9, cuisine: 4, taste: 3, occasion: 3 },
   };
   // Seats kept back for people on 8w/me, so a heavy hitter like "Mom" can't
   // crowd out the whole cross-user side of the graph.
@@ -134,6 +140,8 @@ const AteWithMeGraph = (() => {
     const meKey = norm(ctx.meName);
 
     const reg = new Map();
+    const meals = [];
+    const mealsByNode = new Map();
     const entryRefs = {};
     const entryById = {};
     const pairs = new Map();
@@ -164,6 +172,11 @@ const AteWithMeGraph = (() => {
       if (dish) add({ id: `d:${norm(dish)}`, type: 'dish', label: dish });
       if (e.placeName) add({ id: `pl:${placeKey(e.placeName)}`, type: 'place', label: String(e.placeName).trim() });
       if (e.cuisine) add({ id: `c:${e.cuisine}`, type: 'cuisine', label: stripLead(typeof cuisineLabel === 'function' ? cuisineLabel(e.cuisine) : e.cuisine) });
+      // The occasion ("Birthday", or what the person typed). "Everyday meal" is the absence of one.
+      if (e.reason && e.reason !== 'everyday') {
+        const occ = stripLead(typeof reasonLabel === 'function' ? reasonLabel(e.reason) : String(e.reason));
+        if (norm(occ)) add({ id: `o:${norm(occ)}`, type: 'occasion', label: occ });
+      }
       (e.likedQualities || []).forEach((q) => {
         if (!q || q === 'other') return;
         add({ id: `t:${q}`, type: 'taste', label: stripLead(typeof likedQualityLabel === 'function' ? likedQualityLabel(q) : q) });
@@ -212,6 +225,19 @@ const AteWithMeGraph = (() => {
       entryRefs[e.id] = ids;
       entryById[e.id] = e;
 
+      // The meal itself: one record that keeps every link of this entry together.
+      const meal = {
+        id: e.id, title: dish || String(e.placeName || '').trim(), date: dateOf(e), mine,
+        rating: Number(e.rating) >= 1 ? Number(e.rating) : null, ownerId: e.ownerId || null,
+        items: [...items.values()].map((it) => ({ id: it.id, type: it.type, label: it.label, rel: relationOf(it) }))
+          .sort((x, y) => MEAL_ORDER[x.type] - MEAL_ORDER[y.type]),
+      };
+      meals.push(meal);
+      meal.items.forEach((it) => {
+        if (!mealsByNode.has(it.id)) mealsByNode.set(it.id, []);
+        mealsByNode.get(it.id).push(meal);
+      });
+
       // Pair every two things in the meal — except two tastes: "delicious" and
       // "comforting" travelling together says nothing about either.
       for (let i = 0; i < ids.length; i++) {
@@ -228,6 +254,8 @@ const AteWithMeGraph = (() => {
         }
       }
     });
+
+    mealsByNode.forEach((list) => list.sort((a, b) => String(b.date).localeCompare(String(a.date))));
 
     // finish nodes
     reg.forEach((n) => {
@@ -263,7 +291,7 @@ const AteWithMeGraph = (() => {
     const since = ctx.lastVisit || null;
     if (since) {
       const have = new Set(keptNodes.map((n) => n.id));
-      const priority = { person: 0, place: 1, dish: 2, cuisine: 3, taste: 4 };
+      const priority = { person: 0, place: 1, dish: 2, cuisine: 3, taste: 4, occasion: 5 };
       [...reg.values()].filter((n) => !have.has(n.id) && n.bornMs > since)
         .sort((a, b) => priority[a.type] - priority[b.type] || rank(a, b))
         .slice(0, ctx.compact ? 4 : 6)
@@ -313,7 +341,7 @@ const AteWithMeGraph = (() => {
     const count = (type) => all.filter((n) => n.type === type).length;
     const ratedAll = entries.filter((e) => Number(e.rating) >= 1);
     const model = {
-      scope, now, ctx, reg, kept, entryRefs, entryById, entries,
+      scope, now, ctx, reg, kept, entryRefs, entryById, entries, meals, mealsByNode,
       nodes: keptNodes,
       newIds: new Set(since ? keptNodes.filter((n) => n.bornMs > since).map((n) => n.id) : []),
       edges,
@@ -324,7 +352,7 @@ const AteWithMeGraph = (() => {
         mine: entries.filter(isMine).length,
         shared: entries.filter((e) => !isMine(e)).length,
         people: count('person'), places: count('place'), dishes: count('dish'),
-        cuisines: count('cuisine'), tastes: count('taste'),
+        cuisines: count('cuisine'), tastes: count('taste'), occasions: count('occasion'),
         connections: all.filter((n) => n.connection).length,
         links: edges.filter((x) => !x.hub).length,
       },
@@ -334,6 +362,28 @@ const AteWithMeGraph = (() => {
     model.range = { from: dates[0] || null, to: dates[dates.length - 1] || null };
     model.insights = buildInsights(model);
     return model;
+  }
+
+  // The name of a link, like a typed relationship in a graph database.
+  function relationOf(it) {
+    switch (it.type) {
+      case 'person':
+        if (it.roles.has('shared-by')) return 'shared by';
+        if (it.roles.has('shared-to')) return 'shared with';
+        if (it.roles.has('cook') && !it.roles.has('together') && !it.roles.has('group')) return 'cooked by';
+        return 'with';
+      case 'dish': return 'of';
+      case 'place': return 'at';
+      case 'occasion': return 'for';
+      case 'cuisine': return 'cuisine';
+      default: return 'felt';
+    }
+  }
+
+  // The meals that a thing is part of, newest first. "You" is in every meal, so it expands nothing.
+  function mealsFor(M, id, limit) {
+    if (!M || id === 'you' || !M.mealsByNode) return [];
+    return (M.mealsByNode.get(id) || []).slice(0, limit || 6);
   }
 
   function splitNames(str) {
@@ -545,7 +595,7 @@ const AteWithMeGraph = (() => {
 
     // 8. what is new
     const fresh = all
-      .filter((n) => M.kept.has(n.id) && n.type !== 'taste' && n.type !== 'cuisine' && n.first && n.count >= 2 && daysBetween(parseDay(n.first), M.now) <= 30)
+      .filter((n) => M.kept.has(n.id) && n.type !== 'taste' && n.type !== 'cuisine' && n.type !== 'occasion' && n.first && n.count >= 2 && daysBetween(parseDay(n.first), M.now) <= 30)
       .sort((a, b) => b.count - a.count)[0];
     if (fresh) {
       out.push({
@@ -569,14 +619,14 @@ const AteWithMeGraph = (() => {
           { k: 'Shared with you', v: String(M.totals.shared) },
           { k: 'People', v: String(M.totals.people) },
         ],
-        sections: [], recent: [], match: null, links: null, wish: null,
+        sections: [], recent: [], meals: [], match: null, links: null, wish: null,
       };
     }
     if (!n) return null;
     const isMine = (e) => !e.ownerId || e.ownerId === M.ctx.meId;
 
     // what travelled with it: same-meal tallies by type, over every meal (not just the drawn ones)
-    const tallies = { person: new Map(), place: new Map(), dish: new Map(), cuisine: new Map(), taste: new Map() };
+    const tallies = { person: new Map(), place: new Map(), dish: new Map(), cuisine: new Map(), taste: new Map(), occasion: new Map() };
     n.entryIds.forEach((eid) => (M.entryRefs[eid] || []).forEach((rid) => {
       if (rid === n.id) return;
       const r = M.reg.get(rid);
@@ -590,12 +640,19 @@ const AteWithMeGraph = (() => {
     if (n.type === 'person') {
       push('Eat together', top('dish', 3));
       push('Where', top('place', 3));
+      push('Occasions', top('occasion', 3));
     } else if (n.type === 'place') {
       push('What you have here', top('dish', 4));
       push('Who comes along', top('person', 3));
+      push('Occasions', top('occasion', 3));
     } else if (n.type === 'dish') {
       push('Where', top('place', 3));
       push('Who joins you', top('person', 3));
+      push('Occasions', top('occasion', 3));
+    } else if (n.type === 'occasion') {
+      push('Dishes', top('dish', 4));
+      push('Places', top('place', 3));
+      push('Who was there', top('person', 3));
     } else if (n.type === 'cuisine') {
       push('Favourite dishes', top('dish', 4));
       push('Favourite places', top('place', 3));
@@ -604,6 +661,9 @@ const AteWithMeGraph = (() => {
       push('Dishes behind it', top('dish', 4));
       push('Places', top('place', 3));
     }
+
+    // A dish carries its cuisine as a tag ("Dish · Indian") instead of needing the cuisine node to be looked for.
+    const cuisineTag = n.type === 'dish' ? top('cuisine', 1)[0] : null;
 
     const stats = [{ k: n.type === 'person' ? 'Meals' : 'Times', v: String(n.count) }];
     if (n.avg) stats.push({ k: 'Avg rating', v: `${round1(n.avg)}★` });
@@ -654,11 +714,16 @@ const AteWithMeGraph = (() => {
 
     return {
       id, type: n.type, title: n.label,
-      sub: n.type === 'person' ? roleBits.filter(Boolean).join(' · ') : TYPE_LABEL[n.type],
+      sub: n.type === 'person' ? roleBits.filter(Boolean).join(' · ') : (cuisineTag ? `${TYPE_LABEL[n.type]} · ${cuisineTag.label}` : TYPE_LABEL[n.type]),
       avatar: n.avatar, stats, sections, recent, match, links, wish,
+      mealTotal: (M.mealsByNode.get(id) || []).length,
+      meals: mealsFor(M, id, 6).map((m) => ({
+        id: m.id, title: m.title, date: m.date, when: shortDate(m.date), mine: m.mine, rating: m.rating, items: m.items,
+        owner: !m.mine ? ((M.ctx.names.get(m.ownerId) || {}).name || 'Shared') : null,
+      })),
       first: n.first, last: n.last,
     };
   }
 
-  return { TYPES, TYPE_LABEL, TYPE_PLURAL, LEVELS, build, describe, tasteMatch, ago, shortDate, parseDay, dateOf, plural, round1, stripLead };
+  return { TYPES, TYPE_LABEL, TYPE_PLURAL, LEVELS, build, describe, mealsFor, tasteMatch, ago, shortDate, parseDay, dateOf, plural, round1, stripLead };
 })();
