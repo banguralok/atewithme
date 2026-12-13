@@ -4,6 +4,21 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-12-12 (twenty-seventh release) — photos you pick by hand are grouped into meals
+
+Web only; reaches the installed apps on their next open. No new iPhone build is needed.
+
+### What changed for you
+- **Choose photos myself** (Find meals in my photos): photos you pick are now grouped into meals the same way the automatic scan does it. Photos taken within 90 minutes of each other (and within 300 m, when the photos know where they were taken) become one draft, up to five photos; photos from different meals or different days become separate drafts. Before, your picks were cut into batches of five in the order taken, so photos from different days could end up in one draft.
+
+### Under the hood
+- `js/food-photos.js` gains `groupPicked` (it reuses `groupIntoMeals`); `js/photo-finds.js` uses it in place of the batches of five. Tests: one new grouping test (broken on purpose and caught) and one changed page check.
+
+### Database
+- No database change in this release.
+
+---
+
 ## 2026-12-12 (twenty-sixth release) — the first outside user's feedback: Explore, photos, the graph, searching a place, and links that open the app
 
 Web changes reach the installed apps on their next open. The new iPhone version (1.0.1, build 2) is needed for the location permission, the contacts picker and links that open the app.

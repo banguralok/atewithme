@@ -171,6 +171,18 @@ const AteWithMeFoodPhotos = (() => {
     return p ? { lat: p.lat, lon: p.lon } : null;
   }
 
+  // Photos the person picked by hand ({ file, ms, coords }) are grouped by the same rules as the scan, so a dinner picked as three photos is
+  // one draft and photos from different days are different drafts. Oldest meal first, photos inside a meal in the order they were taken.
+  function groupPicked(items) {
+    const meals = groupIntoMeals((items || []).map((x) => ({
+      file: x.file,
+      takenMs: x.ms,
+      lat: x.coords && Number.isFinite(x.coords.lat) ? x.coords.lat : undefined,
+      lon: x.coords && Number.isFinite(x.coords.lon) ? x.coords.lon : undefined,
+    }))).reverse();
+    return meals.map((m) => ({ startMs: m.startMs, files: m.photos.map((p) => p.file), place: placeOf(m) }));
+  }
+
   // ---------- the card on the journal page ----------
   function cardHidden() {
     try { return Number(localStorage.getItem(CARD_KEY) || 0) > Date.now(); } catch (err) { return false; }
@@ -207,7 +219,7 @@ const AteWithMeFoodPhotos = (() => {
 
   return {
     isSupported, settingsHint, getStatus, requestAccess, cancel, scan, photoFile, scanOptions, loadState, saveState,
-    groupIntoMeals, mealTypeFor, timeOfDayFor, placeOf, dataUrlToFile,
+    groupIntoMeals, groupPicked, mealTypeFor, timeOfDayFor, placeOf, dataUrlToFile,
     limits: { MAX_PER_MEAL, MIN_SCORE },
   };
 })();

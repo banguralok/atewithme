@@ -205,9 +205,35 @@ test('there is always a way forward: the finds page lets the person pick photos 
   assert.ok(page.indexOf('id="pf-manual-input"') > page.indexOf('id="pf-done"'), 'the picker input');
   assert.match(page, /<script src="js\/photo-meta\.js"><\/script>\s*<script src="js\/food-photos\.js"><\/script>/, 'photo dates and places are read before the page script runs');
   assert.match(PAGE_JS, /\$\('pf-manual-input'\)\.addEventListener\('change'/);
-  assert.match(PAGE_JS, /FP\.limits\.MAX_PER_MEAL/, 'five photos to a draft');
+  assert.match(PAGE_JS, /FP\.groupPicked\(items\)/, 'photos picked by hand are grouped into meals by the same rules as the scan');
+  assert.doesNotMatch(PAGE_JS, /i \+= FP\.limits\.MAX_PER_MEAL/, 'no more cutting picks into blind batches of five');
   assert.match(PAGE_JS, /runScan\(true\)/, 'the whole look again');
   assert.match(PAGE_JS, /everything !== true\) state = \{ \.\.\.state, scannedUpToMs: startedAt \}/, 'a full re-look does not move the last-looked marker');
   assert.match(PAGE_JS, /made: \(state\.made \|\| \[\]\)\.concat\(madeIds\)/, 'drafts are remembered');
   assert.doesNotMatch(PAGE_JS.slice(PAGE_JS.indexOf('choose photos myself')), /FP\.photoFile|FP\.scan\(/, 'the manual route never uses the library scan');
+});
+
+test('photos picked by hand group like the scan: one meal is one draft, different days are different drafts, five at most', () => {
+  const { FP } = load();
+  const pick = (name, minutes, coords = null) => ({ file: name, ms: T0 + minutes * MIN, coords });
+  const names = (groups) => plain(groups.map((g) => g.files));
+  // three photos of one dinner, picked in any order
+  assert.deepEqual(names(FP.groupPicked([pick('c', 30), pick('a', 0), pick('b', 10)])), [['a', 'b', 'c']]);
+  // photos from different days (the old code would have put these in one draft)
+  const days = FP.groupPicked([pick('mon1', 0), pick('mon2', 15), pick('tue', 24 * 60), pick('wed', 48 * 60)]);
+  assert.deepEqual(names(days), [['mon1', 'mon2'], ['tue'], ['wed']], 'oldest meal first');
+  assert.equal(days[0].startMs, T0, 'a draft starts at its first photo');
+  // lunch and dinner on the same day stay apart
+  assert.equal(FP.groupPicked([pick('lunch', 0), pick('dinner', 7 * 60)]).length, 2);
+  // more than five photos in one sitting make a second draft
+  assert.deepEqual(plain(FP.groupPicked([1, 2, 3, 4, 5, 6, 7].map((i) => pick(`p${i}`, i))).map((g) => g.files.length)), [5, 2]);
+  // far apart in place splits even when close in time; the place of a draft is its first photo that has one
+  const here = { lat: 40.7, lon: -74.0 };
+  const farAway = { lat: 40.8, lon: -74.0 };
+  const split = FP.groupPicked([pick('x', 0, here), pick('y', 10, farAway)]);
+  assert.equal(split.length, 2);
+  assert.deepEqual(plain(FP.groupPicked([pick('p', 0), pick('q', 5, here)])[0].place), here);
+  assert.equal(FP.groupPicked([pick('p', 0), pick('q', 5)])[0].place, null, 'no place known, none invented');
+  assert.deepEqual(plain(FP.groupPicked([])), []);
+  assert.deepEqual(plain(FP.groupPicked(undefined)), []);
 });
