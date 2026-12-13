@@ -201,3 +201,22 @@ test('the scripts are versioned so a phone fetches the new graph', () => {
   assert.match(STATS, /js\/graph-view\.js\?v=4/);
   assert.match(ENTRIES, /js\/graph\.js\?v=2/);
 });
+
+test('a wider picture gives nodes more room instead of making them bigger: node size follows the box on screen', () => {
+  assert.match(VIEW_JS, /function makeSim\(model, W, H, seed, view\)/);
+  assert.match(VIEW_JS, /Math\.sqrt\(\(\(view \? view\.w \* view\.h : W \* H\)\) \/ \(900 \* 560\)\)/);
+  assert.match(VIEW_JS, /makeSim\(M, S\.W, S\.H, seedPositions, \{ w: S\.vw, h: S\.vh \}\)/);
+});
+
+test('starting to slide the picture does not close the meals that are open: empty space clears on a tap that never moved', () => {
+  assert.doesNotMatch(VIEW_JS, /svg\.addEventListener\('pointerdown', \(ev\) => \{ if \(ev\.target === svg \|\| ev\.target\.closest\('#kg-orbits'\)\) clearSelection\(\); \}\);/);
+  assert.match(VIEW_JS, /emptyTap = \(ev\.target === svg \|\| ev\.target\.closest\('#kg-orbits'\)\)/);
+  assert.match(VIEW_JS, /svg\.addEventListener\('pointerup', \(ev\) => \{\s*const t = emptyTap;[\s\S]*?Math\.hypot\(ev\.clientX - t\.x, ev\.clientY - t\.y\) < 6\) clearSelection\(\);/);
+  assert.match(VIEW_JS, /svg\.addEventListener\('pointercancel', \(\) => \{ emptyTap = null; \}\);/, 'a page scroll that starts on the graph clears nothing');
+});
+
+test('a meal diamond has a thumb-sized target, and every page asks for the stylesheet that draws it', () => {
+  assert.match(VIEW_JS, /el\('circle', \{ class: 'kg-meal-hit', r: 17 \}, hub\)/);
+  assert.match(CSS, /\.kg-meal-hit \{ fill: transparent; stroke: none; \}/);
+  for (const page of ['stats.html', 'index.html', 'entries.html', 'profile.html', 'entry.html']) assert.match(read(page), /css\/style\.css\?v=24/, page);
+});
