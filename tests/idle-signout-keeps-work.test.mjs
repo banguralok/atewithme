@@ -15,7 +15,7 @@ const MIN = 60 * 1000;
 
 // A browser just big enough for the script: a store for the "last activity" stamp, listeners it can add and
 // we can fire, a page address, timers we control, and a signOut that records what it was asked to do.
-function sandbox({ pathname = '/entry.html', search = '?id=abc-123', activityAgoMin } = {}) {
+function sandbox({ pathname = '/entry.html', search = '?id=abc-123', activityAgoMin, capacitor } = {}) {
   const store = {};
   if (activityAgoMin !== undefined) store.bb_last_activity = String(Date.now() - activityAgoMin * MIN);
   const log = [];
@@ -28,7 +28,7 @@ function sandbox({ pathname = '/entry.html', search = '?id=abc-123', activityAgo
   };
   const ctx = {
     document: doc,
-    window: { location: { pathname, search } },
+    window: { location: { pathname, search }, ...(capacitor ? { Capacitor: capacitor } : {}) },
     localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
     setInterval: () => 1,
     clearInterval: () => {},
@@ -192,4 +192,46 @@ test('the sign-in page returns to the entry and says what happened', () => {
   // the way back still goes through the one safe check
   assert.match(LOGIN_JS, /const backTo = safeRedirectTarget\(/);
   assert.match(LOGIN_JS, /window\.location\.href = await resolveRedirect\(safeRedirectTarget\(params\.get\('redirect'\)\)\);/);
+});
+
+// The store apps stay signed in: no idle timer there. The website, on a computer or a phone's browser, keeps it.
+const inTheApp = { isNativePlatform: () => true, getPlatform: () => 'ios' };
+const capacitorOnTheWeb = { isNativePlatform: () => false, getPlatform: () => 'web' };
+
+test('in the store app, reopening after a long time does not sign anyone out', async () => {
+  const sb = sandbox({ activityAgoMin: 3 * 24 * 60, capacitor: inTheApp });
+  sb.idle.start(session);
+  sb.fire('visibilitychange');
+  await sb.settle();
+  assert.deepEqual(sb.log, [], 'no sign-out');
+});
+
+test('in the store app, nothing is watched and nothing is saved before a sign-out that never comes', async () => {
+  const sb = sandbox({ activityAgoMin: 600, capacitor: inTheApp });
+  let ran = false;
+  sb.idle.beforeSignOut(() => { ran = true; });
+  sb.idle.start(session);
+  sb.setAway(600);
+  for (const evt of ['visibilitychange', 'touchstart', 'scroll']) sb.fire(evt);
+  await sb.settle();
+  assert.deepEqual(sb.log, []);
+  assert.equal(ran, false);
+});
+
+test('in a phone browser or on a computer the 15 minutes still apply, even with Capacitor on the page', async () => {
+  for (const capacitor of [undefined, capacitorOnTheWeb]) {
+    const sb = sandbox({ activityAgoMin: 16, capacitor });
+    sb.idle.start(session);
+    await sb.settle();
+    assert.equal(sb.log.length, 1, `signed out (${capacitor ? 'Capacitor, web' : 'plain browser'})`);
+    assert.equal(parse(sb.log[0]).reason, 'idle');
+  }
+});
+
+test('a broken Capacitor object never stops the website from signing out an idle person', async () => {
+  const broken = { isNativePlatform: () => { throw new Error('boom'); } };
+  const sb = sandbox({ activityAgoMin: 16, capacitor: broken });
+  sb.idle.start(session);
+  await sb.settle();
+  assert.equal(sb.log.length, 1);
 });
