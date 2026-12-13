@@ -44,7 +44,7 @@ export function buildEmail(rows) {
     }
     parts.push('');
   }
-  parts.push('This is an automatic message from 8w/me. Nothing here names a person. Reply to it does nothing.');
+  parts.push('This is an automatic message from 8w/me. Addresses, codes, long numbers and quoted text were blanked before anything was stored, but treat it as private. Replying to it does nothing.');
   return { subject, text: parts.join('\n') };
 }
 

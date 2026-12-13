@@ -9,23 +9,34 @@
 -- uptime monitor (steps in supabase/ops/RUNBOOK.md).
 --
 -- How it works (the same road as push: a queue, filled by the database, drained by the function on a timer):
---  1. A NEW SIGN-UP. Every 5 minutes the database counts the accounts created since its last look and queues ONE alert: "N new account(s),
---     total T". There is no trigger on the sign-up itself, so an alert can never block or slow anyone signing up, and a burst of
---     sign-ups becomes a single message. No name, e-mail address or any detail of the person is in it.
+--  1. A NEW SIGN-UP. Every 5 minutes the database looks at the accounts created since its last alert; if there are any it queues ONE
+--     alert: "N new account(s), total T". The first one goes out at once; after that, at most one every 2 hours (accounts made in
+--     between wait, and are counted in the next one). There is no trigger on the sign-up itself, so an alert can never block or slow
+--     anyone signing up. No name, e-mail address or any detail of the person is in it.
 --  2. AN ERROR SOMEONE HIT. The pages send a scrubbed report to public.report_client_error(): the page's path (never its query or
 --     fragment, which can carry a one-time sign-in token), the script file and line, a message with every address, token, number and
---     identifier blanked, and the kind of device (web, iPhone app, Android app). NO ACCOUNT IS RECORDED with a report, so the log is not
---     personal data and needs no erasure. The same error is one row with a count, not one row each time. Only a signed-in person can
+--     identifier blanked, and the kind of device (web, iPhone app, Android app). NO ACCOUNT IS STORED with a report (no user id, name or
+--     e-mail), so the log has no person to erase. It is not anonymous in the strict sense: the ordinary speed limit records, as it does for
+--     every other action, that an account made reports in a given hour (rate_counters, erased with the account), so the log is treated as
+--     low-risk diagnostic data. Reports are deleted 30 days after the error last happened.
+--     The same error is one row with a count, not one row each time. Only a signed-in person can
 --     report (the signed-out can call no function that writes, migration 019/050), at most 20 an hour and 60 a day each (the ordinary rate
 --     limit on the Rate limits page), and at most 200 different errors an hour in all, so nobody can fill the log or the mailbox.
---     Every 10 minutes new errors are turned into one alert, at most 10 listed.
---  3. A SCHEDULED JOB THAT FAILED. Every 10 minutes the database looks, in its own records only, for: scheduler jobs that failed, jobs that
+--     Every 10 minutes new errors are turned into one alert, at most 10 listed, and at most one error alert every 2 hours (the first at
+--     once). A message can still carry a fragment of what someone typed (an error such as "Unexpected token ... in JSON" quotes a few
+--     characters of the text it choked on), so text between double quotes is blanked too; the rest is blanked by pattern only.
+--  3. A SCHEDULED JOB THAT FAILED. Every 10 minutes (and at most one such alert every 30 minutes) the database looks, in its own
+--     records only, for: scheduler jobs that failed, jobs that
 --     wrote a failed row to the run log, pushes given up on after four tries, and calls from the scheduler to a function that came back
 --     with an error. (Functions that are called by the app, such as the AI and the place look-up, are not watched here: the app
 --     already shows the person the failure; the error reports above catch what reaches the screen.)
 --  4. THE MAILBOX IS PROTECTED. The function sends at most 10 e-mails in any 24 hours (counted in the database, not in the function),
 --     the alerts share the Resend account that sends the sign-up e-mails, so a storm of errors or of bot sign-ups must never use up
---     the daily allowance and stop real people being sent their confirmation. The rest wait in the queue (kept for 14 days).
+--     the daily allowance and stop real people being sent their confirmation. Sign-up and error alerts may use only the first 7 of
+--     the 10; the last 3 are kept for server problems, which matter most. The rest wait in the queue (sent only while under 3 days old,
+--     cleared after 14 days).
+--     A failed send never counts as a sent e-mail, and the function's own "e-mail not sent" answer is not turned into a new alert
+--     (an alert about a broken mailbox cannot be mailed; look at last_error in admin_alerts, see the runbook).
 --
 -- Tables (all closed: row-level security on, nothing granted to anyone signed in or out; only the functions below touch them):
 --   admin_alert_state, admin_alerts (the queue), admin_alert_mail (what was sent, for the daily cap), client_error_log.
@@ -123,6 +134,7 @@ begin
   v := regexp_replace(v, '(https?|ftp|file|blob|data|capacitor|ionic)://[^[:space:]]*', '[url]', 'gi');
   v := regexp_replace(v, 'data:[^[:space:]]*', '[data]', 'gi');
   v := regexp_replace(v, '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', '[email]', 'g');
+  v := regexp_replace(v, '"[^"]*"', '[text]', 'g');
   v := regexp_replace(v, '[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}', '[id]', 'g');
   v := regexp_replace(v, '[A-Za-z0-9_-]{32,}', '[token]', 'g');
   v := regexp_replace(v, '[0-9]{6,}', '[number]', 'g');
@@ -198,6 +210,8 @@ begin
     insert into public.admin_alert_state (key, ts) values ('signups_seen', v_to) on conflict (key) do nothing;
     return 0;
   end if;
+  -- at most one sign-up alert every 2 hours; accounts made meanwhile stay after the bookmark and are counted in the next one
+  if exists (select 1 from public.admin_alert_state s where s.key = 'signups_alerted' and s.ts > now() - interval '2 hours') then return 0; end if;
   select count(*) into v_new from public.profiles p
    where p.created_at > v_from and p.created_at <= v_to
      and not exists (select 1 from public.admins a where a.user_id = p.id);
@@ -205,8 +219,9 @@ begin
   if v_new = 0 then return 0; end if;
   select count(*) into v_total from public.profiles p where not exists (select 1 from public.admins a where a.user_id = p.id);
   insert into public.admin_alerts (kind, body)
-  values ('signup', format('%s new account%s since the last check. Accounts in all: %s. (An account is counted when someone signs up, before they confirm their e-mail.)',
+  values ('signup', format('%s new account%s since the last sign-up alert. Accounts in all: %s. (An account is counted when someone signs up, before they confirm their e-mail.)',
                            v_new, case when v_new = 1 then '' else 's' end, v_total));
+  insert into public.admin_alert_state (key, ts) values ('signups_alerted', now()) on conflict (key) do update set ts = excluded.ts;
   return 1;
 end
 $$;
@@ -224,6 +239,8 @@ declare
   v_n integer;
   v_more integer;
 begin
+  -- at most one error alert every 2 hours; errors seen meanwhile stay unalerted and go into the next one
+  if exists (select 1 from public.admin_alert_state s where s.key = 'errors_alerted' and s.ts > now() - interval '2 hours') then return 0; end if;
   with due as (
     select signature, page, source, message, platform, count
       from public.client_error_log
@@ -245,7 +262,8 @@ begin
   insert into public.admin_alerts (kind, body)
   values ('error', left(format('%s error%s people hit (the page, the file and line, and a message with anything personal blanked):%s%s%s',
                                v_n, case when v_n = 1 then '' else 's' end, E'\n', v_lines,
-                               case when v_more > 0 then format(E'\n...and %s more waiting for the next check.', v_more) else '' end), 2000));
+                               case when v_more > 0 then format(E'\n...and %s more waiting for the next error alert.', v_more) else '' end), 2000));
+  insert into public.admin_alert_state (key, ts) values ('errors_alerted', now()) on conflict (key) do update set ts = excluded.ts;
   return 1;
 end
 $$;
@@ -269,6 +287,8 @@ begin
     insert into public.admin_alert_state (key, ts) values ('health_seen', v_to) on conflict (key) do nothing;
     return 0;
   end if;
+  -- at most one server-problem alert every 30 minutes; problems seen meanwhile stay after the bookmark and are listed in the next one
+  if exists (select 1 from public.admin_alert_state s where s.key = 'health_alerted' and s.ts > now() - interval '30 minutes') then return 0; end if;
   update public.admin_alert_state set ts = greatest(v_from, v_to) where key = 'health_seen';
 
   -- scheduler jobs that failed
@@ -305,7 +325,8 @@ begin
     into r
     from net._http_response x
    where x.created > v_from and x.created <= v_to
-     and (x.timed_out or x.error_msg is not null or x.status_code is null or x.status_code >= 400);
+     and (x.timed_out or x.error_msg is not null or x.status_code is null or x.status_code >= 400)
+     and coalesce(x.content, '') not like '%The e-mail was not sent%';   -- the mail function's own failure answer: a broken mailbox cannot be reported by mail (see admin_alerts.last_error)
   if r.n > 0 then
     v_lines := v_lines || format('- %s call%s from the scheduler to a server function failed (answers: %s).', r.n, case when r.n = 1 then '' else 's' end, r.statuses);
   end if;
@@ -313,6 +334,7 @@ begin
   if array_length(v_lines, 1) is null then return 0; end if;
   insert into public.admin_alerts (kind, body)
   values ('health', left('Something failed on the server side:' || E'\n' || array_to_string(v_lines, E'\n'), 2000));
+  insert into public.admin_alert_state (key, ts) values ('health_alerted', now()) on conflict (key) do update set ts = excluded.ts;
   return 1;
 end
 $$;
@@ -325,15 +347,19 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_sent integer;
 begin
-  -- the daily allowance, counted here so the function cannot be talked out of it
-  if (select count(*) from public.admin_alert_mail m where m.sent_at > now() - interval '24 hours') >= 10 then
+  -- the daily allowance, counted here so the function cannot be talked out of it; the last 3 of the 10 are for server problems only
+  select count(*) into v_sent from public.admin_alert_mail m where m.sent_at > now() - interval '24 hours';
+  if v_sent >= 10 then
     return;
   end if;
   return query
   with picked as (
     select a.id from public.admin_alerts a
      where a.sent_at is null and a.send_after <= now() and a.attempts < 4 and a.created_at > now() - interval '3 days'
+       and (v_sent < 7 or a.kind = 'health')
      order by a.id limit greatest(1, least(coalesce(p_limit, 50), 50)) for update skip locked
   ), marked as (
     update public.admin_alerts a set attempts = a.attempts + 1, send_after = now() + interval '10 minutes'
@@ -378,9 +404,12 @@ declare
   v_url text;
   v_key text;
   v_secret text;
+  v_sent integer;
 begin
-  if not exists (select 1 from public.admin_alerts a where a.sent_at is null and a.send_after <= now() and a.attempts < 4 and a.created_at > now() - interval '3 days') then return; end if;
-  if (select count(*) from public.admin_alert_mail m where m.sent_at > now() - interval '24 hours') >= 10 then return; end if;
+  select count(*) into v_sent from public.admin_alert_mail m where m.sent_at > now() - interval '24 hours';
+  if v_sent >= 10 then return; end if;
+  if not exists (select 1 from public.admin_alerts a where a.sent_at is null and a.send_after <= now() and a.attempts < 4 and a.created_at > now() - interval '3 days'
+                    and (v_sent < 7 or a.kind = 'health')) then return; end if;
   select decrypted_secret into v_url    from vault.decrypted_secrets where name = 'push_url';
   select decrypted_secret into v_key    from vault.decrypted_secrets where name = 'sweep_anon_key';
   select decrypted_secret into v_secret from vault.decrypted_secrets where name = 'cron_secret';

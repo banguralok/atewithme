@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:06e1f0157789a32d'::text $k$;
+language sql immutable as $k$ select 'sha256:4c86710f4e1df754'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -3429,6 +3429,8 @@ begin
           || test_harness.line('068: scrub blanks addresses, e-mails, identifiers, tokens and long numbers',
                public.scrub_report_text('fail at https://atewithme.com/confirm?token_hash=abc123 for a.b@c.com id 123e4567-e89b-12d3-a456-426614174000 call 9876543210 key ' || repeat('x', 40)),
                'fail at [url] for [email] id [id] call [number] key [token]')
+          || test_harness.line('068: scrub blanks text between double quotes (an error can quote what someone typed) but keeps a quoted name of a property',
+               public.scrub_report_text('Unexpected token ''S'', "Sam''s dish" is not valid JSON, reading ''name'''), 'Unexpected token ''S'', [text] is not valid JSON, reading ''name''')
           || test_harness.line('068: scrub turns line breaks and tabs into spaces', public.scrub_report_text(E'a\nb\rc\td'), 'a b c d')
           || test_harness.line('068: scrub shortens to 240', char_length(public.scrub_report_text(repeat('a b ', 200)))::text, '240')
           || test_harness.line('068: scrub of nothing is nothing', coalesce(public.scrub_report_text(null), 'NULL'), '');
@@ -3459,22 +3461,32 @@ begin
         update public.rate_limits set per_hour = 100, per_day = 100 where key = 'client_error_reports';
         insert into public.client_error_log (signature, page, source, message, kind, platform)
           select md5('flood' || g), '/', 'js/a.js:1', 'flood' || g, 'error', 'web' from generate_series(1, 200) g;
+        insert into public.client_error_log (signature, page, source, message, kind, platform) values (md5('/p|js/a.js:1|flood7'), '/p', 'js/a.js:1', 'flood7', 'error', 'web');
         perform test_harness.as_user(q5, 'authenticated', $q$select public.report_client_error('/p', 'js/a.js:1', 'one too many', 'error', 'web')::text$q$);
         perform test_harness.as_user(q5, 'authenticated', $q$select public.report_client_error('/p', 'js/a.js:1', 'flood7', 'error', 'web')::text$q$);
         v_rep := v_rep
           || test_harness.line('068: past 200 different errors in an hour a new one is not stored', (select count(*)::text from public.client_error_log where message = 'one too many'), '0')
-          || test_harness.line('068: ...but one already known still counts', (select count::text from public.client_error_log where message = 'flood7'), '1' , '2');
+          || test_harness.line('068: ...but one already known still counts', (select count::text from public.client_error_log where message = 'flood7' and page = '/p'), '2');
         delete from public.client_error_log where message like 'flood%' or message like 'cap-%' or message = 'one too many';
 
-        -- the error alert
+        -- the error alert (the first at once, then at most one every 2 hours)
         v_rep := v_rep
           || test_harness.line('068: new errors become one alert', test_harness.as_user(null, 'service_role', $q$select public.generate_error_alerts()::text$q$), '1');
         v_rep := v_rep
           || test_harness.line('068: ...listing the errors, with nothing personal', (select (body like '%boom one%' and body like '%Bad thing for [email]%' and body !~ '@' and body !~ 'SECRET')::text
-               from public.admin_alerts where kind = 'error'), 'true')
+               from public.admin_alerts where kind = 'error'), 'true');
+        insert into public.client_error_log (signature, page, source, message, kind, platform) values (md5('hold-me'), '/', 'js/a.js:1', 'hold me', 'error', 'web');
+        v_rep := v_rep
+          || test_harness.line('068: a new error within 2 hours of the last error alert waits', test_harness.as_user(null, 'service_role', $q$select public.generate_error_alerts()::text$q$), '0')
+          || test_harness.line('068: ...and stays waiting', (select (alerted_at is null)::text from public.client_error_log where message = 'hold me'), 'true');
+        update public.admin_alert_state set ts = now() - interval '3 hours' where key = 'errors_alerted';
+        v_rep := v_rep
+          || test_harness.line('068: after the wait it goes out', test_harness.as_user(null, 'service_role', $q$select public.generate_error_alerts()::text$q$), '1');
+        update public.admin_alert_state set ts = now() - interval '3 hours' where key = 'errors_alerted';
+        v_rep := v_rep
           || test_harness.line('068: the same errors are not alerted twice', test_harness.as_user(null, 'service_role', $q$select public.generate_error_alerts()::text$q$), '0');
 
-        -- the sign-up alert (no trigger; the database looks, one minute behind)
+        -- the sign-up alert (no trigger; the database looks, one minute behind; the first at once, then at most one every 2 hours)
         delete from public.admin_alerts; delete from public.admin_alert_state;
         update public.profiles set created_at = now() - interval '5 minutes' where id in (q1, q2);
         v_rep := v_rep
@@ -3485,7 +3497,20 @@ begin
         v_rep := v_rep
           || test_harness.line('068: new accounts become one alert', public.generate_signup_alerts()::text, '1');
         v_rep := v_rep
-          || test_harness.line('068: ...that counts them and carries no name or address', (select (body like '2 new accounts since the last check.%' and body !~ '@' and body !~ 'b8000000')::text from public.admin_alerts where kind = 'signup'), 'true')
+          || test_harness.line('068: ...that counts them and carries no name or address', (select (body like '2 new accounts since the last sign-up alert.%' and body !~ '@' and body !~ 'b8000000')::text from public.admin_alerts where kind = 'signup'), 'true');
+        update public.profiles set created_at = now() - interval '2 minutes' where id = q3;
+        update public.admin_alert_state set ts = now() - interval '3 minutes' where key = 'signups_seen';   -- (now() does not move inside the matrix: put the bookmark between the first two accounts and this one)
+        select ts::text into v_x from public.admin_alert_state where key = 'signups_seen';
+        v_rep := v_rep
+          || test_harness.line('068: an account made within 2 hours of the last sign-up alert waits', public.generate_signup_alerts()::text, '0')
+          || test_harness.line('068: ...and the bookmark does not move meanwhile', (select (ts::text = v_x)::text from public.admin_alert_state where key = 'signups_seen'), 'true');
+        update public.admin_alert_state set ts = now() - interval '3 hours' where key = 'signups_alerted';
+        v_rep := v_rep
+          || test_harness.line('068: after the wait it is counted', public.generate_signup_alerts()::text, '1');
+        v_rep := v_rep
+          || test_harness.line('068: ...on its own, not counted twice', (select (body like '1 new account since%')::text from public.admin_alerts where kind = 'signup' order by id desc limit 1), 'true');
+        update public.admin_alert_state set ts = now() - interval '3 hours' where key = 'signups_alerted';
+        v_rep := v_rep
           || test_harness.line('068: the same accounts are not alerted twice', public.generate_signup_alerts()::text, '0');
         update public.profiles set created_at = now() - interval '30 seconds' where id = q3;
         update public.admin_alert_state set ts = now() - interval '2 minutes' where key = 'signups_seen';
@@ -3501,7 +3526,7 @@ begin
           || test_harness.line('068: ...only the one ordinary account is', (select (body like '1 new account since%')::text from public.admin_alerts where kind = 'signup'), 'true');
         delete from public.admins where user_id = q4;
 
-        -- the health alert
+        -- the health alert (at most one every 30 minutes)
         delete from public.admin_alerts; delete from public.admin_alert_state;
         v_rep := v_rep || test_harness.line('068: the first health look only sets the starting point', public.generate_health_alerts()::text, '0');
         update public.admin_alert_state set ts = now() - interval '10 minutes' where key = 'health_seen';
@@ -3513,10 +3538,34 @@ begin
           || test_harness.line('068: a failed job and a push given up on become one alert', public.generate_health_alerts()::text, '1');
         v_rep := v_rep
           || test_harness.line('068: ...naming the job and the count, with nothing personal', (select (body like '%check-uploads%' and body like '%1 push notification could not be delivered%' and body !~ '@')::text
-               from public.admin_alerts where kind = 'health'), 'true')
-          || test_harness.line('068: they are not alerted twice', public.generate_health_alerts()::text, '0');
+               from public.admin_alerts where kind = 'health'), 'true');
         delete from public.push_outbox where user_id = q1;
-        delete from public.job_runs where job = 'check-uploads' and error = 'boom for a.b@c.com';
+        update public.admin_alert_state set ts = now() - interval '10 minutes' where key = 'health_seen';
+        insert into public.job_runs (job, triggered_by, ok, started_at, finished_at, error)
+          values ('check-uploads', 'cron', false, now() - interval '4 minutes', now() - interval '4 minutes', 'second problem');
+        v_rep := v_rep
+          || test_harness.line('068: a second problem within 30 minutes of the last server-problem alert waits', public.generate_health_alerts()::text, '0')
+          || test_harness.line('068: ...and the bookmark does not move meanwhile', (select (ts = now() - interval '10 minutes')::text from public.admin_alert_state where key = 'health_seen'), 'true');
+        update public.admin_alert_state set ts = now() - interval '1 hour' where key = 'health_alerted';
+        v_rep := v_rep
+          || test_harness.line('068: after the wait it is listed', public.generate_health_alerts()::text, '1');
+        v_rep := v_rep
+          || test_harness.line('068: ...with the problem that waited', (select (body like '%second problem%')::text from public.admin_alerts where kind = 'health' order by id desc limit 1), 'true');
+        update public.admin_alert_state set ts = now() - interval '1 hour' where key = 'health_alerted';
+        v_rep := v_rep
+          || test_harness.line('068: they are not alerted twice', public.generate_health_alerts()::text, '0');
+        delete from public.job_runs where job = 'check-uploads' and error in ('boom for a.b@c.com', 'second problem');
+        -- the mail function's own "not sent" answer is not turned into a new alert (a broken mailbox cannot be reported by mail)
+        update public.admin_alert_state set ts = now() - interval '10 minutes' where key = 'health_seen';
+        delete from public.admin_alerts;
+        insert into net._http_response (id, status_code, content, created) values
+          (2000000001, 502, '{"sent":0,"configured":true,"error":"The e-mail was not sent; it will be tried again."}', now() - interval '5 minutes'),
+          (2000000002, 500, '{"x":1}', now() - interval '5 minutes');
+        v_rep := v_rep
+          || test_harness.line('068: a failed call to another function is alerted', public.generate_health_alerts()::text, '1');
+        v_rep := v_rep
+          || test_harness.line('068: ...but the mail function''s own failure answer is not counted', (select (body like '%500%' and body not like '%502%')::text from public.admin_alerts where kind = 'health'), 'true');
+        delete from net._http_response where id in (2000000001, 2000000002);
 
         -- the queue, and the daily allowance
         delete from public.admin_alerts; delete from public.admin_alert_mail;
@@ -3548,9 +3597,29 @@ begin
         v_rep := v_rep
           || test_harness.line('068: an alert older than three days is not sent', test_harness.as_user(null, 'service_role', $q$select count(*)::text from public.claim_admin_alerts(10)$q$), '0');
 
+        -- the last 3 of the 10 e-mails a day are for server problems only
+        delete from public.admin_alerts; delete from public.admin_alert_mail;
+        insert into public.admin_alert_mail (alerts) select 1 from generate_series(1, 7);
+        insert into public.admin_alerts (kind, body) values ('signup', 's'), ('error', 'e'), ('health', 'h');
+        select count(*)::text into v_x from net.http_request_queue where url like '%/notify-admin';
+        v_rep := v_rep
+          || test_harness.line('068: after seven e-mails in a day only a server problem is claimed', test_harness.as_user(null, 'service_role',
+               $q$select coalesce(string_agg(kind, ',' order by kind), '') from public.claim_admin_alerts(10)$q$), 'health');
+        perform public.call_admin_alert_sender();
+        v_rep := v_rep
+          || test_harness.line('068: ...and the minute job does not wake the function for a sign-up or an error', (select count(*)::text from net.http_request_queue where url like '%/notify-admin'), v_x);
+        update public.admin_alerts set attempts = 0, send_after = now() - interval '1 minute' where kind = 'health';
+        perform public.call_admin_alert_sender();
+        v_rep := v_rep
+          || test_harness.line('068: ...but it does for a server problem (when this project has its three Vault entries)',
+               (select (count(*) - v_x::integer)::text from net.http_request_queue where url like '%/notify-admin'),
+               (select case when (select count(*) from vault.decrypted_secrets where name in ('push_url', 'cron_secret', 'sweep_anon_key')) = 3 then '1' else '0' end));
+        delete from public.admin_alerts; delete from public.admin_alert_mail;
+
         -- keeping it small
         insert into public.client_error_log (signature, page, source, message, kind, platform, last_seen) values ('old', '/', 'js/a.js:1', 'old one', 'error', 'web', now() - interval '40 days');
         insert into public.admin_alerts (kind, body, created_at) values ('error', 'ancient', now() - interval '20 days');
+        insert into public.admin_alerts (kind, body) values ('error', 'three');
         perform public.purge_admin_alerts();
         v_rep := v_rep
           || test_harness.line('068: the cleaner removes what is old', (select (select count(*) from public.client_error_log where signature = 'old')::text || '/' || (select count(*) from public.admin_alerts where body = 'ancient')::text), '0/0')
