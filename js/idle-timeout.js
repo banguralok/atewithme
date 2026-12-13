@@ -14,6 +14,10 @@
 // (beforeSignOut), and the person is sent to sign in with a link back to the very page
 // they were on, so a dinner photo hunted down in the camera app 20 minutes later
 // ends where it started: in the same entry, with everything they typed.
+//
+// The iPhone and Android apps do not use this timer at all: a phone is locked with the person's own
+// passcode or face, and they expect an app to stay signed in, so there the person stays signed in until
+// they choose Sign out. Everywhere else (a computer, or a phone's web browser) the 15 minutes apply.
 const AteWithMeIdleTimeout = (() => {
   const LIMIT_MS = 15 * 60 * 1000;
   const CHECK_INTERVAL_MS = 30 * 1000;
@@ -33,6 +37,16 @@ const AteWithMeIdleTimeout = (() => {
   // in, land on the app, be judged idle against the OLD stamp and be thrown straight
   // back to the sign-in page, forever, because nothing on the sign-in page refreshes it.
   let signedInAt = 0;
+
+  // True only inside the store apps (Capacitor adds window.Capacitor to its own pages and nowhere else).
+  function inStoreApp() {
+    try {
+      const c = window.Capacitor;
+      return !!(c && typeof c.isNativePlatform === 'function' && c.isNativePlatform());
+    } catch (e) {
+      return false;
+    }
+  }
 
   function readLastActivity() {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -119,6 +133,7 @@ const AteWithMeIdleTimeout = (() => {
 
   function start(session) {
     if (started) return;
+    if (inStoreApp()) return;   // stays signed in until the person signs out; no timer, nothing to check
     started = true;
     signedInAt = Date.parse(session && session.user && session.user.last_sign_in_at) || 0;
     // Found already stale on arrival (tab reopened after sitting closed, or

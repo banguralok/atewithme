@@ -4,6 +4,34 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-12-13 (twenty-eighth release) — the iPhone app stays signed in
+
+Web only; it reaches the installed iPhone app on its next open. No new iPhone build is needed.
+
+### What changed for you
+- **The iPhone app no longer signs you out.** Before, the app signed you out after 15 minutes without a touch, so opening it after lunch meant typing your password again. Now, inside the iPhone (and later Android) app, you stay signed in until you choose **Sign out**.
+- **Nothing changed on the website.** On a computer, or in a phone's web browser (Safari, Chrome, the saved home-screen icon), the 15-minute sign-out is the same as before, and it still saves what you were typing as a draft first.
+- **We did not store your password.** Staying signed in uses the sign-in your phone already keeps for the app; no password is saved anywhere new. If your phone offers to fill in your password at the sign-in screen, that is your phone's own Passwords, and it works with 8w/me.
+
+### Under the hood
+- `js/idle-timeout.js`: `start()` returns at once when Capacitor reports a store app (`window.Capacitor.isNativePlatform()`), so no timer, no activity listeners and no sign-out. Everything else is as it was.
+
+### Database
+- No database change in this release.
+
+### Known gaps, not changed in this release
+- Not tried on a real iPhone: I checked the script itself, not the app.
+- The sign-in can still end for other reasons: tapping Sign out, deleting the account, or a session limit set in the Supabase dashboard (Authentication > Sessions). If the app still asks for a password, that setting is the next thing to look at.
+- The 15 minutes still apply to a phone's web browser. Say if those should stay signed in too.
+
+### How it was checked
+- `tests/idle-signout-keeps-work.test.mjs` runs the real script: 4 new checks (a reopen after three days is not signed out in the app; nothing is watched or saved there; a browser and a Capacitor page that is not a store app are still signed out after 15 minutes; a broken Capacitor object never stops the website from signing out). I broke the rule two ways on purpose (removed the app check; made every page count as the app) and both were caught. The full suite: 924 tests, 923 pass, 0 fail, 1 skipped.
+
+### If something looks wrong
+- Netlify: Deploys, pick the earlier one, Publish deploy. There is no database change to undo.
+
+---
+
 ## 2026-12-12 (twenty-seventh release) — photos you pick by hand are grouped into meals, and the food graph opens each meal
 
 Web only; reaches the installed apps on their next open. No new iPhone build is needed.
