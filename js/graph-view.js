@@ -51,8 +51,10 @@ const AteWithMeGraphView = (() => {
   // centre. Weak: the links decide the detail, this only keeps the kinds apart.
   const ANCHOR = { person: [-0.52, -0.16], place: [0.54, 0.04], dish: [-0.12, 0.6], cuisine: [0.24, -0.58], taste: [0.62, 0.6], occasion: [-0.5, -0.6] };
 
-  function makeSim(model, W, H, seed) {
-    const k = clamp(Math.sqrt((W * H) / (900 * 560)), 0.62, 1.15);
+  // W x H is the whole picture; view is the box on screen. Node size follows the box, so a wider picture gives the nodes more room
+  // instead of making them bigger.
+  function makeSim(model, W, H, seed, view) {
+    const k = clamp(Math.sqrt(((view ? view.w * view.h : W * H)) / (900 * 560)), 0.62, 1.15);
     const cx = W / 2;
     const cy = H / 2;
     const list = [];
@@ -400,7 +402,7 @@ const AteWithMeGraphView = (() => {
       applyZoomStyle();
       // "New since you last looked": things whose first meal was logged (or first shared with you) after the last visit.
       S.newIds = M.newIds;
-      S.sim = makeSim(M, S.W, S.H, seedPositions);
+      S.sim = makeSim(M, S.W, S.H, seedPositions, { w: S.vw, h: S.vh });
       S.sim.settle(seedPositions ? 150 : 340, seedPositions ? 0.45 : 1);
 
       // timeline: one stop per month from the first meal, ending on "today" —
@@ -713,6 +715,7 @@ const AteWithMeGraphView = (() => {
           class: 'kg-meal-hub', tabindex: '0', role: 'button', 'aria-pressed': 'false',
           'aria-label': `Meal: ${m.title}, ${G.shortDate(m.date)}. Show how it connects.`,
         }, g);
+        el('circle', { class: 'kg-meal-hit', r: 17 }, hub);   // a thumb-sized target around the small diamond
         el('rect', { class: 'kg-meal-sq', x: -7.5, y: -7.5, width: 15, height: 15, rx: 3 }, hub);
         const dt = el('text', { class: 'kg-mdate', 'text-anchor': 'middle', y: 23 }, hub);
         dt.textContent = G.shortDate(m.date);
@@ -1060,7 +1063,18 @@ const AteWithMeGraphView = (() => {
     range.addEventListener('input', () => { stopPlay(); setStep(Number(range.value)); });
     root.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') clearSelection(); });
     // clicking empty space clears the selection
-    svg.addEventListener('pointerdown', (ev) => { if (ev.target === svg || ev.target.closest('#kg-orbits')) clearSelection(); });
+    // A tap on empty space clears the selection. It is judged when the finger lifts and has not moved, so starting to slide the picture (or
+    // to scroll the page past it) does not close the meals that are open.
+    let emptyTap = null;
+    svg.addEventListener('pointerdown', (ev) => {
+      emptyTap = (ev.target === svg || ev.target.closest('#kg-orbits')) ? { id: ev.pointerId, x: ev.clientX, y: ev.clientY } : null;
+    });
+    svg.addEventListener('pointerup', (ev) => {
+      const t = emptyTap;
+      emptyTap = null;
+      if (t && t.id === ev.pointerId && Math.hypot(ev.clientX - t.x, ev.clientY - t.y) < 6) clearSelection();
+    });
+    svg.addEventListener('pointercancel', () => { emptyTap = null; });
 
     // + / − / 0 while focus is in the graph
     stage.addEventListener('keydown', (ev) => {

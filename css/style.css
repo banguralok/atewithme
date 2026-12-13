@@ -2163,6 +2163,7 @@
   }
   .kg-meal.is-focus .kg-mline { opacity: 1; stroke-width: 3px; }
   .kg-meal-hub { pointer-events: all; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
+  .kg-meal-hit { fill: transparent; stroke: none; }
   .kg-meal-sq {
     fill: var(--bg-elev); stroke: var(--kg-sel, var(--accent)); stroke-width: 2.2; transform-box: fill-box; transform-origin: center; transform: rotate(45deg);
     transition: fill .2s;

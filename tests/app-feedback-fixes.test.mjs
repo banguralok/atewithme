@@ -71,7 +71,7 @@ test('Home page: the block is hidden on a phone, and removed inside the app itse
 test('pages that changed ask for the new files', () => {
   assert.match(read('entry.html'), /js\/capture\.js\?v=7/);
   for (const page of ['index.html', 'entry.html', 'entries.html', 'profile.html']) {
-    assert.match(read(page), /css\/style\.css\?v=23/, `${page} asks for the new stylesheet`);
+    assert.match(read(page), /css\/style\.css\?v=24/, `${page} asks for the new stylesheet`);
   }
 });
 
