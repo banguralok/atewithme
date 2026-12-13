@@ -7,7 +7,8 @@ an account only you hold, it says so. Nothing here needs code except where it sa
 
 | Question | Where | Healthy looks like |
 |---|---|---|
-| Is the site up? | open https://atewithme.netlify.app (sign in, open Entries) | the page loads, your entries show |
+| Is the site up? | open https://atewithme.com (sign in, open Entries); and the uptime monitor of section 7 | the page loads, your entries show; the monitor shows both checks green |
+| Did anything go wrong overnight? | your admin mailbox (admin.atewithme@gmail.com): e-mails with the subject "8w/me alert: ..." (section 7) | none, or you know the cause |
 | Did last night's account clean-up run? | app > Insights > "Pending account deletions" | "Last automatic run: ... Nothing was due" or "N of N erased", under 26 hours old |
 | Anything that looks like abuse? | Insights > "Signs of abuse" | "Nothing looks wrong right now" |
 | What did admins change? | Insights > "What admins did" | only things you did |
@@ -16,8 +17,8 @@ an account only you hold, it says so. Nothing here needs code except where it sa
 | Is AI working and affordable? | Google AI Studio / Cloud billing for the Gemini key | spend inside the budget alert you set |
 | Did sign-up emails go out? | Supabase > Authentication > Logs; your sender's dashboard (Resend, Postmark or Brevo) | no bounces or rate-limit errors |
 
-Set up, once, outside the code (audit 8.3): an uptime check on the site address that texts or emails you when it fails (UptimeRobot,
-Better Stack or similar, free tiers exist), and a billing alert on the Gemini key. Both are in your accounts, not in this repository.
+Set up, once, outside the code (audit 8.3): the uptime monitor (section 7 has the steps) and a billing alert on the Gemini key. Both are in
+your accounts, not in this repository.
 
 ## 2. The switches (fastest first)
 
@@ -30,6 +31,7 @@ Better Stack or similar, free tiers exist), and a billing alert on the Gemini ke
 | One person's sharing | Insights > Reports > "Pause their sharing" (or `admin_resolve_report`) | immediately | set their `sharing_paused` back in the Profiles table |
 | One person's account | Supabase > Authentication > Users > the person > Ban user | immediately | unban |
 | The daily account-deletion run | `select cron.unschedule('run-scheduled-deletions');` | next 00:00 UTC | re-run migration 029's `cron.schedule` line |
+| The alert e-mails (too many, or wrong) | Supabase > Edge Functions > notify-admin > Secrets: delete `RESEND_API_KEY` (alerts then wait in the queue and nothing is sent); to stop collecting them too: `select cron.unschedule(jobname) from cron.job where jobname like 'admin-alert-%';` | the next minute | add the secret back; re-run the `cron.schedule` lines at the end of migration 068 |
 | Any speed limit that is wrongly refusing people | Insights > Rate limits > change, switch off or reset it | immediately | change it back (every change is logged) |
 | Locked out of the admin screens because of the second step (a lost phone) | In the Supabase SQL editor: `update public.app_settings set value = 'off' where key = 'admin_requires_second_factor';` then sign in with the password, and set the authenticator up again from Insights. The change is logged. | immediately | turn it on again from Insights (it needs a session that has given a code) |
 | A bad app deploy | Netlify > Deploys > pick the previous deploy > Publish deploy | under a minute | publish the newer one again |
@@ -82,3 +84,28 @@ Better Stack or similar, free tiers exist), and a billing alert on the Gemini ke
 
 Write three lines in a private log: what happened, how it was found, what was changed. If people's data was exposed, follow
 BREACH_RESPONSE_PLAN.md; the clocks in it start when you learn of it, not when you finish investigating.
+
+## 7. Alerts to your mailbox, and the uptime monitor (audit item 15, added 2026-12-13)
+
+**What reaches the admin mailbox (admin.atewithme@gmail.com) by itself** (all from `alerts@atewithme.com`, subject starts "8w/me alert:", plain text, never a name or an address):
+- **New sign-ups.** "N new accounts since the last check; accounts in all: T." Checked every five minutes, one minute behind. An account is counted when someone signs up, before they confirm their e-mail. Admin accounts are not counted.
+- **Errors people hit.** Checked every ten minutes. Each alert lists up to ten errors the app reported (page, file and line, the blanked message, how many times) and says how many more are waiting; the same error is mailed again only after 24 hours and ten more times.
+- **Server problems.** A scheduled job that failed, a daily job that reported failure, a push the app gave up on, or a call from the database to a function that failed or timed out. (A problem inside a function the app calls itself, such as gemini-proxy or place-lookup, is not covered: read its logs in Supabase.)
+- **Never more than ten e-mails a day.** The database counts them. If something is wrong and the cap is hit, look in the tables instead: `select * from public.admin_alerts order by id desc limit 20;` and `select * from public.client_error_log order by last_seen desc limit 20;`. Alerts older than three days are dropped.
+- **If the e-mails stop:** `select * from public.admin_alerts where sent_at is null order by id;` shows what is waiting and `last_error` says why (for example "the mail service answered 403": the key is wrong). `select jobname, active from cron.job where jobname like 'admin-alert-%';` must show five active jobs.
+
+**The uptime monitor (you do this once; about ten minutes; free).** It checks from outside, so it still tells you when everything of ours is down.
+1. Go to uptimerobot.com and create a free account.
+2. Add the alert contact first: My Settings > Alert Contacts > Add Alert Contact > type E-mail > admin.atewithme@gmail.com. UptimeRobot sends a confirmation message there; open it and confirm.
+3. Dashboard > **+ New monitor**, first monitor:
+   - Monitor type **Keyword** (it reads the page, so a blank or error page that still says "200 OK" is caught).
+   - Friendly name `8w/me website`; URL `https://atewithme.com`
+   - Keyword `8w/me`, alert when the keyword **does not exist**.
+   - Monitoring interval **5 minutes**; tick the alert contact from step 2; save.
+4. **+ New monitor**, second monitor (is Supabase answering):
+   - Type **HTTP(s)**; friendly name `8w/me sign-in service`.
+   - URL `https://gbuuolhtsfzsaldsprfl.supabase.co/auth/v1/health?apikey=sb_publishable_8Q3wepYXXRAAsjPaF07i3Q_BuXZ2jjd` (that is the site's public key, the same one that is in js/supabase-config.js; checked on 2026-12-13: it answers 200 with a short JSON).
+   - Interval 5 minutes; same alert contact; save.
+5. Check: both monitors show "Up". To see an alert work end to end, add a throw-away **HTTP(s)** monitor for `https://atewithme.com/no-such-page`, with the same alert contact: it should turn DOWN (a 404) and e-mail you within about ten minutes. Delete it afterwards.
+6. What it cannot see: a problem that only affects some pages or only signed-in people (the e-mail alerts above and the Insights page cover those).
+7. **If you get "DOWN":** open https://atewithme.com yourself. If it loads, wait for the next check (a single failed check is often a blip). If it stays down, section 3 of this runbook, then Netlify > Deploys (publish the previous deploy) and the Supabase status page.

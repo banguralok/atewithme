@@ -260,6 +260,11 @@
   "anon": false
  },
  {
+  "name": "report_client_error",
+  "args": "p_page text, p_source text, p_message text, p_kind text, p_platform text",
+  "anon": false
+ },
+ {
   "name": "report_possible_duplicate",
   "args": "p_my_entry_id uuid, p_other_owner_id uuid, p_other_entry_id uuid, p_type text, p_message text",
   "anon": false

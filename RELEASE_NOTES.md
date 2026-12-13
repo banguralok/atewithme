@@ -4,6 +4,45 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-12-13 (twenty-eighth release) — the owner hears about new sign-ups, errors and server problems
+
+Web only for people; reaches the installed apps on their next open. No new iPhone build is needed. (Status when written: built and proven on the beta stage, not yet applied to production or deployed; this entry is completed when it is.)
+
+### What changed for you
+- Nothing you will see. If the app runs into an error it cannot handle while you are signed in, it can now send a short note so the bug can be found and fixed: which page (never anything after the page name), which file and line, and the error's own message with addresses, e-mails, codes and long numbers blanked, and whether it was the website or the app. A note is not linked to your account, only the admin reads it, and it is deleted after 30 days. The Privacy Policy lists it under "What we collect".
+
+### Under the hood
+- **Alerts to the admin mailbox**, as plain e-mail from the 8w/me alerts address (nothing here names a person):
+  - **New sign-ups:** "N new accounts since the last check", looked at every five minutes, one minute behind, admins not counted. It is a scheduled look, not a trigger on the sign-up, so it can never get in the way of anyone signing up.
+  - **Errors people hit:** a digest of up to ten recent errors every ten minutes, with how many times each was seen; the same error is mailed again only after a day and ten more times.
+  - **Server problems:** a scheduled job that failed, a daily job that reported failure, a push the app gave up on, or a call from the database to a function that failed. Read only from the database's own records. A problem inside a function the app calls itself (the AI helper, the place look-up) is not covered; those logs are in Supabase.
+  - **At most ten e-mails a day**, counted in the database, because alerts share the mail account that sends sign-up e-mails. Alerts older than three days are dropped.
+  - A project with no mail key sends nothing and keeps the alerts waiting; a failed send is tried again and shows up as a server problem.
+- `js/error-report.js` is loaded straight after the Supabase settings on every page that has them (not the confirm page). It listens for the browser's last-resort error events, is silent when nobody is signed in or the phone is offline, sends each error once per visit and at most five per page load, ignores browser extensions, "Script error.", dropped networks and cancelled requests, and cannot raise an error of its own. The offline cache is `atewithme-v13`.
+- A new server function, `notify-admin`, and `supabase/ops/RUNBOOK.md` section 7 (what the e-mails mean, the switches, and the steps for the outside uptime monitor).
+
+### Database
+- **068_admin_alerts:** applied to the beta stage on 2026-12-13 (1266 checks passed, 0 failed, 1 known and documented). Production: not yet applied.
+- It adds four closed tables (the alert queue, the day's mail count, the scheduler's bookmarks and the error log), one signed-in-only function that takes an error report, and five scheduler jobs. Nothing in it reads or changes anyone's entries.
+
+### Known gaps, not changed in this release
+- The first real e-mail has not been sent: it needs the owner's mail key on the function, which is the owner's step.
+- The uptime monitor is outside the code and is the owner's step (RUNBOOK section 7).
+- The App Store Connect privacy answers need one new line (Diagnostics > Other Diagnostic Data, not linked to the user, not used for tracking) before this goes live; it needs no new build.
+- Problems inside the AI helper and the place look-up are not alerted.
+- The Privacy Policy's date and the Terms version are unchanged; whether to bump them is the owner's call.
+
+### How it was checked
+- On the beta stage: the full database test matrix (1266 passed, 0 failed), including 52 new checks; deliberate breaks of the migration (11 of 12 caught; the twelfth is a check that the grant already enforces); the database called the deployed function end to end (it answered "not configured" and left the alert untouched); the function refuses a missing or wrong secret, a GET and a call with no key.
+- In Node: 8 tests for the function and 10 for the reporter (12 of 12 deliberate breaks of the reporter caught); the pages, the offline cache and the security rules are pinned.
+- In the offline demo browser: a thrown error and a rejected promise each produced one report, with the e-mail address blanked and only the page name sent.
+
+### If something looks wrong
+- Alerts too many or wrong: delete the mail key secret on the `notify-admin` function (nothing is sent and alerts wait), or run the `cron.unschedule` line in RUNBOOK section 2.
+- Reporter misbehaving in the browser: Netlify > Deploys > pick the earlier deploy > Publish deploy. The migration's undo steps are in its header.
+
+---
+
 ## 2026-12-12 (twenty-seventh release) — photos you pick by hand are grouped into meals, and the food graph opens each meal
 
 Web only; reaches the installed apps on their next open. No new iPhone build is needed.
