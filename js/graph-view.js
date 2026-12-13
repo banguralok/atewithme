@@ -10,7 +10,9 @@
 const AteWithMeGraphView = (() => {
   const G = AteWithMeGraph;
   const SVGNS = 'http://www.w3.org/2000/svg';
-  const TYPE_ICON = { person: 'person', place: 'pin', dish: 'plate', cuisine: 'compass', taste: 'sparkle' };
+  const TYPE_ICON = { person: 'person', place: 'pin', dish: 'plate', cuisine: 'compass', taste: 'sparkle', occasion: 'calendar' };
+  // How many of a thing's meals open up around it when you tap it (the newest ones; the panel lists the same).
+  const MEALS_SHOWN = 6;
   const SCOPES = [
     { id: 'all', label: 'Everyone' },
     { id: 'mine', label: 'Just me' },
@@ -47,7 +49,7 @@ const AteWithMeGraphView = (() => {
 
   // Where each type of thing drifts to, as a fraction of half the stage from the
   // centre. Weak: the links decide the detail, this only keeps the kinds apart.
-  const ANCHOR = { person: [-0.52, -0.16], place: [0.54, 0.04], dish: [-0.12, 0.6], cuisine: [0.24, -0.58], taste: [0.62, 0.6] };
+  const ANCHOR = { person: [-0.52, -0.16], place: [0.54, 0.04], dish: [-0.12, 0.6], cuisine: [0.24, -0.58], taste: [0.62, 0.6], occasion: [-0.5, -0.6] };
 
   function makeSim(model, W, H, seed) {
     const k = clamp(Math.sqrt((W * H) / (900 * 560)), 0.62, 1.15);
@@ -196,12 +198,12 @@ const AteWithMeGraphView = (() => {
   function mount(root, opts) {
     const S = {
       scope: 'all',
-      layers: { person: true, place: true, dish: true, cuisine: true, taste: true },
-      selected: null, hover: null, model: null, sim: null, W: 0, H: 0, vis: new Map(),
+      layers: { person: true, place: true, dish: true, cuisine: true, taste: true, occasion: true },
+      selected: null, hover: null, model: null, sim: null, W: 0, H: 0, vw: 0, vh: 0, pad: 0, mealFocus: null, vis: new Map(),
       cutoff: null, step: 0, steps: [], playing: null, newIds: new Set(), drag: null, raf: 0,
       z: { k: 1, x: 0, y: 0 },
     };
-    const E = { nodes: new Map(), edges: new Map() };
+    const E = { nodes: new Map(), edges: new Map(), meals: new Map() };
 
     root.innerHTML = `
       <header class="kg-head">
@@ -222,11 +224,12 @@ const AteWithMeGraphView = (() => {
       <div class="kg-body">
         <div class="kg-stage edge" id="kg-stage" data-sel="">
           <svg id="kg-svg" role="group" aria-labelledby="kg-title kg-desc" focusable="false">
-            <defs>${['person', 'place', 'dish', 'cuisine', 'taste', 'you'].map((t) => `<radialGradient id="kg-g-${t}"><stop offset="0" style="stop-color:var(--kg-${t});stop-opacity:var(--kg-glow)"/><stop offset="1" style="stop-color:var(--kg-${t});stop-opacity:0"/></radialGradient>`).join('')}</defs>
+            <defs>${['person', 'place', 'dish', 'cuisine', 'taste', 'occasion', 'you'].map((t) => `<radialGradient id="kg-g-${t}"><stop offset="0" style="stop-color:var(--kg-${t});stop-opacity:var(--kg-glow)"/><stop offset="1" style="stop-color:var(--kg-${t});stop-opacity:0"/></radialGradient>`).join('')}</defs>
             <g class="kg-world" id="kg-world">
               <g class="kg-zoom-g" id="kg-zoomg">
                 <g id="kg-orbits" aria-hidden="true"></g>
                 <g id="kg-edges" aria-hidden="true"></g>
+                <g id="kg-meals" class="kg-meals"></g>
                 <g id="kg-nodes"></g>
                 <g id="kg-labels" aria-hidden="true"></g>
               </g>
@@ -235,10 +238,10 @@ const AteWithMeGraphView = (() => {
           <div class="kg-zoom" role="group" aria-label="Zoom the graph">
             <button type="button" class="kg-zoom-btn" data-zoom="in" aria-label="Zoom in" title="Zoom in (+)">+</button>
             <button type="button" class="kg-zoom-btn" data-zoom="out" aria-label="Zoom out" title="Zoom out (−)">−</button>
-            <button type="button" class="kg-zoom-btn kg-zoom-fit" data-zoom="reset" aria-label="Reset zoom" title="Fit everything (0)" hidden>Fit</button>
+            <button type="button" class="kg-zoom-btn kg-zoom-fit" data-zoom="reset" aria-label="Back to the centre" title="Back to the centre (0)" hidden>Centre</button>
           </div>
           <p class="kg-empty" id="kg-empty" hidden></p>
-          <p class="kg-hint" id="kg-hint">Tap a node · pinch to zoom · drag to move around once zoomed in</p>
+          <p class="kg-hint" id="kg-hint">Tap a node to open its meals · slide sideways to see more · pinch to zoom</p>
           <p class="sr-only" id="kg-desc"></p>
           <p class="sr-only" id="kg-live" role="status" aria-live="polite"></p>
         </div>
@@ -265,6 +268,7 @@ const AteWithMeGraphView = (() => {
     const zoomG = $('#kg-zoomg');
     const gOrbits = $('#kg-orbits');
     const gEdges = $('#kg-edges');
+    const gMeals = $('#kg-meals');
     const gNodes = $('#kg-nodes');
     const gLabels = $('#kg-labels');
     const panel = $('#kg-panel');
@@ -277,14 +281,29 @@ const AteWithMeGraphView = (() => {
     // The graph is laid out once at 1×. Zooming only moves the camera — a scale
     // and a shift on one inner group — so nothing is re-simulated and every node
     // keeps its place. Below 1× the picture simply sits smaller in the middle.
-    const MIN_K = 0.6;
+    // S.W / S.H are the size of the whole picture; S.vw / S.vh are what you can see of it (the box on screen). With many things the
+    // picture is wider than the box and you slide sideways to see the rest, instead of everything being squeezed into one view.
+    let MIN_K = 0.6;
     const MAX_K = 4;
+    // S.pad is the strip at the bottom covered by the details sheet on a phone. While it is open the picture may be lifted by more than that
+    // (lift), so even a node at the very bottom can be brought up into the clear part above the sheet.
+    const lift = () => (S.pad ? Math.max(S.pad, Math.round(S.vh * 0.6)) : 0);
     function clampZoom() {
       const z = S.z;
       z.k = clamp(z.k, MIN_K, MAX_K);
-      if (z.k <= 1) { z.x = (S.W - S.W * z.k) / 2; z.y = (S.H - S.H * z.k) / 2; return; }
-      z.x = clamp(z.x, S.W - S.W * z.k, 0);
-      z.y = clamp(z.y, S.H - S.H * z.k, 0);
+      const cw = S.W * z.k; const ch = S.H * z.k + lift();
+      z.x = cw <= S.vw ? (S.vw - cw) / 2 : clamp(z.x, S.vw - cw, 0);
+      z.y = ch <= S.vh ? (S.vh - ch) / 2 : clamp(z.y, S.vh - ch, 0);
+    }
+    const homeX = () => (S.vw - S.W) / 2;
+    const canPan = () => S.W * S.z.k > S.vw + 1 || S.H * S.z.k + lift() > S.vh + 1;
+    // How much wider than the box the picture is: more things, more room, so labels and nodes are not on top of each other.
+    function sizeWorld(M) {
+      const per = S.vw >= 820 ? 8000 : 11000;
+      const widen = clamp((M.nodes.length * per) / (S.vw * S.vh), 1, 2.4);
+      S.W = Math.round(S.vw * (Math.round(widen * 20) / 20));
+      S.H = S.vh;
+      MIN_K = Math.min(0.6, S.vw / S.W);
     }
     function applyZoomStyle(animate) {
       const z = S.z;
@@ -297,8 +316,9 @@ const AteWithMeGraphView = (() => {
       zoomG.style.transform = `translate(${z.x.toFixed(1)}px, ${z.y.toFixed(1)}px) scale(${z.k.toFixed(3)})`;
       svg.style.setProperty('--kg-z', z.k.toFixed(3));
       stage.classList.toggle('is-zoomed', z.k > 1.001);
+      stage.classList.toggle('can-slide', S.W * z.k > S.vw + 1);
       const fit = root.querySelector('[data-zoom="reset"]');
-      if (fit) fit.hidden = Math.abs(z.k - 1) < 0.001;
+      if (fit) fit.hidden = Math.abs(z.k - 1) < 0.001 && Math.abs(z.x - homeX()) < 6;
       const zin = root.querySelector('[data-zoom="in"]');
       if (zin) zin.disabled = z.k >= MAX_K - 0.001;
       const zout = root.querySelector('[data-zoom="out"]');
@@ -320,16 +340,35 @@ const AteWithMeGraphView = (() => {
       applyZoom(animate);
     }
     function resetZoom(animate) {
-      S.z.k = 1; S.z.x = 0; S.z.y = 0;
+      S.z.k = 1; S.z.x = homeX(); S.z.y = 0;
       applyZoom(animate);
     }
-    function centerOn(id) {
+    // The bottom strip the details sheet covers (phones only), so the chosen node can be lifted into the clear part above it.
+    const panelPad = () => (S.selected && overlayMode() && panel.classList.contains('is-open') ? panel.offsetHeight + 16 : 0);
+    // Bring a node, and the people, dish, place and occasion of the meals opened around it, into the part of the box you can see. If they
+    // do not all fit, the node itself wins. With force, always re-centre.
+    function revealNode(id, force) {
       const rec = E.nodes.get(id);
-      if (!rec || S.z.k <= 1) return;
-      S.z.x = S.W / 2 - rec.x * S.z.k;
-      S.z.y = S.H / 2 - rec.y * S.z.k;
+      if (!rec || rec.x == null) return;
+      S.pad = panelPad();
+      const clearH = Math.max(120, S.vh - S.pad);
+      const k = S.z.k;
+      const m = 30;
+      let x0 = rec.x - rec.sn.r; let x1 = rec.x + rec.sn.r; let y0 = rec.y - rec.sn.r; let y1 = rec.y + rec.sn.r;
+      E.meals.forEach((ml) => ml.ends.forEach((eid) => {
+        const r = E.nodes.get(eid);
+        if (!r || r.x == null) return;
+        x0 = Math.min(x0, r.x - r.sn.r); x1 = Math.max(x1, r.x + r.sn.r); y0 = Math.min(y0, r.y - r.sn.r); y1 = Math.max(y1, r.y + r.sn.r);
+      }));
+      if ((x1 - x0) * k > S.vw - 2 * m) { x0 = rec.x - rec.sn.r; x1 = rec.x + rec.sn.r; }
+      if ((y1 - y0) * k > clearH - 2 * m) { y0 = rec.y - rec.sn.r; y1 = rec.y + rec.sn.r; }
+      const inX = x0 * k + S.z.x >= m && x1 * k + S.z.x <= S.vw - m;
+      const inY = y0 * k + S.z.y >= m && y1 * k + S.z.y <= clearH - m;
+      if (force || !inX) S.z.x = S.vw / 2 - ((x0 + x1) / 2) * k;
+      if (force || !inY) S.z.y = clearH / 2 - ((y0 + y1) / 2) * k;
       applyZoom(true);
     }
+    const centerOn = (id) => revealNode(id, true);
 
     // ---------- build + draw ----------
 
@@ -337,25 +376,28 @@ const AteWithMeGraphView = (() => {
       return {
         meId: opts.meId, meName: opts.meName, meAvatar: opts.meAvatar,
         names: opts.names, outShares: opts.outShares, sharedAt: opts.sharedAt,
-        scope: S.scope, compact: S.W < 560, now: new Date(), lastVisit: opts.lastVisit || null,
+        scope: S.scope, compact: S.vw < 560, now: new Date(), lastVisit: opts.lastVisit || null,
       };
     }
 
     function measure() {
       const r = stage.getBoundingClientRect();
-      S.W = Math.max(280, Math.round(r.width));
-      S.H = Math.max(320, Math.round(r.height));
-      svg.setAttribute('viewBox', `0 0 ${S.W} ${S.H}`);
-      svg.setAttribute('width', String(S.W));
-      svg.setAttribute('height', String(S.H));
+      S.vw = Math.max(280, Math.round(r.width));
+      S.vh = Math.max(320, Math.round(r.height));
+      S.W = S.vw; S.H = S.vh;   // widened for the model in rebuild()
+      svg.setAttribute('viewBox', `0 0 ${S.vw} ${S.vh}`);
+      svg.setAttribute('width', String(S.vw));
+      svg.setAttribute('height', String(S.vh));
     }
 
     function rebuild(seedPositions) {
       stopPlay();
-      S.z = { k: 1, x: 0, y: 0 };
-      applyZoomStyle();
       S.model = G.build(opts.entries, ctxFor());
       const M = S.model;
+      sizeWorld(M);
+      S.pad = 0; S.mealFocus = null;
+      S.z = { k: 1, x: homeX(), y: 0 };
+      applyZoomStyle();
       // "New since you last looked": things whose first meal was logged (or first shared with you) after the last visit.
       S.newIds = M.newIds;
       S.sim = makeSim(M, S.W, S.H, seedPositions);
@@ -382,8 +424,8 @@ const AteWithMeGraphView = (() => {
 
     function draw() {
       const M = S.model;
-      gOrbits.replaceChildren(); gEdges.replaceChildren(); gNodes.replaceChildren(); gLabels.replaceChildren();
-      E.nodes = new Map(); E.edges = new Map();
+      gOrbits.replaceChildren(); gEdges.replaceChildren(); gNodes.replaceChildren(); gLabels.replaceChildren(); gMeals.replaceChildren();
+      E.nodes = new Map(); E.edges = new Map(); E.meals = new Map();
 
       const sim = S.sim;
       [0.3, 0.52, 0.76].forEach((f) => {
@@ -550,6 +592,7 @@ const AteWithMeGraphView = (() => {
         if (!a || !b) return;
         rec.p.setAttribute('d', curve(a, b, rec.bend, Math.hypot(b.x - a.x, b.y - a.y)));
       });
+      paintMeals();
     }
 
     function livePositions() {
@@ -628,7 +671,8 @@ const AteWithMeGraphView = (() => {
         rec.inner.style.setProperty('--s', hidden ? '0' : String(v));
       });
       refreshEdges();
-      if (S.selected && !vis.get(S.selected)) { S.selected = null; applySelection(); renderPanel(); }
+      if (S.selected && !vis.get(S.selected)) { S.selected = null; S.mealFocus = null; S.pad = 0; applySelection(); renderPanel(); }
+      else if (S.selected) { drawMeals(); highlight(); }
       layoutLabels();
       updateWhen();
       $('#kg-empty').hidden = M.nodes.length > 0;
@@ -637,20 +681,97 @@ const AteWithMeGraphView = (() => {
 
     // ---------- selection ----------
 
+    // What lights up with a selected thing: the things it has been eaten with (the links), and the people, dish, place and occasion of
+    // each meal that has opened around it. With one meal picked out, only that meal.
     function related(id) {
       const set = new Set([id]);
+      const focus = S.mealFocus && E.meals.get(S.mealFocus);
+      if (focus) { focus.ends.forEach((x) => set.add(x)); return set; }
       S.model.edges.forEach((ed) => { if (ed.a === id) set.add(ed.b); else if (ed.b === id) set.add(ed.a); });
+      E.meals.forEach((rec) => rec.ends.forEach((x) => set.add(x)));
       return set;
+    }
+
+    // ---------- meals ----------
+    // A meal is the joining point of its people, dish, place and occasion, like a node in a graph database. They are not all drawn (hundreds
+    // would bury the picture); tapping a thing opens its newest few as small diamonds, each with a line to every part of that meal.
+    function mealsShown() {
+      const id = S.selected;
+      if (!id || id === 'you') return [];
+      return G.mealsFor(S.model, id, MEALS_SHOWN).filter((m) => !S.cutoff || String(m.date) <= S.cutoff);
+    }
+    function drawMeals() {
+      gMeals.replaceChildren();
+      E.meals = new Map();
+      mealsShown().forEach((m) => {
+        const ends = m.items.filter((it) => E.nodes.has(it.id) && S.vis.get(it.id));
+        if (ends.length < 2) return;
+        const g = el('g', { class: 'kg-meal', 'data-meal': m.id }, gMeals);
+        const spokes = ends.map((it) => ({ it, p: el('path', { class: 'kg-mline' }, g) }));
+        const rels = ends.map((it) => { const t = el('text', { class: 'kg-mrel', 'text-anchor': 'middle' }, g); t.textContent = it.rel; return t; });
+        const hub = el('g', {
+          class: 'kg-meal-hub', tabindex: '0', role: 'button', 'aria-pressed': 'false',
+          'aria-label': `Meal: ${m.title}, ${G.shortDate(m.date)}. Show how it connects.`,
+        }, g);
+        el('rect', { class: 'kg-meal-sq', x: -7.5, y: -7.5, width: 15, height: 15, rx: 3 }, hub);
+        const dt = el('text', { class: 'kg-mdate', 'text-anchor': 'middle', y: 23 }, hub);
+        dt.textContent = G.shortDate(m.date);
+        const toggle = () => setMealFocus(S.mealFocus === m.id ? null : m.id);
+        hub.addEventListener('click', (ev) => { ev.stopPropagation(); toggle(); });
+        hub.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(); } });
+        E.meals.set(m.id, { g, hub, m, ends: ends.map((it) => it.id), spokes, rels });
+      });
+      if (S.mealFocus && !E.meals.has(S.mealFocus)) S.mealFocus = null;
+      paintMeals();
+    }
+    // Each hub sits part of the way from the chosen thing towards the middle of its meal, nudged off any other hub.
+    function paintMeals() {
+      if (!E.meals.size) return;
+      const sel = E.nodes.get(S.selected);
+      if (!sel || sel.x == null) return;
+      const placed = [];
+      E.meals.forEach((rec) => {
+        const pts = rec.ends.map((id) => E.nodes.get(id)).filter((r) => r && r.x != null);
+        if (!pts.length) return;
+        const mx = pts.reduce((a, r) => a + r.x, 0) / pts.length;
+        const my = pts.reduce((a, r) => a + r.y, 0) / pts.length;
+        let x = sel.x + (mx - sel.x) * 0.6; let y = sel.y + (my - sel.y) * 0.6;
+        for (let pass = 0; pass < 8 && placed.some((q) => Math.hypot(q.x - x, q.y - y) < 30); pass++) {
+          const ang = hash01(rec.m.id, 21) * Math.PI * 2 + pass * 0.9;
+          x += Math.cos(ang) * 22; y += Math.sin(ang) * 22;
+        }
+        placed.push({ x, y });
+        rec.hub.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+        rec.spokes.forEach(({ it, p }, i) => {
+          const r = E.nodes.get(it.id);
+          if (!r || r.x == null) return;
+          p.setAttribute('d', `M${x.toFixed(1)} ${y.toFixed(1)}L${r.x.toFixed(1)} ${r.y.toFixed(1)}`);
+          rec.rels[i].setAttribute('x', (x + (r.x - x) * 0.58).toFixed(1));
+          rec.rels[i].setAttribute('y', (y + (r.y - y) * 0.58 - 4).toFixed(1));
+        });
+      });
+    }
+    function setMealFocus(id) {
+      S.mealFocus = id && E.meals.has(id) ? id : null;
+      highlight();
     }
 
     function applySelection() {
       const id = S.selected;
-      const rel = id ? related(id) : null;
       stage.dataset.sel = id ? '1' : '';
       if (id) {
         const t = id === 'you' ? 'you' : S.model.reg.get(id).type;
         stage.style.setProperty('--kg-sel', `var(--kg-${t})`);
       }
+      drawMeals();
+      highlight();
+    }
+
+    function highlight() {
+      const id = S.selected;
+      const rel = id ? related(id) : null;
+      stage.dataset.meals = E.meals.size ? '1' : '';
+      gMeals.dataset.focus = S.mealFocus ? '1' : '';
       E.nodes.forEach((rec, nid) => {
         rec.g.classList.toggle('is-sel', nid === id);
         rec.g.classList.toggle('is-rel', !!rel && rel.has(nid));
@@ -658,35 +779,34 @@ const AteWithMeGraphView = (() => {
         rec.g.classList.toggle('is-new', S.newIds.has(nid));
       });
       E.edges.forEach((rec) => rec.p.classList.toggle('is-rel', !!id && (rec.ed.a === id || rec.ed.b === id)));
+      E.meals.forEach((rec, mid) => {
+        rec.g.classList.toggle('is-focus', mid === S.mealFocus);
+        rec.hub.setAttribute('aria-pressed', String(mid === S.mealFocus));
+      });
+      panel.querySelectorAll('[data-meal]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.meal === S.mealFocus)));
       if (S.vis.size) refreshEdges();   // the selected thing's own line to You
       layoutLabels();
-      // On narrow screens the panel slides over the lower half; nudge the whole
-      // picture up so the chosen node stays in the clear part.
-      let dy = 0;
-      if (id && overlayMode()) {
-        const rec = E.nodes.get(id);
-        if (rec) {
-          const limit = S.H * 0.4;
-          if (rec.y > limit) dy = -Math.min(rec.y - limit * 0.7, S.H * 0.46);
-        }
-      }
-      world.style.transform = dy ? `translateY(${dy.toFixed(0)}px)` : '';
     }
 
     function select(id) {
       if (S.selected === id) return;
       S.selected = id;
+      S.mealFocus = null;
       stage.classList.add('has-touched');
       applySelection();
       renderPanel();
+      revealNode(id);   // after the sheet is open, so it knows how much of the picture the sheet covers
       announce(id);
       if (opts.onSelect) opts.onSelect(id);
     }
     function clearSelection() {
       if (!S.selected) return;
       S.selected = null;
+      S.mealFocus = null;
+      S.pad = 0;
       applySelection();
       renderPanel();
+      applyZoom(true);
       $('#kg-live').textContent = '';
     }
 
@@ -721,7 +841,7 @@ const AteWithMeGraphView = (() => {
     function renderChrome() {
       const M = S.model;
       G.TYPES.forEach((t) => {
-        const total = { person: M.totals.people, place: M.totals.places, dish: M.totals.dishes, cuisine: M.totals.cuisines, taste: M.totals.tastes }[t];
+        const total = { person: M.totals.people, place: M.totals.places, dish: M.totals.dishes, cuisine: M.totals.cuisines, taste: M.totals.tastes, occasion: M.totals.occasions }[t];
         const tag = root.querySelector(`[data-count="${t}"]`);
         if (tag) tag.textContent = String(total);
         // a kind of thing you have none of yet is just noise in the row
@@ -773,7 +893,13 @@ const AteWithMeGraphView = (() => {
       d.sections.forEach((sec) => {
         html += `<section class="kg-p-sec"><h4 aria-level="3">${esc(sec.title)}</h4><div class="kg-chips">${sec.items.map(chip).join('')}</div></section>`;
       });
-      if (d.recent && d.recent.length) {
+      if (d.meals && d.meals.length) {
+        const more = d.mealTotal > d.meals.length ? ` · newest ${d.meals.length} of ${d.mealTotal}` : '';
+        html += `<section class="kg-p-sec"><h4 aria-level="3">Meals${esc(more)}</h4><ul class="kg-mrows">${d.meals.map((m) => {
+          const bits = m.items.filter((it) => it.type !== 'dish').map((it) => `${it.rel} ${it.label}`);
+          return `<li class="kg-mrow"><button type="button" class="kg-mbtn" data-meal="${esc(m.id)}" aria-pressed="false"><strong>${esc(m.title)}</strong><small>${esc([m.when, ...bits].filter(Boolean).join(' · '))}</small></button><a class="kg-mopen" href="entry-view.html?id=${encodeURIComponent(m.id)}" aria-label="Open ${esc(m.title)}">Open</a></li>`;
+        }).join('')}</ul></section>`;
+      } else if (d.recent && d.recent.length) {
         html += `<section class="kg-p-sec"><h4 aria-level="3">Recent meals</h4><ul class="kg-p-meals">${d.recent.map((r) => `<li><a href="entry-view.html?id=${encodeURIComponent(r.id)}"><strong>${esc(r.title)}</strong><small>${esc(r.meta)}</small></a></li>`).join('')}</ul></section>`;
       }
       const acts = [];
@@ -813,7 +939,7 @@ const AteWithMeGraphView = (() => {
         </dl>
         ${empty ? '' : `<ul class="kg-p-tips">
           <li><strong>Lines</strong> join things that showed up in the same meal. Thicker means more often.</li>
-          <li><strong>Tap a node</strong> to see who and what it connects to. Drag one to rearrange.</li>
+          <li><strong>Tap a node</strong> and its meals open around it as small diamonds, each joining the people, dish, place and occasion of that meal. Slide sideways to see more.</li>
           <li><strong>Replay</strong> below grows the graph from your first meal.</li>
         </ul>`}
         ${strongestLinks(M)}
@@ -894,8 +1020,8 @@ const AteWithMeGraphView = (() => {
       const t = ev.target.closest('button, a');
       if (!t || !root.contains(t)) return;
       if (t.dataset.zoom) {
-        if (t.dataset.zoom === 'in') zoomAt(1.5, S.W / 2, S.H / 2, true);
-        else if (t.dataset.zoom === 'out') zoomAt(1 / 1.5, S.W / 2, S.H / 2, true);
+        if (t.dataset.zoom === 'in') zoomAt(1.5, S.vw / 2, S.vh / 2, true);
+        else if (t.dataset.zoom === 'out') zoomAt(1 / 1.5, S.vw / 2, S.vh / 2, true);
         else resetZoom(true);
         return;
       }
@@ -909,6 +1035,7 @@ const AteWithMeGraphView = (() => {
         return;
       }
       if (t.dataset.layer) { setLayer(t.dataset.layer, t.getAttribute('aria-pressed') !== 'true'); return; }
+      if (t.dataset.meal) { setMealFocus(S.mealFocus === t.dataset.meal ? null : t.dataset.meal); return; }
       if (t.dataset.focus) {
         const fromPanel = panel.contains(t);
         focusNode(t.dataset.focus);
@@ -938,8 +1065,8 @@ const AteWithMeGraphView = (() => {
     // + / − / 0 while focus is in the graph
     stage.addEventListener('keydown', (ev) => {
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      if (ev.key === '+' || ev.key === '=') { ev.preventDefault(); zoomAt(1.5, S.W / 2, S.H / 2, true); }
-      else if (ev.key === '-' || ev.key === '_') { ev.preventDefault(); zoomAt(1 / 1.5, S.W / 2, S.H / 2, true); }
+      if (ev.key === '+' || ev.key === '=') { ev.preventDefault(); zoomAt(1.5, S.vw / 2, S.vh / 2, true); }
+      else if (ev.key === '-' || ev.key === '_') { ev.preventDefault(); zoomAt(1 / 1.5, S.vw / 2, S.vh / 2, true); }
       else if (ev.key === '0') { ev.preventDefault(); resetZoom(true); }
     });
 
@@ -965,14 +1092,14 @@ const AteWithMeGraphView = (() => {
         const [a, b] = pts;
         return { mode: 'pinch', d0: Math.hypot(b.x - a.x, b.y - a.y) || 1, c0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, z0: { ...S.z } };
       }
-      if (pts.length === 1 && S.z.k > 1) return { mode: 'pan', p0: pts[0], z0: { ...S.z } };
+      if (pts.length === 1 && canPan()) return { mode: 'pan', p0: pts[0], z0: { ...S.z }, moved: false };
       return null;
     };
     svg.addEventListener('pointerdown', (ev) => {
       touches.set(ev.pointerId, stagePoint(ev));
       gesture = gestureFrom();
-      if (gesture) {
-        // Only capture the pointer when it really is a pan or pinch, so a plain tap still lands on its node.
+      // Capture the pointer only once it really is a pinch or a drag (see pointermove), so a plain tap still lands on its node.
+      if (gesture && gesture.mode === 'pinch') {
         try { svg.setPointerCapture(ev.pointerId); } catch (err) { /* synthetic pointer */ }
         stage.classList.add('is-panning');
       }
@@ -991,8 +1118,15 @@ const AteWithMeGraphView = (() => {
         S.z.k = k2; S.z.x = c.x - wx * k2; S.z.y = c.y - wy * k2;
         applyZoom();
       } else if (gesture.mode === 'pan' && pts.length === 1) {
-        S.z.x = gesture.z0.x + (pts[0].x - gesture.p0.x);
-        S.z.y = gesture.z0.y + (pts[0].y - gesture.p0.y);
+        const dx = pts[0].x - gesture.p0.x; const dy = pts[0].y - gesture.p0.y;
+        if (!gesture.moved) {
+          if (Math.hypot(dx, dy) < 6) return;
+          gesture.moved = true;
+          try { svg.setPointerCapture(ev.pointerId); } catch (err) { /* synthetic pointer */ }
+          stage.classList.add('is-panning');
+        }
+        S.z.x = gesture.z0.x + dx;
+        S.z.y = gesture.z0.y + dy;
         applyZoomStyle();
       }
     });
@@ -1000,7 +1134,7 @@ const AteWithMeGraphView = (() => {
       if (!touches.delete(ev.pointerId)) return;
       gesture = gestureFrom();
       if (!gesture) stage.classList.remove('is-panning');
-      if (S.z.k > 1 || S.z.k < 1) layoutLabels();
+      if (S.z.k !== 1) layoutLabels();
     };
     svg.addEventListener('pointerup', endTouch);
     svg.addEventListener('pointercancel', endTouch);
@@ -1012,8 +1146,8 @@ const AteWithMeGraphView = (() => {
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
         const r = stage.getBoundingClientRect();
-        if (Math.abs(r.width - S.W) < 24 && Math.abs(r.height - S.H) < 80) return;
-        const sx = r.width / S.W; const sy = r.height / S.H;
+        if (Math.abs(r.width - S.vw) < 24 && Math.abs(r.height - S.vh) < 80) return;
+        const sx = r.width / S.vw; const sy = r.height / S.vh;
         const seeds = new Map();
         if (S.sim) S.sim.list.forEach((n) => seeds.set(n.id, { x: n.x * sx, y: n.y * sy }));
         measure();

@@ -4,15 +4,26 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
-## 2026-12-12 (twenty-seventh release) — photos you pick by hand are grouped into meals
+## 2026-12-12 (twenty-seventh release) — photos you pick by hand are grouped into meals, and the food graph opens each meal
 
 Web only; reaches the installed apps on their next open. No new iPhone build is needed.
 
 ### What changed for you
 - **Choose photos myself** (Find meals in my photos): photos you pick are now grouped into meals the same way the automatic scan does it. Photos taken within 90 minutes of each other (and within 300 m, when the photos know where they were taken) become one draft, up to five photos; photos from different meals or different days become separate drafts. Before, your picks were cut into batches of five in the order taken, so photos from different days could end up in one draft.
 
+- **The food graph** (Stats), from the owner's feedback on the phone:
+  - **Not cramped.** The picture is now wider than the screen when there are many things in it, and starts centred on You. Slide it sideways with a finger (up and down still scrolls the page). A **Centre** button brings you back. On a wide computer screen with a normal journal nothing changes.
+  - **Each meal is kept whole.** Behind the picture, every meal is one record that joins its people, dish, place and occasion, so "Dal Makhani at Mehfil was with Yash, for a birthday" and "Dal Makhani at EROS was with Pankaj, at an office party" stay two different meals. Before, the links only said which things showed up together, so Yash could look tied to EROS.
+  - **Tap a thing and its meals open.** The newest six meals of the thing you tapped open around it as small diamonds, each with a line to every part of that meal. Tap a diamond, or a meal in the list, to pick one meal out: its names (with, of, at, for) and date show and everything else fades.
+  - **Occasion is a kind of thing now** (birthday, anniversary, or what you typed), with its own colour and switch. A dish also shows its cuisine ("Dish · Indian").
+  - **Tapping no longer hides what you tapped.** On a phone the details sheet is shorter, and the picture lifts so the thing you tapped, and its meals, sit above the sheet. Closing the sheet lets the picture settle back.
+  - The bright line from You to every thing stays.
+
 ### Under the hood
 - `js/food-photos.js` gains `groupPicked` (it reuses `groupIntoMeals`); `js/photo-finds.js` uses it in place of the batches of five. Tests: one new grouping test (broken on purpose and caught) and one changed page check.
+- `js/graph.js` (`?v=3` on Stats, `?v=2` on Entries): a node type `occasion` (from `reason`, "everyday" is none), per-entry `meals`, `mealsFor`, `describe().meals`, the dish cuisine tag. Meals are not nodes: the counts, levels, "new since you last looked" and insights are unchanged. No database change, and nothing from the parked knowledge-graph work.
+- `js/graph-view.js` (`?v=4`): picture size separated from box size (`sizeWorld`, `canPan`, `lift`), one-finger slide at 1x with the pointer captured only once the finger has dragged (so a tap still lands on its node), `revealNode`, meal hubs (`drawMeals`, `paintMeals`, `setMealFocus`). `css/style.css`: occasion colour, meal hub and meal list styles, sheet `max-block-size` 42%.
+- Tests: `tests/graph-meals.test.mjs` (15; the owner's Yash and Pankaj example is the fixture and fails on the old model; 9 of 10 deliberate breaks caught, the tenth is a redundant guard). Five HTML-writing reviews in `tests/html-sinks-reviewed.json` were re-read and re-recorded because the functions around them changed.
 
 ### Database
 - No database change in this release.

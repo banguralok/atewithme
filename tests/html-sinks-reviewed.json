@@ -49,25 +49,29 @@
   "graph-view.js#(callback)#t.innerHTML": {
     "reason": "Puts back the button's own markup that the same function saved a moment earlier (const x = btn.innerHTML).",
     "hashes": [
-      "813899f319ab"
+      "813899f319ab",
+      "11f1b5cfc851"
     ]
   },
   "graph-view.js#defaultPanel#T.connections": {
     "reason": "A number counted or computed in code (never text a person typed).",
     "hashes": [
-      "196f707e1e3c"
+      "196f707e1e3c",
+      "7f01ae115c2b"
     ]
   },
   "graph-view.js#defaultPanel#T.entries": {
     "reason": "A number counted or computed in code (never text a person typed).",
     "hashes": [
-      "196f707e1e3c"
+      "196f707e1e3c",
+      "7f01ae115c2b"
     ]
   },
   "graph-view.js#defaultPanel#T.links": {
     "reason": "A number counted or computed in code (never text a person typed).",
     "hashes": [
-      "196f707e1e3c"
+      "196f707e1e3c",
+      "7f01ae115c2b"
     ]
   },
   "graph-view.js#matchHtml#m.pct": {
@@ -80,7 +84,8 @@
   "graph-view.js#renderChrome#L.toNext": {
     "reason": "A number counted or computed in code (never text a person typed).",
     "hashes": [
-      "c0f79fc26d6f"
+      "c0f79fc26d6f",
+      "c4da6d4d26bc"
     ]
   },
   "insights.js#(callback)#it.href": {

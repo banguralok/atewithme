@@ -2050,12 +2050,14 @@
   :root {
     --kg-person: var(--cat-5); --kg-place: var(--cat-2); --kg-dish: var(--cat-1);
     --kg-cuisine: var(--cat-4); --kg-taste: var(--cat-3); --kg-you: var(--accent);
+    --kg-occasion: light-dark(#a8741a, #f2c14e);
     --kg-glow: .5;
   }
   :root[data-theme="light"] { --kg-glow: .24; }
 
   .kg-t-person { --c: var(--kg-person); } .kg-t-place { --c: var(--kg-place); } .kg-t-dish { --c: var(--kg-dish); }
   .kg-t-cuisine { --c: var(--kg-cuisine); } .kg-t-taste { --c: var(--kg-taste); } .kg-t-you { --c: var(--kg-you); }
+  .kg-t-occasion { --c: var(--kg-occasion); }
 
   .stats-page { max-inline-size: 1180px; }
   .stats-page .entries-header { margin-block: 0 14px; }
@@ -2119,6 +2121,8 @@
   .kg-zoom-g { transform-origin: 0 0; }
   .kg-stage.is-zoom-anim .kg-zoom-g { transition: transform .25s var(--ease); }
   .kg-stage.is-zoomed #kg-svg { touch-action: none; cursor: grab; }
+  /* Wider than the box: slide sideways with a finger or the mouse. Up and down still scrolls the page past the graph. */
+  .kg-stage.can-slide #kg-svg { cursor: grab; }
   .kg-stage.is-panning #kg-svg { cursor: grabbing; }
   .kg-zoom { position: absolute; inset-block-start: 12px; inset-inline-end: 12px; z-index: 2; display: flex; flex-direction: column; gap: 6px; }
   .kg-zoom-btn {
@@ -2147,6 +2151,34 @@
     stroke-width: 1.8px; opacity: .9;
   }
   .kg-edge.is-weak { stroke-dasharray: 3 6; opacity: .8; }
+
+  /* ---------- meals that open around a tapped thing ---------- */
+  .kg-meals { pointer-events: none; }
+  .kg-meal { transition: opacity .25s; animation: kg-meal-in .35s var(--ease) both; }
+  .kg-meals[data-focus="1"] .kg-meal:not(.is-focus) { opacity: .16; }
+  .kg-stage[data-meals="1"] .kg-edge.is-rel { opacity: .28; }
+  .kg-mline {
+    fill: none; stroke: var(--kg-sel, var(--accent)); stroke-width: 2px; stroke-linecap: round; opacity: .75;
+    vector-effect: non-scaling-stroke;
+  }
+  .kg-meal.is-focus .kg-mline { opacity: 1; stroke-width: 3px; }
+  .kg-meal-hub { pointer-events: all; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
+  .kg-meal-sq {
+    fill: var(--bg-elev); stroke: var(--kg-sel, var(--accent)); stroke-width: 2.2; transform-box: fill-box; transform-origin: center; transform: rotate(45deg);
+    transition: fill .2s;
+  }
+  .kg-meal-hub:hover .kg-meal-sq, .kg-meal.is-focus .kg-meal-sq { fill: color-mix(in oklab, var(--kg-sel, var(--accent)) 45%, var(--bg-elev)); }
+  .kg-meal-hub:focus-visible .kg-meal-sq { stroke: var(--text); stroke-width: 3; }
+  .kg-mdate, .kg-mrel {
+    font: 600 10.5px var(--font-body); font-size: calc(10.5px / var(--kg-z, 1)); fill: var(--text-2);
+    paint-order: stroke; stroke: var(--bg); stroke-width: calc(3px / var(--kg-z, 1)); stroke-linejoin: round; pointer-events: none;
+  }
+  /* The date and the names of the links show for the meal you pick out; on every hub at once they would run into each other. */
+  .kg-mrel, .kg-mdate { opacity: 0; transition: opacity .2s; }
+  .kg-mrel { font-style: italic; }
+  .kg-meal.is-focus .kg-mrel, .kg-meal.is-focus .kg-mdate { opacity: 1; }
+  @keyframes kg-meal-in { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .kg-meal { animation: none; } }
   .kg-edge[data-hidden] { opacity: 0; }
   .kg-stage[data-sel="1"] .kg-edge:not(.is-rel) { opacity: .1; }
   .kg-edge.is-rel { stroke: var(--kg-sel, var(--accent)); opacity: 1; stroke-width: calc(1.8px + var(--w, 0) * 3px); stroke-dasharray: 5 7; }
@@ -2203,7 +2235,7 @@
   }
   @media (max-width: 979px) {
     .kg-panel {
-      position: absolute; inset: auto 8px 8px; block-size: auto; max-block-size: 58%;
+      position: absolute; inset: auto 8px 8px; block-size: auto; max-block-size: 42%;
       background: var(--surface-solid); box-shadow: var(--hi), var(--sh-2); z-index: 2;
     }
     .kg-panel:not(.is-open) { display: none; }
@@ -2269,6 +2301,20 @@
   .kg-p-meals a { display: flex; flex-direction: column; gap: 1px; padding: 9px 12px; border-radius: var(--r-sm); background: var(--well); border: 1px solid var(--line); color: var(--text); transition: border-color .18s; }
   .kg-p-meals a:hover { border-color: var(--accent); }
   .kg-p-meals small { color: var(--text-3); font-size: .78rem; }
+  .kg-mrows { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .kg-mrow { display: flex; align-items: stretch; gap: 6px; }
+  .kg-mbtn {
+    flex: 1; min-inline-size: 0; min-block-size: 44px; display: flex; flex-direction: column; gap: 1px; padding: 9px 12px; text-align: start;
+    border-radius: var(--r-sm); background: var(--well); border: 1px solid var(--line); color: var(--text); font: inherit; cursor: pointer; transition: border-color .18s, background .18s;
+  }
+  .kg-mbtn:hover { border-color: var(--accent); }
+  .kg-mbtn[aria-pressed="true"] { border-color: var(--kg-sel, var(--accent)); background: color-mix(in oklab, var(--kg-sel, var(--accent)) 14%, var(--well)); }
+  .kg-mbtn small { color: var(--text-3); font-size: .78rem; overflow-wrap: anywhere; }
+  .kg-mopen {
+    flex: none; display: grid; place-items: center; min-inline-size: 56px; min-block-size: 44px; padding: 0 12px; border-radius: var(--r-sm);
+    border: 1px solid var(--line); color: var(--text-2); font-size: .8rem; text-decoration: none;
+  }
+  .kg-mopen:hover { border-color: var(--accent); color: var(--text); }
   .kg-p-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-block-start: auto; }
   .kg-p-tips { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; color: var(--text-2); font-size: .92rem; line-height: 1.5; }
   .kg-p-tips strong { color: var(--text); }
