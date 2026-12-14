@@ -1,0 +1,14 @@
+Files in this folder are copies of other people's code, served from this site on purpose (audit item 2.6).
+
+supabase-js-2.118.0.js
+  The Supabase JavaScript client, version 2.118.0, UMD build (dist/umd/supabase.js), unmodified.
+  Source: https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0 (npm package @supabase/supabase-js).
+  Licence: MIT. Project: https://github.com/supabase/supabase-js
+  Integrity: sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp
+  (the same hash every page used when it loaded this version from the network, so these are the bytes that were reviewed;
+  every page's <script> tag repeats it, and tests/vendored-libraries.test.mjs checks the file against it).
+  To upgrade: download the new version, review it, replace the file under a new name, update every page's tag, this note,
+  the service worker list and the test. Never edit the file by hand.
+
+capacitor-splash-screen.js
+  A hand-copied browser bundle of @capacitor/splash-screen. Licence: MIT. Project: https://github.com/ionic-team/capacitor-plugins

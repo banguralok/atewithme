@@ -1,0 +1,86 @@
+<!--
+  account-paused.html
+  Shown to a signed-in user whose account is paused: explains what pausing means, lets
+  them resume, or request full deletion (30-day countdown, type DELETE to confirm).
+  Logic in account-paused.js.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
+<title>Account Paused — 8w/me</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css?v=24">
+</head>
+<body>
+
+<header class="nav" id="site-header"></header>
+
+<main class="wizard">
+  <div class="wizard-card" style="margin-top: 60px;">
+    <p class="wizard-kicker" id="state-kicker">taking a break</p>
+    <h1 id="state-heading">⏸️ Your Account Is Paused</h1>
+    <p class="wizard-help" id="paused-since-line"></p>
+    <p class="wizard-help" id="state-explanation">
+      Nobody can find you to start a new share. Entries you've already shared stay with the people you shared them with. Nothing has been deleted: every entry and photo you've ever logged is exactly where you left it, and resuming makes you findable again.
+    </p>
+
+    <div class="wizard-actions" style="border-top: none; padding-top: 8px;">
+      <span></span>
+      <div class="wizard-actions-right">
+        <button type="button" class="btn btn-primary btn-large" id="resume-account-btn">▶️ Resume My Account</button>
+      </div>
+    </div>
+
+    <p class="upload-status" id="resume-status"></p>
+
+    <div id="delete-offer-wrap" style="margin-top: 36px; padding-top: 24px; border-top: 2px solid var(--cream-2);">
+      <p class="field-sublabel" style="margin-top: 0;">
+        Not coming back? You can request full deletion instead of just pausing — entries nobody else ever saw are permanently erased, any entry you'd shared transfers in full (its text, photos and any companion names in it) to the first person you shared that entry with, and this account can never sign in again.
+      </p>
+      <button type="button" class="btn-ghost" id="show-delete-btn" style="padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">Request Account Deletion</button>
+
+      <div id="delete-confirm-wrap" style="display: none; margin-top: 16px;">
+        <p class="field-sublabel" style="margin-top: 0;">
+          This starts a 30-day countdown before anything is actually erased — signing back in before then cancels it, same as resuming above. Type <strong>DELETE</strong> below to confirm.
+        </p>
+        <input aria-label="Type DELETE to confirm" type="text" id="delete-confirm-input" class="text-input" placeholder="Type DELETE" autocomplete="off" style="max-width: 220px;">
+        <div class="wizard-actions" style="border-top: none; padding-top: 14px;">
+          <span></span>
+          <div class="wizard-actions-right">
+            <button type="button" class="btn-ghost" id="cancel-delete-btn" style="padding: 12px 24px; border-radius: 999px; font-weight: 700; cursor: pointer;">Cancel</button>
+            <button type="button" class="btn btn-large" id="confirm-delete-btn" style="background: #c0392b; color: #fff;" disabled>🗑️ Request Deletion</button>
+          </div>
+        </div>
+        <p class="upload-status" id="delete-status"></p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="footer" id="site-footer"></footer>
+
+<script src="js/vendor/supabase-js-2.118.0.js" integrity="sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp"></script>
+<script src="js/escape.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/write-retry.js?v=1"></script>
+<script src="js/vendor/capacitor-splash-screen.js"></script>
+<script src="js/splash.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/icons.js?v=3"></script>
+<script src="js/partials.js?v=7"></script>
+<script src="js/profile.js?v=5"></script>
+<script src="js/account-paused.js?v=2"></script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!--
+  help.html
+  Public. Short answers to the questions people ask first, each tied to something the app really does. The numbers
+  (invitation and request expiry, the daily AI allowance) are kept equal to the code by tests/legal-pages.test.mjs.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
+<title>Help — 8w/me</title>
+<meta name="description" content="Quick answers about sharing, deleting, exporting and your account on 8w/me.">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css?v=24">
+</head>
+<body>
+
+<header class="nav" id="site-header"></header>
+
+<main class="legal-page">
+  <p class="eyebrow">quick answers</p>
+  <h1>Help</h1>
+  <p class="legal-meta">Last updated: October 22, 2026</p>
+
+  <p>Can’t find your answer? <a href="contact.html">Write to us</a>; we aim to reply within 3 days.</p>
+
+  <h2 id="who-sees">Who can see my entries?</h2>
+  <p>Only you, until you share one. Sharing is always one entry at a time, to a person you choose, and they see it only if they accept. Pausing your account does not take back what you already shared; see <a href="privacy.html">the Privacy Policy</a> for what happens to shared entries when an account is deleted.</p>
+
+  <h2 id="share">How do I share an entry?</h2>
+  <p>Open the entry and choose Share, then pick someone you are connected with. If they are not on 8w/me yet, you can invite them by text or email: 8w/me writes the message and hands it to your own Messages or Mail app. An invitation works for 30 days. A request nobody answers is removed after 60 days.</p>
+
+  <h2 id="requests">Someone sent me a request I don’t want</h2>
+  <p>You can accept, always accept, decline, hide, mute, block or report from the request in your notifications. Blocking is private; the other person is not told. To report someone, see <a href="contact.html#abuse">Contact</a>.</p>
+
+  <h2 id="delete-entry">Can I delete an entry?</h2>
+  <p>Yes, if it is yours: choose delete on the entry. You have a few seconds to undo it. Its photos are removed from storage within a week. An entry that was shared with you can’t be deleted by you (only its owner can), but you can hide it.</p>
+
+  <h2 id="export">Can I take my data with me?</h2>
+  <p>Yes. <strong>Export my journal</strong> on the Entries page saves your entries and profile as one file you keep. Photo files are not included in it.</p>
+
+  <h2 id="password">I forgot my password</h2>
+  <p>On the sign-in page choose “Forgot your password?” and follow the link we email you. Passwords need at least 10 characters.</p>
+
+  <h2 id="pause-delete">Pause or delete my account</h2>
+  <p>Pausing hides you from everyone and deletes nothing; you can resume any time. Deleting is covered on <a href="delete-account.html">its own page</a>.</p>
+
+  <h2 id="ai">What does the AI do, and what does it cost?</h2>
+  <p>It helps only when you press an AI button (filling in an entry from a sentence or photo, searching your journal, asking your journal questions, finding spelling variations, and looking up a menu or dish). It is free, with a small daily allowance of 5 AI requests per person, which resets at midnight UTC. You can switch off AI photo analysis in your Profile so photos never go to the AI. What is sent, and to whom, is in <a href="privacy.html">the Privacy Policy</a>.</p>
+
+  <h2 id="age">Who can use 8w/me?</h2>
+  <p>People who are 18 or older.</p>
+
+  <h2 id="accessibility">Is the app usable with a screen reader, a keyboard or large text?</h2>
+  <p>We work to make it so and check it, and we say plainly where it falls short: see the <a href="accessibility.html">accessibility statement</a>.</p>
+
+  <h2 id="problem">Something is broken</h2>
+  <p>Tell us what you were doing and what you expected, and which phone or browser you use; a screenshot helps (please hide anything private). <a href="contact.html">Contact us</a>.</p>
+</main>
+</main>
+
+<footer class="footer" id="site-footer"></footer>
+
+<script src="js/vendor/supabase-js-2.118.0.js" integrity="sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp"></script>
+<script src="js/escape.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/write-retry.js?v=1"></script>
+<script src="js/vendor/capacitor-splash-screen.js"></script>
+<script src="js/splash.js"></script>
+<script src="js/icons.js?v=3"></script>
+<script src="js/partials.js?v=7"></script>
+<script src="js/profile.js?v=5"></script>
+</body>
+</html>

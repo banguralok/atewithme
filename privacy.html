@@ -1,0 +1,219 @@
+<!--
+  privacy.html
+  Public. The Privacy Policy of 8w/me: what is collected, why, who receives it, how long it is kept, and what a
+  person can do about it. Written to match what the app actually does (checked by tests/legal-pages.test.mjs:
+  every outside service the code talks to is named here, and the numbers match the code). If the app starts
+  collecting something new or talking to a new service, change this page in the same commit.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
+<title>Privacy Policy — 8w/me</title>
+<meta name="description" content="What 8w/me collects, why, who receives it, how long it is kept, and your choices.">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css?v=24">
+</head>
+<body>
+
+<header class="nav" id="site-header"></header>
+
+<main class="legal-page">
+  <p class="eyebrow">the small print, in plain words</p>
+  <h1>Privacy Policy</h1>
+  <p class="legal-meta">Last updated: December 6, 2026 · Applies to 8w/me, spoken “Ate With Me”, at atewithme.netlify.app and atewithme.com</p>
+
+  <div class="legal-summary">
+    <h2>The short version</h2>
+    <ul>
+      <li>Your journal is private by default. Nobody sees an entry until you share it, and the person you share it with has to accept before they can see anything.</li>
+      <li>We do not sell your data, we do not show ads, and we do not use your entries to build advertising profiles.</li>
+      <li>The app has AI features (Google Gemini). They run only when you press an AI button, and they send your text (and your photo, if you allow it) to Google.</li>
+      <li>8w/me is for adults: you must be 18 or older.</li>
+      <li>You can export your journal, pause your account, or delete it. Deleting takes 30 days, and signing back in before then cancels it.</li>
+      <li>Questions, requests or complaints: write to <a href="mailto:hello@atewithme.com">hello@atewithme.com</a> (Alok Bangur, our Grievance Officer).</li>
+    </ul>
+  </div>
+
+  <h2 id="contents">Contents</h2>
+  <ol class="legal-toc">
+    <li><a href="#who">1. Who we are</a></li>
+    <li><a href="#collect">2. What we collect</a></li>
+    <li><a href="#use">3. How we use it</a></li>
+    <li><a href="#sharing">4. Sharing with other people</a></li>
+    <li><a href="#providers">5. Companies that handle data for us</a></li>
+    <li><a href="#ai">6. AI features</a></li>
+    <li><a href="#security">7. Security, and who can see your data</a></li>
+    <li><a href="#keep">8. How long we keep data, and deleting your account</a></li>
+    <li><a href="#rights">9. Your choices and rights</a></li>
+    <li><a href="#children">10. Age and children</a></li>
+    <li><a href="#nonusers">11. People who do not use 8w/me</a></li>
+    <li><a href="#storage">12. Cookies and browser storage</a></li>
+    <li><a href="#changes">13. Changes to this policy</a></li>
+    <li><a href="#contact">14. Contact and Grievance Officer</a></li>
+  </ol>
+
+  <h2 id="who">1. Who we are</h2>
+  <p>8w/me (“the app”) is run by <strong>ATEWITHME</strong>, based in New Jersey, United States (“we”, “us”). We decide how and why your personal information is used, which makes us the “controller” of it under privacy laws. You can reach us, and our Grievance Officer, Alok Bangur, at <a href="mailto:hello@atewithme.com">hello@atewithme.com</a>. More on our <a href="contact.html">contact page</a>.</p>
+
+  <h2 id="collect">2. What we collect</h2>
+  <h3>What you give us</h3>
+  <ul>
+    <li><strong>Account:</strong> your email address and a password. We never see your password in readable form; our sign-in provider keeps only a one-way scrambled version of it. If you choose “Continue with Google” instead, there is no password: Google tells us your email address, the name on your Google account and a link to its profile picture. We keep them with your account and do not show the name or the picture in the app.</li>
+    <li><strong>Profile:</strong> a display name and an avatar emoji. Only if you choose to add them: the month and day of your birthday and of your anniversary (we never ask for the year). We do not ask for your home address, and we do not ask for the names or dates of your spouse, children or other family: if you want a person in a meal, you add them on that meal, like anyone else.</li>
+    <li><strong>Journal entries:</strong> what you ate and when; where (the place name and its position on the map); who you were with (names you type or pick); who made it; the occasion; ingredients, recipe links or files; drinks; what you liked; your rating and reflection; photos with captions; video links.</li>
+    <li><strong>Other things you save:</strong> trips, “want to try” items, notes about places, reactions on other people’s entries, and the order of your favourites.</li>
+    <li><strong>Sharing activity:</strong> who you share an entry with and whether they accepted; who you have declined, hidden, muted, blocked or chosen to “always accept”; and reports you file (who, which entry, the reason and your note).</li>
+    <li><strong>Invitations:</strong> when you invite someone new, the phone number or email address you typed or picked, the entry you invited them to see, and how the invitation was sent.</li>
+    <li><strong>Messages to us:</strong> anything you send to our contact address.</li>
+    <li><strong>Your confirmation:</strong> when you create an account, or agree again after the Terms change, we record that you confirmed you are 18 or older and agreed to the Terms and the Privacy Policy, which version, and the date and time. We keep it for as long as you have an account, to show that you were asked.</li>
+  </ul>
+  <h3>What is collected automatically</h3>
+  <ul>
+    <li><strong>Notifications, only if you turn them on:</strong> the address your browser or phone gives us to reach it (a push address or a device token), the kinds you chose, your quiet hours and your time zone. We keep them until you turn notifications off for that device or delete your account. The messages are plain and never contain a dish or a person’s name.</li>
+    <li><strong>Usage events:</strong> simple records, linked to your account, that you opened a page or used a feature (its name and the time). We use them to see what is used and what is not, and to keep the app working. They are not used for advertising.</li>
+    <li><strong>Counters:</strong> how many AI requests you made today, and how many entries or other items you created in the last hour or day, so that we can enforce fair-use limits.</li>
+    <li><strong>Technical logs:</strong> our hosting and database providers record technical data such as your IP address, your browser type and the time of each request.</li>
+    <li><strong>Browser storage:</strong> see <a href="#storage">section 12</a>.</li>
+  </ul>
+  <h3>What other people tell us about you</h3>
+  <p>If someone invites you or shares an entry with you, they give us your phone number or email address. Entries can also mention people by name, for example who someone ate with.</p>
+  <h3>Permissions you can give (all optional)</h3>
+  <ul>
+    <li><strong>Location:</strong> if you allow it, the app uses your position to suggest nearby places. To find the name of the restaurant or place, your coordinates are sent through our server to Apple Maps (if you use an Apple device) or to Google’s Maps service (on Android and other devices), which answer with the nearest place to eat within about 100 metres. They receive the position and nothing that says who you are, and they see our server, not your IP address. If that is not available, or when there is no place to eat at your position, the coordinates are sent to OpenStreetMap’s place-lookup service instead, which does see your IP address. The place’s name, address and position on the map are saved with the entry, like anything else you enter, and you can change them. If you type a place or an address and tap “Search maps”, the words you typed, and your position when the entry has one (to list nearby matches first), are sent the same way, through our server, to Apple Maps or Google’s Maps service, which answer with matching places. Nothing is sent while you type, and we do not keep what you searched for.</li>
+    <li><strong>Camera and photos:</strong> to attach photos to an entry. Photos are shrunk and redrawn on your own device before they are uploaded, which removes the hidden data a camera adds (such as where the picture was taken). Just before that, when you add a photo to an entry, 8w/me reads the date and the place stored in a photo, on your own device, and fills them into the entry so that you do not have to type them: the day, for a new entry whose day you have not chosen, and the place, for an entry that has none. A single tap on “Undo” puts the entry back as it was, and where this would replace something you already entered, 8w/me only offers it and waits for your tap. To name the place, your coordinates are looked up in the same way as for the “Here” button (see Location above). What is filled in is saved with the entry like anything else you enter; the hidden data itself is never uploaded. Many phones leave the place out when a photo is picked in a browser, and then nothing is filled in. In the Android and iPhone apps you can also let 8w/me look through the photos on your phone for pictures of food, to start a draft entry for each meal. Your phone asks you first, and you can share all of your photos, only some, or none. The looking happens on your phone: nothing is sent to us or to any AI service while it looks. Only the photos you tick are added to your journal, and for those the date and, if the photo has one, the place it was taken are used for the draft. You can switch the permission off in your phone’s settings at any time.</li>
+    <li><strong>Contacts:</strong> in browsers that offer it, you can pick a contact to invite or to tag. We receive only the contact you pick, never your address book. You can turn this off in your profile.</li>
+  </ul>
+
+  <h2 id="use">3. How we use it</h2>
+  <ul>
+    <li>To run the app: save your journal, show your insights, rankings and maps, and let you share with the people you choose.</li>
+    <li>To send you the emails you need, such as a sign-up confirmation or a password reset.</li>
+    <li>To send the notifications you turn on, and nothing else: someone shared an entry with you or reacted to one, a gentle reminder to write a meal down, and a memory from this day.</li>
+    <li>To run the AI features when you ask for them (<a href="#ai">section 6</a>).</li>
+    <li>To keep the service safe and fair: limit abuse, handle reports, enforce our <a href="terms.html">Terms</a> and fix problems.</li>
+    <li>To answer you when you write to us.</li>
+    <li>To understand how the app is used and make it better.</li>
+    <li>To meet our legal obligations.</li>
+  </ul>
+  <p>We do not sell personal information. We do not share it for advertising. We do not show ads.</p>
+
+  <h2 id="sharing">4. Sharing with other people</h2>
+  <p>8w/me lets you share entries with people you choose. This is what happens, so that you are never surprised.</p>
+  <ul>
+    <li><strong>Private by default.</strong> Only you can see your entries until you share one.</li>
+    <li><strong>A share is a request.</strong> The other person gets a request in the app. Until they accept it, they can see only your display name, your avatar and that you want to share a meal with them. Nothing in the entry is readable.</li>
+    <li><strong>After they accept,</strong> they can see the whole entry: the text, the place, the date, who it was with, your ratings, and the photos and captions. They can also react to it.</li>
+    <li><strong>You can stop sharing an entry at any time.</strong> That removes the person’s access, but we cannot take back what they have already seen, saved or copied.</li>
+    <li><strong>People you share with, and people who share with you,</strong> can see each other’s display name and avatar in the app. There is no public directory and no profile page that a stranger can find or search.</li>
+    <li><strong>You are in control of requests.</strong> You can accept, always accept, decline, hide, mute, block or report. If you decline, mute or block, the other person is not told. Blocking also removes everything shared between you both ways.</li>
+    <li><strong>Possible duplicates.</strong> If you and someone you are connected to log a meal at the same place around the same day, the app can notice and tell you both, so that you can keep or merge them. This compares places and dates only between people who are already connected.</li>
+    <li><strong>Pausing your account</strong> stops people from starting a new share with you. Entries you already shared stay with the people who accepted them.</li>
+    <li><strong>Deleting your account:</strong> see <a href="#keep">section 8</a>. Entries that other people accepted are handed over to them, so that what you shared with them does not disappear.</li>
+    <li><strong>Invitations.</strong> When you invite someone, your own phone or email app sends the message, not us. An invitation link works for 30 days (a setting we control), and a share request that nobody answers is removed after 60 days.</li>
+  </ul>
+
+  <h2 id="providers">5. Companies that handle data for us</h2>
+  <p>We use these companies to run the app. Each receives only what it needs for its job, and each has its own privacy policy.</p>
+  <ul>
+    <li><strong>Supabase</strong> (supabase.com): our database, sign-in and file storage. It holds everything you save, on Amazon Web Services in the United States (Ohio).</li>
+    <li><strong>Netlify</strong> (netlify.com): delivers the website and app files. It sees your IP address and which pages and files you request, and measures how fast pages load.</li>
+    <li><strong>Google</strong> (Gemini API and its search tool): receives what you send to an AI feature, and only then. See <a href="#ai">section 6</a>.</li>
+    <li><strong>Google</strong> (Sign in with Google), only if you choose it: checks who you are and tells us your email address, name and profile picture link. Google learns that you signed in to 8w/me, as it does for any site you use it with. We send it nothing else.</li>
+    <li><strong>The push services of browsers and phones</strong> (Google, Apple, Mozilla and Microsoft), only if you turn notifications on: they carry a short, plain message to your device. They learn that your device received a message from 8w/me and what it says; we send them nothing else.</li>
+    <li><strong>Apple</strong> (Apple Maps), on Apple devices: receives the map position you ask about, and the words you type when you tap “Search maps”, through our server, and so not your IP address or your account. It answers with the nearest place to eat, or with places that match your words.</li>
+    <li><strong>Google</strong> (Google Maps Platform, Places), on Android and other devices: receives the map position you ask about, and the words you type when you tap “Search maps”, through our server, and so not your IP address or your account. It answers with the nearest place to eat, or with places that match your words. Place data © Google.</li>
+    <li><strong>OpenStreetMap Foundation</strong> (Nominatim place lookup): receives the map position you ask about, and your IP address, when Apple Maps and Google cannot answer and for the street address of a position with no place to eat. Map data is © OpenStreetMap contributors.</li>
+    <li><strong>jsDelivr</strong> (a content delivery network): delivers one open-source code library, the photo converter on the new-entry page (the Supabase client that every page needs is served from our own site, not from jsDelivr). It sees your IP address and browser type.</li>
+    <li><strong>Email delivery:</strong> sign-up and password emails are sent through Supabase’s built-in mail sender today. If we move to a dedicated email service, we will name it here.</li>
+  </ul>
+  <p>If we add another provider (for example, bot protection), we will list it here before we start using it. We may also disclose information if the law requires it, to protect people’s safety or our rights, or to a buyer if the business is sold (with this policy still applying to your data).</p>
+
+  <h2 id="ai">6. AI features</h2>
+  <p>8w/me uses AI to help you, always when you ask for it and never in the background:</p>
+  <ul>
+    <li><strong>Smart fill:</strong> you describe a meal in words, or add a photo, and the app fills in the entry. This sends the text you typed and the photo (only if “AI photo analysis” is on in your profile).</li>
+    <li><strong>Ask your journal and smart search:</strong> this sends your question and a compact summary of your entries (such as food, place, date and ratings).</li>
+    <li><strong>Duplicate finder:</strong> this sends place names, or the names of people you ate with, to spot spelling variations.</li>
+    <li><strong>Menu and dish lookup:</strong> this sends the restaurant or dish name.</li>
+  </ul>
+  <p>These requests go to Google’s Gemini service through our own server, which keeps our access key private. We do not send your email address or password. Google processes what we send under its own terms. Depending on the Google plan we use, Google may keep what we send for a limited time, review it for safety and, on free plans, use it to improve its products. Please do not use an AI feature for anything you would not want a third party to process.</p>
+  <p><strong>Your controls:</strong> if you do not press an AI button, nothing is sent. You can switch off AI photo analysis in your profile, so photos never go to the AI (a typed description still can). Each person has a small daily allowance of AI requests (currently 5 a day) to keep costs and abuse in check.</p>
+  <p>AI answers can be wrong. Please check them before you rely on them, and never rely on them for allergies, health or diet decisions.</p>
+
+  <h2 id="security">7. Security, and who can see your data</h2>
+  <ul>
+    <li>Everything travels over encrypted connections, and our database provider encrypts stored data.</li>
+    <li>Access rules in the database let only you, and the people who accepted something you shared, read it.</li>
+    <li>Photos are kept in private storage and are shown through links that expire after an hour.</li>
+    <li>We limit how fast one account can act, to stop scripts and spam.</li>
+    <li><strong>People at ATEWITHME.</strong> The operator has technical access to the database and files, because that is needed to run the service. We do not browse your entries. The admin screens in the app show names, counts and activity (for example how many entries someone has made, when they were last active and which pages are used) and the reports people file. We would look at what is inside an entry only to deal with a report, to fix a problem you ask us to look into, or because the law requires it.</li>
+  </ul>
+  <p>No system is perfectly secure, and we cannot promise otherwise. If a breach affects your data, we will tell the people affected and, where the law requires, the authorities, without undue delay.</p>
+
+  <h2 id="keep">8. How long we keep data, and deleting your account</h2>
+  <ul>
+    <li>We keep your data while your account exists. When you delete an entry, its photos are removed from storage within a week.</li>
+    <li><strong>Pausing</strong> hides you and deletes nothing.</li>
+    <li><strong>Deleting.</strong> Choose “Delete My Account” in your profile. Your account is switched off at once and is permanently erased 30 days later, unless you sign back in and choose “Cancel Deletion &amp; Resume” before then, which cancels the deletion.</li>
+    <li><strong>What happens at the end of the 30 days:</strong> entries that nobody else ever accepted are permanently deleted, with their photos. Each entry that someone accepted is handed over in full (its text, photos and the names in it) to the first person you shared it with, who then owns it, and your name is no longer attached to it. Your profile, trips, want-to-try items, place notes, reactions, notifications, usage events, counters, your age and Terms confirmation and the rest of your account data are deleted. So are the invitations you sent and any invitation you accepted (with the phone number or email address in them), photos left over from entries you had deleted earlier, and the notifications other people received about you.
+    <li><strong>What can remain:</strong> reports that you filed, or that were filed about you, are kept for safety, no longer linked to your account. A record of what administrators did (what was changed and when, with the ids of the administrator and of the person or setting concerned, never entries or personal details) is kept for security, and is not edited or deleted. Copies in provider logs, and in backups if we keep any, remain until they expire.</li>
+    <li><strong>Invitations and requests:</strong> an invitation link stops working after 30 days, and an unanswered share request is removed after 60 days (current settings).</li>
+    <li><strong>Backups:</strong> we do not currently keep separate backups. If we add them, deleted data can stay in them until they expire, and we will say how long here.</li>
+  </ul>
+
+  <h2 id="rights">9. Your choices and rights</h2>
+  <p><strong>In the app,</strong> you can edit your profile; export your journal (entries and profile; photo files are not included in the export); pause or delete your account; switch off AI photo analysis and contacts access in your profile; hide, mute, block or report; and withdraw location, camera or photo permission in your browser or phone settings at any time.</p>
+  <p><strong>Everyone</strong> can ask us for a copy of their information, to correct it, to delete it, to restrict or object to how we use it, and to withdraw consent. Email <a href="mailto:hello@atewithme.com">hello@atewithme.com</a>. We may need to confirm that you are the account holder, we answer within 30 days, and we do not charge unless a request is clearly excessive. You will not be treated worse for using these rights.</p>
+  <ul>
+    <li><strong>United States.</strong> If you live in a state with a privacy law (including California and New Jersey), these rights apply to you. We do not sell personal information or share it for targeted advertising. If we refuse a request you can reply to ask us to reconsider, and you can contact your state’s attorney general.</li>
+    <li><strong>European Economic Area, United Kingdom, Switzerland.</strong> We use your data because it is needed to provide the app (contract), because of our legitimate interests in keeping it safe and improving it, and with your consent for location, camera, contacts and AI photo analysis. You may complain to your data protection authority: in the United Kingdom the Information Commissioner’s Office (ico.org.uk), in Switzerland the Federal Data Protection and Information Commissioner. Your data is processed in the United States, with the safeguards our providers offer where the law requires them.</li>
+    <li><strong>India.</strong> We process your data with your consent, which you can withdraw. Our Grievance Officer is named below; we acknowledge a complaint within 3 days and aim to resolve it within 15 days.</li>
+    <li><strong>Canada, Australia, Singapore, Malaysia, United Arab Emirates.</strong> Your local privacy law gives you similar rights: to see, correct and delete your information, and to withdraw consent. Write to us at the address in <a href="#contact">section 14</a>. You may also complain to your regulator, for example the Office of the Privacy Commissioner of Canada, the Office of the Australian Information Commissioner, Singapore’s Personal Data Protection Commission, Malaysia’s Personal Data Protection Commissioner or the UAE Data Office.</li>
+  </ul>
+
+  <h2 id="children">10. Age and children</h2>
+  <p>8w/me is for adults. You must be <strong>18 or older</strong> to have an account. Everyone confirms this when creating an account, and an account made before we asked is asked the next time it is used. We do not knowingly collect information from anyone under 18, and in particular from children under 13. If we learn that someone under 18 has an account, we will close it and delete its data. If you think that has happened, please tell us.</p>
+  <p>Adults can log meals with their children. Your profile does not ask for the name or birthday of a child or of any other family member. If you write a child’s name or add a child’s photo or details to a meal, please do so only if you are the child’s parent or guardian or have permission, and think about who you share the entry with.</p>
+
+  <h2 id="nonusers">11. People who do not use 8w/me</h2>
+  <p>Account holders can type the names of people they ate with, or invite someone by phone or email. If you are named in someone’s entry, or someone gave us your phone number or email address, and you would like it removed, email us and we will remove it.</p>
+
+  <h2 id="storage">12. Cookies and browser storage</h2>
+  <p>We do not use advertising cookies or third-party tracking. The app keeps these things in your browser: your sign-in session (needed to keep you signed in), your light or dark theme and a few small settings, an offline copy of some pages and files so that the app loads faster and works on a weak connection, and, while you are signed in, a temporary copy of your journal and of the photo links you have just opened, so that moving between pages does not download them again. The journal copy stays in your browser only, is replaced when your journal changes, and is removed when you sign out or after about half an hour without use. You can clear all of these in your browser settings; signing out removes your session. Because we use only what the service needs, we do not show a cookie banner.</p>
+
+  <h2 id="changes">13. Changes to this policy</h2>
+  <p>We will update this page when the app or the law changes, and change the date at the top. If a change is important (for example, a new kind of data or a new company receiving it), we will tell you in the app or by email before it takes effect, where we can.</p>
+
+  <h2 id="contact">14. Contact and Grievance Officer</h2>
+  <div class="legal-card">
+    <p><strong>ATEWITHME</strong><br>New Jersey, United States</p>
+    <p><strong>Grievance Officer and privacy contact:</strong> Alok Bangur<br>Email: <a href="mailto:hello@atewithme.com">hello@atewithme.com</a></p>
+    <p>We acknowledge privacy and complaint emails within 3 days. See the <a href="contact.html">contact page</a> for how to report abuse, copyright problems or a security issue. This address may change; the current one is always on that page.</p>
+  </div>
+</main>
+
+<footer class="footer" id="site-footer"></footer>
+
+<script src="js/vendor/supabase-js-2.118.0.js" integrity="sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp"></script>
+<script src="js/escape.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/write-retry.js?v=1"></script>
+<script src="js/vendor/capacitor-splash-screen.js"></script>
+<script src="js/splash.js"></script>
+<script src="js/icons.js?v=3"></script>
+<script src="js/partials.js?v=7"></script>
+<script src="js/profile.js?v=5"></script>
+</body>
+</html>

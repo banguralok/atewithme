@@ -1,0 +1,76 @@
+<!--
+  delete-account.html
+  Public. The web address that app stores ask for: how a person deletes their account, with or without the app, and
+  what is erased, handed over or kept. The numbers and the list are kept equal to the code and the Privacy Policy by
+  tests/legal-pages.test.mjs.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
+<title>Delete your account — 8w/me</title>
+<meta name="description" content="How to delete your 8w/me account, in the app or by email, and what happens to your data.">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css?v=24">
+</head>
+<body>
+
+<header class="nav" id="site-header"></header>
+
+<main class="legal-page">
+  <p class="eyebrow">leaving 8w/me</p>
+  <h1>Delete your account</h1>
+  <p class="legal-meta">Last updated: October 22, 2026</p>
+
+  <p>You can delete your 8w/me account yourself, in the app or by writing to us. Deleting starts a 30-day countdown. Nothing is erased until it ends, and you can cancel any time before then.</p>
+
+  <h2 id="in-the-app">In the app</h2>
+  <ol>
+    <li>Sign in and open your <strong>Profile</strong> (the “You” tab).</li>
+    <li>Scroll to <strong>Delete My Account</strong> and choose it.</li>
+    <li>Type <strong>DELETE</strong> to confirm, then choose <strong>Request Deletion</strong>.</li>
+  </ol>
+  <p>Your account is switched off at once: nobody can find you or start a new share with you. After 30 days it is permanently erased.</p>
+
+  <h2 id="by-email">If you cannot use the app</h2>
+  <p>If you have lost your password, no longer have the app, or cannot sign in, email <a href="mailto:hello@atewithme.com?subject=Delete%20my%20account">hello@atewithme.com</a> with the subject “Delete my account”, from the email address on your account (that is how we know it is you). We reply within 3 days, and we start the same 30-day countdown. We do not need your password.</p>
+
+  <h2 id="changed-your-mind">Changed your mind</h2>
+  <p>Sign back in within the 30 days and choose <strong>Cancel Deletion &amp; Resume</strong>: the deletion is cancelled and everything is exactly as you left it.</p>
+
+  <h2 id="what-happens">What happens at the end of the 30 days</h2>
+  <ul>
+    <li><strong>Deleted for good:</strong> your profile, entries that nobody else ever accepted (with their photos), trips, want-to-try items, place notes, reactions, notifications, usage events, counters, your age and Terms confirmation, the invitations you sent and any invitation you accepted, and photos left over from entries you deleted earlier. The notifications other people received about you are removed from their inboxes.</li>
+    <li><strong>Handed over:</strong> an entry that you shared and someone accepted becomes the first person’s own entry, in full (its text, photos and the names in it), and your name is no longer attached to it. They are told it is now theirs.</li>
+    <li><strong>What can remain:</strong> reports that you filed, or that were filed about you, are kept for safety, no longer linked to your account. Copies in our providers’ logs, and in backups if we keep any, remain until they expire. Details are in the <a href="privacy.html#keep">Privacy Policy</a>.</li>
+  </ul>
+
+  <p>If you only want a break, <strong>Pause My Account</strong> on the same page hides you and deletes nothing. To keep a copy of your journal first, use <strong>Export my journal</strong> on the Entries page.</p>
+  <p>Questions? See <a href="contact.html">Contact</a>.</p>
+</main>
+</main>
+
+<footer class="footer" id="site-footer"></footer>
+
+<script src="js/vendor/supabase-js-2.118.0.js" integrity="sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp"></script>
+<script src="js/escape.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/write-retry.js?v=1"></script>
+<script src="js/vendor/capacitor-splash-screen.js"></script>
+<script src="js/splash.js"></script>
+<script src="js/icons.js?v=3"></script>
+<script src="js/partials.js?v=7"></script>
+<script src="js/profile.js?v=5"></script>
+</body>
+</html>

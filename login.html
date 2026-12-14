@@ -1,0 +1,100 @@
+<!--
+  login.html
+  Sign-in / sign-up page: "Continue with Google" (social-login.js), email and password login, a toggle to
+  create an account, and a forgot-password link. Logic in login.js, with pw-policy.js and pw-toggle.js for
+  password rules and show/hide.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
+<title>Sign In — 8w/me</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css?v=24">
+<script src="js/vendor/supabase-js-2.118.0.js" integrity="sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp"></script>
+</head>
+<body>
+
+<main class="wizard login">
+  <a class="login-brand" href="index.html" aria-label="8w/me home">
+    <img class="logo-light" src="icons/logo-sm.png" alt="8w/me" width="110" height="64">
+    <img class="logo-dark" src="icons/logo-dark-sm.png" alt="" aria-hidden="true" width="110" height="64">
+  </a>
+  <div class="wizard-card edge">
+    <p class="wizard-kicker">welcome</p>
+    <h1>🍜 Sign In to 8w/me</h1>
+    <p class="wizard-help" id="login-help">
+      Sign in with your password.
+    </p>
+
+    <div class="social-signin" id="social-signin" hidden>
+      <button type="button" class="social-btn" data-social-provider="google" hidden>
+        <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true" focusable="false"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+        <span>Continue with Google</span>
+      </button>
+      <p class="field-sublabel social-note">New here? Right after, you will confirm you are 18 or older and agree to the Terms.</p>
+      <p class="social-or" aria-hidden="true"><span>or use your email</span></p>
+    </div>
+
+    <div class="field-group">
+      <input aria-label="Email address" type="email" id="login-email" class="text-input" placeholder="you@example.com" autocomplete="email">
+    </div>
+
+    <div class="field-group" id="password-wrap">
+      <input aria-label="Password" type="password" id="login-password" class="text-input" placeholder="Password" autocomplete="current-password">
+      <p class="field-sublabel" id="password-strength-hint"></p>
+    </div>
+
+    <div class="field-group" id="password-confirm-wrap" style="display: none;">
+      <input aria-label="Confirm password" type="password" id="login-password-confirm" class="text-input" placeholder="Confirm password" autocomplete="new-password">
+      <p class="field-sublabel" id="password-confirm-hint"></p>
+    </div>
+
+    <div class="legal-confirm" id="legal-confirm-wrap" style="display: none;">
+      <label class="legal-check"><input type="checkbox" id="legal-age"><span>I am 18 or older.</span></label>
+      <label class="legal-check"><input type="checkbox" id="legal-terms"><span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and the <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>
+    </div>
+
+    <p class="field-sublabel" id="forgot-password-wrap">
+      <button type="button" class="wizard-link-start" id="forgot-password-btn" style="background:none;border:none;cursor:pointer;padding:0;font-family:inherit;text-decoration:underline;">Forgot your password?</button>
+      <br>8w/me signs you in with the email you originally signed up with — there's no separate username.
+    </p>
+
+    <div id="code-step" style="display: none;"></div>
+
+    <p class="upload-status" id="login-status"></p>
+
+    <p class="field-sublabel login-legal">8w/me is for people who are 18 or older. Read the <a href="terms.html">Terms</a> and the <a href="privacy.html">Privacy Policy</a>. Questions? <a href="contact.html">Contact us</a>.</p>
+
+    <div class="wizard-actions" style="border-top: none; padding-top: 8px;">
+      <button type="button" class="wizard-link-start" id="toggle-mode-btn" style="background:none;border:none;cursor:pointer;padding:0;font-family:inherit;">✨ New here? Create an account</button>
+      <div class="wizard-actions-right">
+        <button type="button" class="btn btn-primary btn-large" id="login-btn">Sign In</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="js/escape.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/app-links.js?v=1"></script>
+<script src="js/write-retry.js?v=1"></script>
+<script src="js/vendor/capacitor-splash-screen.js"></script>
+<script src="js/splash.js"></script>
+<script src="js/second-factor.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/idle-timeout.js?v=2"></script>
+<script src="js/icons.js?v=3"></script>
+<script src="js/pw-policy.js"></script>
+<script src="js/pw-toggle.js"></script>
+<script src="js/social-login.js?v=1"></script>
+<script src="js/login.js"></script>
+</body>
+</html>
