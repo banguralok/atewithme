@@ -101,6 +101,23 @@ Use "Release this version" if you chose manual release. From then on, web change
 ## Android (later)
 Push on Android needs a Firebase project, `google-services.json` in `android/app/`, the plugin added to the Android project, and the `FCM_SERVICE_ACCOUNT` secret. It was left out of this build on purpose, so the Android app builds as before.
 
+## Version 1.0.2 (written 2026-12-14): search text for the App Store
+**What is in it:** no new code for the phone. 1.0.1 is live; this version exists so Apple lets us change the **Name, Subtitle and Keywords** that its search reads (those can only change with a new version). Version `1.0.2`, build `3` are set in the project. Everything else (staying signed in, photo grouping, the meals graph) is on the website and already reaches the app.
+
+**Archive and upload**
+1. Open `ios/App/App.xcodeproj`. In Signing & Capabilities, Team stays 667KU3FY2P; tick **Automatically manage signing** if it is empty again.
+2. Pick **Any iOS Device (arm64)**, then Product → Archive, then Distribute App → App Store Connect → Distribute. A build takes 10-30 minutes to process.
+
+**In App Store Connect** (app → iOS App → the **+** next to iOS App → version `1.0.2`)
+- **Name:** `Ate With Me: Food Journal` (25 of 30). If Apple says it is taken, keep `Atewithme`.
+- **Subtitle:** `Meal diary & want-to-try list` (29 of 30).
+- **Keywords:** `atewithme,restaurant,dishes,foodie,wishlist,photos,reminders,places,tracker,log,rate,trips,memories` (99 of 100; no spaces after commas; do not repeat words from the name or subtitle).
+- **What's New:** "You now stay signed in on your iPhone until you choose Sign out. Photos taken at the same meal are grouped into one entry, and the food graph shows each meal as You, the people, the dish, the place and the occasion. Easier to find in the App Store."
+- **Build:** choose build 3 once it finishes processing. Release setting: Automatically release (as for 1.0.1) or manual, as you prefer.
+- Everything else (screenshots, description, App Privacy, reviewer login) carries over from 1.0.1. Re-read App Privacy once: if the admin alerts go live, add **Diagnostics → Other Diagnostic Data** (collected, linked to the user, for App Functionality, not tracking).
+
+**What search can and cannot do:** these words get the app into results for "food journal" and "meal diary", but a new app with no ratings ranks low for general phrases. Downloads and ratings move it most; ask friends and family who install it to leave a rating.
+
 ## Version 1.0.1 (the first update; written 2026-12-12)
 **What is in it:** location permission for the Here button, the contacts picker for "Share with", and links that open the app (sign-up confirmation). Version `1.0.1`, build `2` are already set in the project; a later upload needs build 3 or higher, and Apple needs a new build number for every upload.
 

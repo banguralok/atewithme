@@ -96,9 +96,9 @@ test('iPhone side: the system picker, registered, in the project, and no permiss
   assert.doesNotMatch(read('ios/App/App/Info.plist'), /NSContactsUsageDescription/, 'the system picker needs none');
 });
 
-test('the iPhone build is 1.0.1, build 2: the build the native picker, the location text and app links need', () => {
+test('the iPhone build is 1.0.2, build 3: it carries the native picker, the location text and app links of 1.0.1, plus the new store search text', () => {
   const project = read('ios/App/App.xcodeproj/project.pbxproj');
-  assert.equal((project.match(/CURRENT_PROJECT_VERSION = 2;/g) || []).length, 2);
-  assert.equal((project.match(/MARKETING_VERSION = 1\.0\.1;/g) || []).length, 2);
-  assert.doesNotMatch(project, /CURRENT_PROJECT_VERSION = 1;|MARKETING_VERSION = 1\.0;/);
+  assert.equal((project.match(/CURRENT_PROJECT_VERSION = 3;/g) || []).length, 2);
+  assert.equal((project.match(/MARKETING_VERSION = 1\.0\.2;/g) || []).length, 2);
+  assert.doesNotMatch(project, /CURRENT_PROJECT_VERSION = [12];|MARKETING_VERSION = 1\.0(\.1)?;/);
 });
