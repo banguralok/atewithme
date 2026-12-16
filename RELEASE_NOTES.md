@@ -4,9 +4,9 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
-## 2026-12-13 (twenty-eighth release) — the owner hears about new sign-ups, errors and server problems
+## 2026-12-16 (twenty-ninth release) — the owner hears about new sign-ups, errors and server problems
 
-Web only for people; reaches the installed apps on their next open. No new iPhone build is needed. (Status when written: built and proven on the beta stage, not yet applied to production or deployed; this entry is completed when it is.)
+Web only for people; reaches the installed apps on their next open. No new iPhone build is needed. (Status 2026-12-16: the database part and the `notify-admin` function are live on production; the page reporter ships with this deploy. No e-mail is sent until the owner sets the mail key.)
 
 ### What changed for you
 - Nothing you will see. If the app runs into an error it cannot handle while you are signed in, it can now send a short note so the bug can be found and fixed: which page (never anything after the page name), which file and line, and the error's own message with addresses, e-mails, codes, long numbers and anything in double quotes blanked, and whether it was the website or the app. A note carries no name, e-mail address or account number, only the admin reads it, and it is deleted 30 days after the error last happened. The Privacy Policy lists it under "What we collect".
@@ -22,7 +22,7 @@ Web only for people; reaches the installed apps on their next open. No new iPhon
 - A new server function, `notify-admin`, and `supabase/ops/RUNBOOK.md` section 7 (what the e-mails mean, the switches, and the steps for the outside uptime monitor).
 
 ### Database
-- **068_admin_alerts:** applied to the beta stage on 2026-12-13 (1283 checks passed, 0 failed, 1 known and documented). Production: not yet applied.
+- **068_admin_alerts:** applied to the beta stage on 2026-12-13 (1283 checks passed, 0 failed, 1 known and documented) and to production on 2026-12-16 (the nine functions are byte-identical to beta, the four new tables are closed to everyone signed in or out, five scheduler jobs, no existing data changed).
 - It adds four closed tables (the alert queue, the day's mail count, the scheduler's bookmarks and the error log), one signed-in-only function that takes an error report, and five scheduler jobs. Nothing in it reads or changes anyone's entries.
 
 ### Known gaps, not changed in this release
@@ -40,6 +40,34 @@ Web only for people; reaches the installed apps on their next open. No new iPhon
 ### If something looks wrong
 - Alerts too many or wrong: delete the mail key secret on the `notify-admin` function (nothing is sent and alerts wait), or run the `cron.unschedule` line in RUNBOOK section 2.
 - Reporter misbehaving in the browser: Netlify > Deploys > pick the earlier deploy > Publish deploy. The migration's undo steps are in its header.
+
+---
+
+## 2026-12-13 (twenty-eighth release) — the iPhone app stays signed in
+
+Web only; it reaches the installed iPhone app on its next open. No new iPhone build is needed.
+
+### What changed for you
+- **The iPhone app no longer signs you out.** Before, the app signed you out after 15 minutes without a touch, so opening it after lunch meant typing your password again. Now, inside the iPhone (and later Android) app, you stay signed in until you choose **Sign out**.
+- **Nothing changed on the website.** On a computer, or in a phone's web browser (Safari, Chrome, the saved home-screen icon), the 15-minute sign-out is the same as before, and it still saves what you were typing as a draft first.
+- **We did not store your password.** Staying signed in uses the sign-in your phone already keeps for the app; no password is saved anywhere new. If your phone offers to fill in your password at the sign-in screen, that is your phone's own Passwords, and it works with 8w/me.
+
+### Under the hood
+- `js/idle-timeout.js`: `start()` returns at once when Capacitor reports a store app (`window.Capacitor.isNativePlatform()`), so no timer, no activity listeners and no sign-out. Everything else is as it was.
+
+### Database
+- No database change in this release.
+
+### Known gaps, not changed in this release
+- Not tried on a real iPhone: I checked the script itself, not the app.
+- The sign-in can still end for other reasons: tapping Sign out, deleting the account, or a session limit set in the Supabase dashboard (Authentication > Sessions). If the app still asks for a password, that setting is the next thing to look at.
+- The 15 minutes still apply to a phone's web browser. Say if those should stay signed in too.
+
+### How it was checked
+- `tests/idle-signout-keeps-work.test.mjs` runs the real script: 4 new checks (a reopen after three days is not signed out in the app; nothing is watched or saved there; a browser and a Capacitor page that is not a store app are still signed out after 15 minutes; a broken Capacitor object never stops the website from signing out). I broke the rule two ways on purpose (removed the app check; made every page count as the app) and both were caught. The full suite: 924 tests, 923 pass, 0 fail, 1 skipped.
+
+### If something looks wrong
+- Netlify: Deploys, pick the earlier one, Publish deploy. There is no database change to undo.
 
 ---
 
