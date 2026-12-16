@@ -623,6 +623,29 @@
       const all = Array.from({ length: 30 }, (_, i) => ({ week: new Date(Date.UTC(2026, 11, 7) - i * 7 * 86400000).toISOString().slice(0, 10), people_opened: 10 - (i % 6), sessions: 40 - i, entries: 20 - (i % 9) }));
       return all.slice(0, weeks).map((w) => ({ ...w, has_older: weeks < all.length }));
     },
+    // Migration 069: who logged the most between two dates. The demo makes the counts up from its 60 people, but ranks them the way the database does
+    // (most entries first, then most days; the same two numbers share a rank; admins are left out; at most 100).
+    admin_top_loggers: (a) => {
+      const from = a && a.p_from;
+      const to = a && a.p_to;
+      if (from && to && from > to) return [];
+      const n = Math.max(1, Math.min(100, a && a.p_limit != null ? a.p_limit : 10));
+      const span = from && to ? Math.min(60, Math.max(1, (Date.parse(to) - Date.parse(from)) / 86400000 + 1)) : 60;
+      const people = demoPeople().filter((p) => !p.is_admin).map((p, i) => {
+        const entries = Math.round(((i * 7) % 23) * span / 60);
+        return { ...p, entries, active_days: Math.min(entries, 1 + (i % 6)), different_dishes: Math.max(entries ? 1 : 0, entries - (i % 3)), with_photo: Math.floor(entries / 3) };
+      }).filter((p) => p.entries > 0);
+      people.sort((x, y) => y.entries - x.entries || y.active_days - x.active_days || String(x.user_id).localeCompare(String(y.user_id)));
+      const rankOf = (p) => 1 + people.filter((q) => q.entries > p.entries || (q.entries === p.entries && q.active_days > p.active_days)).length;
+      const total = people.reduce((sum, p) => sum + p.entries, 0);
+      const cutRank = people[n - 1] ? rankOf(people[n - 1]) : null;
+      const beyond = people.slice(n).some((p) => rankOf(p) === cutRank);
+      return people.slice(0, n).map((p) => ({
+        rank: rankOf(p), user_id: p.user_id, name: p.name, joined_at: p.joined_at, account_state: p.account_state, entries: p.entries, active_days: p.active_days,
+        different_dishes: p.different_dishes, with_photo: p.with_photo, first_entry: from || '2026-10-01', last_entry: to || '2026-12-04',
+        people_in_range: people.length, entries_in_range: total, tied_beyond_limit: beyond,
+      }));
+    },
     admin_attention_counts: () => [{ open_reports: (TABLES.reports || []).filter((r) => r.status === 'open').length + 4, abuse_signals: 2, deletions_due: 0, deletions_counting_down: 20 }],
   };
 

@@ -70,6 +70,7 @@
       <a role="tab" id="tab-overview" class="insights-tab" href="#overview" data-section="overview" aria-controls="panel-overview" aria-selected="false" tabindex="-1">Overview</a>
       <a role="tab" id="tab-growth" class="insights-tab" href="#growth" data-section="growth" aria-controls="panel-growth" aria-selected="false" tabindex="-1">Growth</a>
       <a role="tab" id="tab-people" class="insights-tab" href="#people" data-section="people" aria-controls="panel-people" aria-selected="false" tabindex="-1">People</a>
+      <a role="tab" id="tab-toploggers" class="insights-tab" href="#toploggers" data-section="toploggers" aria-controls="panel-toploggers" aria-selected="false" tabindex="-1">Top loggers</a>
       <a role="tab" id="tab-usage" class="insights-tab" href="#usage" data-section="usage" aria-controls="panel-usage" aria-selected="false" tabindex="-1">Usage</a>
       <a role="tab" id="tab-safety" class="insights-tab" href="#safety" data-section="safety" aria-controls="panel-safety" aria-selected="false" tabindex="-1">Safety</a>
       <a role="tab" id="tab-accounts" class="insights-tab" href="#accounts" data-section="accounts" aria-controls="panel-accounts" aria-selected="false" tabindex="-1">Accounts</a>
@@ -110,6 +111,37 @@
       </form>
       <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="insights-people"></table></div>
       <p class="upload-status" id="people-status" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="insights-panel" id="panel-toploggers" data-section="toploggers" role="tabpanel" aria-labelledby="tab-toploggers" hidden>
+      <p class="insights-panel-meta"><span class="insights-updated" aria-live="polite"></span> <button type="button" class="btn-ghost insights-refresh">Refresh</button></p>
+      <p class="upload-status insights-panel-error" role="status" aria-live="polite" hidden></p>
+      <h2 class="insights-heading">Who has logged the most</h2>
+      <p class="section-sub">The people with the most complete entries between two dates, best first: for deciding who to reward. Drafts are not counted and admins are never listed. Days are UTC days and both end days are included; a date left empty has no limit on that side. The day is when the entry was started in the app, so logging old meals later does not move anyone up for an earlier period. People with the same number of entries and the same number of days share a rank: that tie is yours to break. “Different dishes” and “With a photo” help you see whether the count is real. The account ID is for looking the person up under Authentication in Supabase; this page never shows an email address.</p>
+      <form class="insights-search" id="toplog-form">
+        <span style="display: flex; align-items: center; gap: 8px; flex: 1 1 220px; min-inline-size: 0;"><label for="toplog-from">From</label>
+        <input type="date" id="toplog-from" class="text-input" max="2100-12-31" style="flex: 1 1 auto;"></span>
+        <span style="display: flex; align-items: center; gap: 8px; flex: 1 1 220px; min-inline-size: 0;"><label for="toplog-to">To</label>
+        <input type="date" id="toplog-to" class="text-input" max="2100-12-31" style="flex: 1 1 auto;"></span>
+        <label for="toplog-size" class="sr-only">How many people to show</label>
+        <select id="toplog-size" class="text-input">
+          <option value="10">Top 10</option>
+          <option value="25">Top 25</option>
+          <option value="50">Top 50</option>
+          <option value="100">Top 100</option>
+        </select>
+        <button type="submit" class="btn-ghost">Show</button>
+      </form>
+      <div class="insights-search" role="group" aria-label="Quick periods">
+        <button type="button" class="btn-ghost" data-toplog-preset="last7">Last 7 days</button>
+        <button type="button" class="btn-ghost" data-toplog-preset="last30">Last 30 days</button>
+        <button type="button" class="btn-ghost" data-toplog-preset="thismonth">This month</button>
+        <button type="button" class="btn-ghost" data-toplog-preset="lastmonth">Last month</button>
+        <button type="button" class="btn-ghost" data-toplog-preset="all">All time</button>
+      </div>
+      <p class="upload-status" id="toplog-summary" role="status" aria-live="polite"></p>
+      <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="insights-toploggers"></table></div>
+      <p class="upload-status" id="toplog-status" role="status" aria-live="polite"></p>
     </div>
 
     <div class="insights-panel" id="panel-usage" data-section="usage" role="tabpanel" aria-labelledby="tab-usage" hidden>
@@ -182,6 +214,6 @@
 <script src="js/search.js?v=2"></script>
 <script src="js/second-factor.js"></script>
 <script src="js/admin-second-factor.js"></script>
-<script src="js/insights.js?v=5"></script>
+<script src="js/insights.js?v=6"></script>
 </body>
 </html>

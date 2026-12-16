@@ -140,6 +140,11 @@
   "anon": false
  },
  {
+  "name": "admin_top_loggers",
+  "args": "p_from date, p_to date, p_limit integer",
+  "anon": false
+ },
+ {
   "name": "admin_unblock_email_domain",
   "args": "p_domain text",
   "anon": false

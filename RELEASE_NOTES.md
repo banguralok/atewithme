@@ -4,6 +4,36 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-12-16 (thirtieth release) — the owner can see who logged the most entries between two dates
+
+Admin only. Nobody else sees a difference. Web only; no new iPhone build is needed. (Status 2026-12-16: built and proven on the beta stage; the database change is not on production yet.)
+
+### What changed for you
+- Nothing you will see. The owner has a new **Top loggers** tab on the Insights page, to decide who to reward for using the app most.
+
+### Under the hood
+- **Top loggers** (Insights, between People and Usage): pick a period (or use Last 7 days, Last 30 days, This month, Last month, All time) and how many to show (10, 25, 50 or 100). Each row shows the rank, the person's name and account state, entries, the days they logged on, how many different dishes, how many entries have a photo, first and last day, when they joined, and the account ID.
+- What counts, decided so that a reward is not settled by accident: only **complete** entries (drafts do not count); admins are never listed; a day is a UTC day and both end days are included; the day is when the entry was started in the app, not the day it was eaten, so logging old meals in bulk does not move anyone up for an earlier period; people with the same number of entries and the same number of days **share a rank** and the page says so, because the tie is the owner's to break; someone whose account is paused or being deleted is still listed, with that shown.
+- The page shows counts, a name and an account ID, never an entry, a photo, a place or an e-mail address. The Privacy Policy already says the admin screens show names, counts and activity, so its wording and the Terms version are unchanged.
+
+### Database
+- **069_admin_top_loggers:** one read-only function for admins, `admin_top_loggers(from, to, limit)`. Applied to the beta stage on 2026-12-16 (1302 checks passed, 0 failed, 1 known and documented). Not applied to production yet. It creates no table and changes no data.
+
+### Known gaps, not changed in this release
+- It counts entries, not quality: a person can pad the count with trivial entries. The "different dishes" and "with a photo" columns are there so the owner can judge that.
+- The cap of 100 rows cannot be proven on the beta stage, which has fewer than 100 people. The page never asks for more than 100.
+- To reach a person, the owner looks the account ID up in the Supabase dashboard; the page shows no e-mail address on purpose.
+
+### How it was checked
+- On the beta stage: the full database test matrix (1302 passed, 0 failed), including 19 new checks (ranking, ties, both ends of the period, the first and last second, open-ended periods, drafts, admins, account states, limits, who may call it, and that nothing but counts, a name and an id comes back); 19 deliberate breaks of the function, all caught.
+- In Node: 8 new tests for the page (the shortcut dates, the form's checks, ties, escaping, the summary and clearing a stale list; 12 of 12 deliberate breaks caught).
+- In the offline demo browser: the tab on a desktop and a phone-sized window, each shortcut, a backwards period (refused with a message and the old list cleared), one day, and a list of 100.
+
+### If something looks wrong
+- The tab is read-only. To go back: Netlify, Deploys, pick the earlier one, Publish deploy. The migration's undo step is `drop function if exists public.admin_top_loggers(date, date, integer);`.
+
+---
+
 ## 2026-12-16 (twenty-ninth release) — the owner hears about new sign-ups, errors and server problems
 
 Web only for people; reaches the installed apps on their next open. No new iPhone build is needed. (Status 2026-12-16: the database part and the `notify-admin` function are live on production; the page reporter ships with this deploy. No e-mail is sent until the owner sets the mail key.)

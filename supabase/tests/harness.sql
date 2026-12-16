@@ -84,7 +84,7 @@ $l$;
 -- on its first line, so a report says which version of the kit produced it, and CI / record_beta_pass.py refuse a
 -- report made by a different one (audit item 8.9: the copy installed on the beta stage can silently go stale).
 create or replace function test_harness.kit_stamp() returns text
-language sql immutable as $k$ select 'sha256:4c86710f4e1df754'::text $k$;
+language sql immutable as $k$ select 'sha256:6dab09ada920ffc4'::text $k$;
 
 create or replace function test_harness.run_matrix(p_shape boolean) returns text
 language plpgsql as $m$
@@ -2518,9 +2518,9 @@ begin
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
                   and p.proname not like 'tw\_%'),
                -- includes the four push-notification functions (054): migration 054 is on the beta stage ahead of its release, and they were reviewed there;
-               -- the five paged admin functions of 064; the place look-up counter of 066 (place_take_slot);
+               -- the five paged admin functions of 064; the top-loggers report of 069 (admin_top_loggers); the place look-up counter of 066 (place_take_slot);
                -- and the four knowledge-graph functions that are on the beta stage (the KG project, not part of 8w/me: admin_kg_*, bb_community_dishes, kg_set_entry_dish)
-               'accept_legal_terms,accept_share,admin_abuse_signals,admin_attention_counts,admin_audit_page,admin_block_email_domain,admin_funnel,admin_kg_unresolved_terms,admin_kg_venue_candidates,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_people_page,admin_rate_limit_changes,admin_reports_page,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_second_factor_state,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_set_second_factor_required,admin_sharing,admin_unblock_email_domain,admin_weekly,admin_weekly_recent,ai_take_slot,bb_can_see_person,bb_community_dishes,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,get_notification_prefs,kg_set_entry_dish,place_take_slot,register_push_device,remove_push_device,report_client_error,report_possible_duplicate,resolve_duplicate_by_removing_mine,set_notification_prefs')
+               'accept_legal_terms,accept_share,admin_abuse_signals,admin_attention_counts,admin_audit_page,admin_block_email_domain,admin_funnel,admin_kg_unresolved_terms,admin_kg_venue_candidates,admin_last_job_runs,admin_list_audit_log,admin_list_blocked_domains,admin_list_rate_limits,admin_list_reports,admin_list_roles,admin_overview,admin_pages,admin_people,admin_people_page,admin_rate_limit_changes,admin_reports_page,admin_reset_rate_limit,admin_resolve_report,admin_retention,admin_second_factor_state,admin_set_expiry,admin_set_rate_limit,admin_set_role,admin_set_second_factor_required,admin_sharing,admin_top_loggers,admin_unblock_email_domain,admin_weekly,admin_weekly_recent,ai_take_slot,bb_can_see_person,bb_community_dishes,bb_is_admin,bb_is_blocked_by,bb_my_access,bb_owns_entry,bb_photos_within_cap,bb_recommend_places,bb_visible_people,block_user,claim_pending_invites,decline_share,get_notification_prefs,kg_set_entry_dish,place_take_slot,register_push_device,remove_push_device,report_client_error,report_possible_duplicate,resolve_duplicate_by_removing_mine,set_notification_prefs')
           || test_harness.line('review: every admin function checks that the caller is an admin', (
                select coalesce(string_agg(p.proname, ','), '') from pg_proc p
                 where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname like 'admin\_%'
@@ -3822,6 +3822,95 @@ begin
            select count(*)::text from pg_proc p where p.pronamespace = 'public'::regnamespace
               and p.proname in ('admin_people_page', 'admin_audit_page', 'admin_reports_page', 'admin_weekly_recent', 'admin_attention_counts')
               and p.prosecdef and p.provolatile = 's' and coalesce(p.proconfig::text like '%search_path%', false) and p.prosrc ~ 'bb_is_admin'), '5');
+
+    -- ---------- who logged the most meals between two dates (069, owner's request 2026-12-16) ----------
+    -- The meals are dated in 2031, where no real data is, so the numbers are exact whatever else is on the beta stage.
+    if to_regprocedure('public.admin_top_loggers(date, date, integer)') is not null then
+      declare
+        t1 constant uuid := 'a6900000-0000-4000-8000-000000000001';   -- 5 meals on 3 days (one dish twice, one typed with spaces and a capital), 2 with a photo; a draft; a meal one second after the period
+        t2 constant uuid := 'a6900000-0000-4000-8000-000000000002';   -- 4 meals on 2 days
+        t3 constant uuid := 'a6900000-0000-4000-8000-000000000003';   -- 4 meals on 2 days: ties with t2
+        t4 constant uuid := 'a6900000-0000-4000-8000-000000000004';   -- a meal in the very first and the very last second of the period, one a second before it
+        t6 constant uuid := 'a6900000-0000-4000-8000-000000000006';   -- counting down to erasure, 1 meal
+        t7 constant uuid := 'a6900000-0000-4000-8000-000000000007';   -- 9 meals, then made an admin: never listed
+      begin
+        insert into auth.users (id) values (t1), (t2), (t3), (t4), (t6), (t7);
+        update public.profiles set name = 'TL Ann' where id = t1;
+        update public.profiles set name = 'TL Bea' where id = t2;
+        update public.profiles set name = 'TL Cy'  where id = t3;
+        update public.profiles set name = 'TL Dee' where id = t4;
+        update public.profiles set name = 'TL Fay', account_paused = true, paused_at = now(), deletion_requested_at = now() where id = t6;
+        update public.profiles set name = 'TL Gus' where id = t7;
+        insert into public.entries (owner_id, status, food, photos, created_at) values
+          (t1, 'complete', 'Dal',   '[{"path":"u/a.jpg"}]'::jsonb, '2031-03-02 10:00:00+00'),
+          (t1, 'complete', ' dal ', '[]'::jsonb,                   '2031-03-02 19:00:00+00'),
+          (t1, 'complete', 'Rice',  '[{"path":"u/b.jpg"}]'::jsonb, '2031-03-03 12:00:00+00'),
+          (t1, 'complete', 'Pasta', '[]'::jsonb,                   '2031-03-04 12:00:00+00'),
+          (t1, 'complete', 'Pasta', '[]'::jsonb,                   '2031-03-04 20:00:00+00'),
+          (t1, 'draft',    'Soup',  '[]'::jsonb,                   '2031-03-05 12:00:00+00'),
+          (t1, 'complete', 'Late',  '[]'::jsonb,                   '2031-04-01 00:00:00+00'),
+          (t2, 'complete', 'B1', '[]'::jsonb, '2031-03-02 09:00:00+00'), (t2, 'complete', 'B2', '[]'::jsonb, '2031-03-02 10:00:00+00'),
+          (t2, 'complete', 'B3', '[]'::jsonb, '2031-03-03 09:00:00+00'), (t2, 'complete', 'B4', '[]'::jsonb, '2031-03-03 10:00:00+00'),
+          (t3, 'complete', 'C1', '[]'::jsonb, '2031-03-03 09:00:00+00'), (t3, 'complete', 'C2', '[]'::jsonb, '2031-03-03 10:00:00+00'),
+          (t3, 'complete', 'C3', '[]'::jsonb, '2031-03-04 09:00:00+00'), (t3, 'complete', 'C4', '[]'::jsonb, '2031-03-04 10:00:00+00'),
+          (t4, 'complete', 'D1', '[]'::jsonb, '2031-03-01 00:00:00+00'), (t4, 'complete', 'D2', '[]'::jsonb, '2031-03-31 23:59:59+00'),
+          (t4, 'complete', 'D0', '[]'::jsonb, '2031-02-28 23:59:59+00'),
+          (t6, 'complete', 'F1', '[]'::jsonb, '2031-03-10 12:00:00+00');
+        -- the most meals of all, and then made an admin (an account that already holds meals may become one, 055): still never listed
+        insert into public.entries (owner_id, status, food, photos, created_at)
+          select t7, 'complete', 'Gus ' || n, '[]'::jsonb, '2031-03-05 12:00:00+00'::timestamptz + make_interval(mins => n) from generate_series(1, 9) n;
+        insert into public.admins (user_id) values (t7);
+
+        v_rep := v_rep
+          || test_harness.line('069: the ranking for the month: best first, a tie shares a rank, drafts, admins and meals outside the period left out',
+               test_harness.as_user(g1, 'authenticated', $q$select string_agg(name || ':' || rank || ':' || entries, ',' order by rank, name) from public.admin_top_loggers('2031-03-01', '2031-03-31', 10)$q$),
+               'TL Ann:1:5,TL Bea:2:4,TL Cy:2:4,TL Dee:4:2,TL Fay:5:1')
+          || test_harness.line('069: a person''s numbers (days on which they logged, different dishes, meals with a photo, first and last day)',
+               test_harness.as_user(g1, 'authenticated', $q$select concat_ws('/', active_days, different_dishes, with_photo, first_entry, last_entry) from public.admin_top_loggers('2031-03-01', '2031-03-31', 10) where name = 'TL Ann'$q$),
+               '3/3/2/2031-03-02/2031-03-04')
+          || test_harness.line('069: every row says how many people and meals the period holds',
+               test_harness.as_user(g1, 'authenticated', $q$select string_agg(distinct people_in_range || '/' || entries_in_range, ',') from public.admin_top_loggers('2031-03-01', '2031-03-31', 10)$q$), '5/16')
+          || test_harness.line('069: the admin is never listed, however many meals they logged',
+               test_harness.as_user(g1, 'authenticated', $q$select count(*)::text from public.admin_top_loggers('2031-03-01', '2031-03-31', 100) where name = 'TL Gus'$q$), '0')
+          || test_harness.line('069: a person counting down to erasure is listed, with that said',
+               test_harness.as_user(g1, 'authenticated', $q$select account_state from public.admin_top_loggers('2031-03-01', '2031-03-31', 10) where name = 'TL Fay'$q$), 'deleting')
+          || test_harness.line('069: the first and the last second of the period count, a second outside does not',
+               test_harness.as_user(g1, 'authenticated', $q$select entries::text from public.admin_top_loggers('2031-03-01', '2031-03-31', 10) where name = 'TL Dee'$q$), '2')
+          || test_harness.line('069: all time counts everything complete (the late meal too), still not the draft',
+               test_harness.as_user(g1, 'authenticated', $q$select string_agg(name || ':' || entries, ',' order by name) from public.admin_top_loggers(null, null, 100) where name in ('TL Ann', 'TL Dee')$q$), 'TL Ann:6,TL Dee:3')
+          || test_harness.line('069: a period with no end counts from its start',
+               test_harness.as_user(g1, 'authenticated', $q$select string_agg(name || ':' || entries, ',' order by name) from public.admin_top_loggers('2031-03-31', null, 100) where name in ('TL Ann', 'TL Dee')$q$), 'TL Ann:1,TL Dee:1')
+          || test_harness.line('069: a period with no start counts up to its end, the whole last day included',
+               test_harness.as_user(g1, 'authenticated', $q$select entries::text from public.admin_top_loggers(null, '2031-02-28', 100) where name = 'TL Dee'$q$), '1')
+          || test_harness.line('069: one day is the whole day',
+               test_harness.as_user(g1, 'authenticated', $q$select string_agg(name, ',' order by name) from public.admin_top_loggers('2031-03-02', '2031-03-02', 10) where rank = 1$q$), 'TL Ann,TL Bea')
+          || test_harness.line('069: a period that ends before it starts is empty',
+               test_harness.as_user(g1, 'authenticated', $q$select count(*)::text from public.admin_top_loggers('2031-03-31', '2031-03-01', 10)$q$), '0')
+          || test_harness.line('069: the limit cuts the list; a silly or missing limit still gives a sensible one (2, -5, 0, none)',
+               test_harness.as_user(g1, 'authenticated', $q$select concat_ws('/',
+                  (select count(*) from public.admin_top_loggers('2031-03-01', '2031-03-31', 2)),
+                  (select count(*) from public.admin_top_loggers('2031-03-01', '2031-03-31', -5)),
+                  (select count(*) from public.admin_top_loggers('2031-03-01', '2031-03-31', 0)),
+                  (select count(*) from public.admin_top_loggers('2031-03-01', '2031-03-31', null)))$q$), '2/1/1/5')
+          || test_harness.line('069: a huge limit is cut to 100',
+               test_harness.as_user(g1, 'authenticated', $q$select (count(*) <= 100)::text from public.admin_top_loggers(null, null, 100000)$q$), 'true')
+          || test_harness.line('069: it says when people tied at the last rank shown do not all fit (limits 2, 3, 1, 10)',
+               test_harness.as_user(g1, 'authenticated', $q$select concat_ws('/',
+                  (select bool_or(tied_beyond_limit) from public.admin_top_loggers('2031-03-01', '2031-03-31', 2)),
+                  (select bool_or(tied_beyond_limit) from public.admin_top_loggers('2031-03-01', '2031-03-31', 3)),
+                  (select bool_or(tied_beyond_limit) from public.admin_top_loggers('2031-03-01', '2031-03-31', 1)),
+                  (select bool_or(tied_beyond_limit) from public.admin_top_loggers('2031-03-01', '2031-03-31', 10)))$q$), 't/f/f/f')
+          || test_harness.line('069: a person who is not an admin gets nothing', test_harness.as_user(g2, 'authenticated', 'select count(*)::text from public.admin_top_loggers(null, null, 100)'), '0')
+          || test_harness.line('069: a signed-out visitor is refused', test_harness.as_user(null, 'anon', 'select count(*)::text from public.admin_top_loggers(null, null, 100)'), 'ERR:42501')
+          || test_harness.line('069: it runs with the owner''s rights, pins its search path, only reads, and asks for an admin first', (
+               select count(*)::text from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'admin_top_loggers'
+                  and p.prosecdef and p.provolatile = 's' and coalesce(p.proconfig::text like '%search_path%', false) and p.prosrc ~ 'bb_is_admin'), '1')
+          || test_harness.line('069: what it returns holds no entry text, place, address or email',
+               (pg_get_function_result('public.admin_top_loggers(date, date, integer)'::regprocedure) !~* '(food|place|email|address|reflection|reason)')::text, 'true')
+          || test_harness.line('069: who may run it (signed out / signed in)',
+               has_function_privilege('anon', 'public.admin_top_loggers(date, date, integer)', 'execute')::text || '/' || has_function_privilege('authenticated', 'public.admin_top_loggers(date, date, integer)', 'execute')::text, 'false/true');
+      end;
+    end if;
 
     raise exception 'UNDO_PAGING';   -- throw the throw-away people away
   exception when others then

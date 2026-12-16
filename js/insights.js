@@ -153,6 +153,65 @@ function personRowHtml(r) {
 }
 const PEOPLE_HEAD = ['Person', 'Joined', 'Entries', 'First', 'Last', 'Days opened', 'Came back, logged nothing', '% pure remember', 'Last seen'];
 
+// ---------- who logged the most entries between two dates (migration 069) ----------
+// The database counts in UTC days, so the shortcut buttons work out their dates in UTC too: what the table says is what was counted.
+const TOP_LOGGER_SIZES = [10, 25, 50, 100];
+function utcDay(date) { return date.toISOString().slice(0, 10); }
+function topLoggerPreset(name, now) {
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const back = (days) => new Date(today.getTime() - days * 86400000);
+  const y = today.getUTCFullYear();
+  const m = today.getUTCMonth();
+  switch (name) {
+    case 'last7': return { from: utcDay(back(6)), to: utcDay(today) };
+    case 'last30': return { from: utcDay(back(29)), to: utcDay(today) };
+    case 'thismonth': return { from: utcDay(new Date(Date.UTC(y, m, 1))), to: utcDay(today) };
+    case 'lastmonth': return { from: utcDay(new Date(Date.UTC(y, m - 1, 1))), to: utcDay(new Date(Date.UTC(y, m, 0))) };
+    case 'all': return { from: '', to: '' };
+    default: return null;
+  }
+}
+// What the form asks of the database, or the reason it cannot: a date left empty is open-ended, and a date that rolls over (31 February) is refused.
+function topLoggerArgs(from, to, size) {
+  const f = String(from || '').trim();
+  const t = String(to || '').trim();
+  const isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+  if (f && !isDay(f)) return { error: 'The "From" date is not a real date.' };
+  if (t && !isDay(t)) return { error: 'The "To" date is not a real date.' };
+  if (f && t && f > t) return { error: 'The period ends before it starts: swap the two dates.' };
+  const n = TOP_LOGGER_SIZES.includes(Number(size)) ? Number(size) : TOP_LOGGER_SIZES[0];
+  return { args: { p_from: f || null, p_to: t || null, p_limit: n } };
+}
+// The ranks that more than one person holds, and (when the database says more people share the last rank than fit) the last rank as well.
+function topLoggerTiedRanks(rows) {
+  const count = {};
+  rows.forEach((r) => { count[r.rank] = (count[r.rank] || 0) + 1; });
+  const tied = Object.keys(count).filter((k) => count[k] > 1).map(Number);
+  const last = rows[rows.length - 1];
+  if (last && last.tied_beyond_limit === true && !tied.includes(Number(last.rank))) tied.push(Number(last.rank));
+  return tied;
+}
+function topLoggerRowHtml(r, tiedRanks) {
+  const state = r.account_state === 'paused' ? 'paused' : r.account_state === 'deleting' ? 'deleting' : '';
+  const badge = state ? ` <span class="role-admin-badge role-state-badge">${state}</span>` : '';
+  const tie = (tiedRanks || []).includes(Number(r.rank)) ? ' (tie)' : '';
+  const cells = [r.entries, r.active_days, r.different_dishes, r.with_photo, dash(r.first_entry), dash(r.last_entry), dash(String(r.joined_at || '').slice(0, 10) || null)];
+  return `<tr><td>${escapeHtml(`${r.rank}${tie}`)}</td><td>${r.name ? escapeHtml(r.name) : '(no name set)'}${badge}</td>`
+    + `${cells.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}<td><code>${escapeHtml(r.user_id)}</code></td></tr>`;
+}
+function topLoggerSummary(rows, from, to) {
+  if (!rows.length) return 'Nobody logged a complete entry in this period.';
+  const n = (v) => Number(v) || 0;
+  const r = rows[0];
+  const period = from || to ? `${from || 'the beginning'} to ${to || 'today'}` : 'all time';
+  const people = n(r.people_in_range);
+  const entries = n(r.entries_in_range);
+  let text = `${people} ${people === 1 ? 'person' : 'people'} logged ${entries} ${entries === 1 ? 'entry' : 'entries'} (${period}, days counted in UTC).`;
+  if (r.tied_beyond_limit === true) text += ' More people share the last rank than are shown: choose a longer list to see them all.';
+  return text;
+}
+const TOP_LOGGER_HEAD = ['Rank', 'Person', 'Entries', 'Days logged', 'Different dishes', 'With a photo', 'First', 'Last', 'Joined', 'Account ID'];
+
 document.addEventListener('atewithme:ready', async () => {
   const loadingEl = document.getElementById('insights-loading');
   const deniedEl = document.getElementById('insights-denied');
@@ -324,6 +383,41 @@ document.addEventListener('atewithme:ready', async () => {
     e.preventDefault();
     peoplePager.reload().catch((err) => { peopleStatus.textContent = `⚠️ Couldn't load the list of people. (${err.message || err})`; peopleStatus.classList.add('error'); });
   });
+
+  // ---------- top loggers ----------
+  // Who logged the most complete entries between two dates (for rewards). One list of at most 100, no paging; the database does the
+  // ranking (migration 069) and leaves out drafts and admins. The first time it is opened it shows the last 30 days.
+  const topEl = document.getElementById('insights-toploggers');
+  const topStatus = document.getElementById('toplog-status');
+  const topSummary = document.getElementById('toplog-summary');
+  const topFrom = document.getElementById('toplog-from');
+  const topTo = document.getElementById('toplog-to');
+  const topSize = document.getElementById('toplog-size');
+  let topStarted = false;
+  async function loadTopLoggers() {
+    if (!topStarted) {
+      topStarted = true;
+      const p = topLoggerPreset('last30', new Date());
+      topFrom.value = p.from; topTo.value = p.to;
+    }
+    topStatus.textContent = ''; topStatus.classList.remove('error');
+    const asked = topLoggerArgs(topFrom.value, topTo.value, topSize.value);
+    if (asked.error) { topSummary.textContent = ''; topEl.innerHTML = ''; topStatus.textContent = `⚠️ ${asked.error}`; topStatus.classList.add('error'); return; }
+    const rows = await rpc('admin_top_loggers', asked.args);
+    const tied = topLoggerTiedRanks(rows);
+    topSummary.textContent = topLoggerSummary(rows, asked.args.p_from, asked.args.p_to);
+    topEl.innerHTML = rows.length
+      ? `<thead><tr>${TOP_LOGGER_HEAD.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => topLoggerRowHtml(r, tied)).join('')}</tbody>`
+      : `<tbody><tr><td class="insights-empty">Nobody logged a complete entry in this period.</td></tr></tbody>`;
+  }
+  const showTopLoggers = () => loadTopLoggers().catch((err) => { topSummary.textContent = ''; topEl.innerHTML = ''; topStatus.textContent = `⚠️ Couldn't load the ranking. (${err.message || err})`; topStatus.classList.add('error'); });
+  document.getElementById('toplog-form').addEventListener('submit', (e) => { e.preventDefault(); showTopLoggers(); });
+  document.querySelectorAll('[data-toplog-preset]').forEach((btn) => btn.addEventListener('click', () => {
+    const p = topLoggerPreset(btn.dataset.toplogPreset, new Date());
+    if (!p) return;
+    topStarted = true; topFrom.value = p.from; topTo.value = p.to;
+    showTopLoggers();
+  }));
 
   // ---------- weekly ----------
   // The last 12 weeks, newest first; "Show 12 more weeks" asks again for a longer stretch (the rows are few).
@@ -515,6 +609,7 @@ document.addEventListener('atewithme:ready', async () => {
     overview: [loadOverview, loadAttention, loadAiModelStatus],
     growth: [loadRetentionFunnel, loadWeekly],
     people: [loadPeople],
+    toploggers: [loadTopLoggers],
     usage: [loadSharing, loadPages],
     safety: [loadReports, loadAbuse],
     accounts: [refreshLastRuns],
