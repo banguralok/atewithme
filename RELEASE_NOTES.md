@@ -35,7 +35,7 @@ Web changes reach every phone the next time the app opens. The same push also ca
 
 ## 2026-12-16 (thirtieth release) — the owner can see who logged the most entries between two dates
 
-Admin only. Nobody else sees a difference. Web only; no new iPhone build is needed. (Status 2026-12-16: built and proven on the beta stage; the database change is not on production yet.)
+Admin only. Nobody else sees a difference. Web only; no new iPhone build is needed. (Status 2026-12-19: the database change was applied to production on 2026-12-19, ahead of this deploy.)
 
 ### What changed for you
 - Nothing you will see. The owner has a new **Top loggers** tab on the Insights page, to decide who to reward for using the app most.
@@ -46,7 +46,7 @@ Admin only. Nobody else sees a difference. Web only; no new iPhone build is need
 - The page shows counts, a name and an account ID, never an entry, a photo, a place or an e-mail address. The Privacy Policy already says the admin screens show names, counts and activity, so its wording and the Terms version are unchanged.
 
 ### Database
-- **069_admin_top_loggers:** one read-only function for admins, `admin_top_loggers(from, to, limit)`. Applied to the beta stage on 2026-12-16 (1302 checks passed, 0 failed, 1 known and documented). Not applied to production yet. It creates no table and changes no data.
+- **069_admin_top_loggers:** one read-only function for admins, `admin_top_loggers(from, to, limit)`. Applied to the beta stage on 2026-12-16 (1302 checks passed, 0 failed, 1 known and documented) and to production on 2026-12-19 with the same SQL. It creates no table and changes no data.
 
 ### Known gaps, not changed in this release
 - It counts entries, not quality: a person can pad the count with trivial entries. The "different dishes" and "with a photo" columns are there so the owner can judge that.
