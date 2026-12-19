@@ -14,7 +14,7 @@
 <script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
 <style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
 <title>8w/me — Every meal has a story</title>
-<meta name="description" content="8w/me (Ate With Me) is a free, private food journal. Say it in a sentence, snap a photo, and it fills in the rest.">
+<meta name="description" content="8w/me (Ate With Me) is a private food journal. Say it in a sentence, snap a photo, and it fills in the rest.">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
@@ -55,7 +55,7 @@
   <!-- HERO -->
   <section class="lp-hero">
     <div class="lp-hero-copy">
-      <p class="lp-pill"><span class="pulse-dot" aria-hidden="true"></span> Free for everyone · Private by default</p>
+      <p class="lp-pill"><span class="pulse-dot" aria-hidden="true"></span> Open to everyone · Private by default</p>
       <h1 class="lp-title">Every meal has a story. <span class="grad-text">Keep yours.</span></h1>
       <p class="lp-lead">
         8w/me is the food journal for the meals worth remembering. Say it in a sentence,
@@ -228,7 +228,7 @@
   <section class="lp-section lp-final" id="get-started">
     <h2 class="lp-display">Your next meal is <span class="grad-text">worth remembering.</span></h2>
     <p class="section-sub">Start with tonight's dinner — or the best meal you ever had.</p>
-    <a class="btn btn-primary btn-large" href="entry.html" data-cta>Start my journal — it's free</a>
+    <a class="btn btn-primary btn-large" href="entry.html" data-cta>Start my journal</a>
   </section>
 
 </main>

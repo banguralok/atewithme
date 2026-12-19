@@ -4,6 +4,24 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-12-19 (thirty-second release) — the homepage no longer says what the app costs
+
+Web only; no new iPhone build is needed. (Status 2026-12-19: built and tested; waiting for the push.)
+
+### What changed for you
+- On the homepage the start button now reads "Start my journal", the badge under the headline reads "Open to everyone · Private by default", and the short description search engines show says "a private food journal". Nothing else on the page changed.
+
+### Under the hood
+- Three strings in `index.html`; no script, style, database or server change.
+
+### How it was checked
+- The full Node suite and a search of every page, script and test for the old wording (nothing else pinned it).
+
+### If something looks wrong
+- On Netlify pick the earlier deploy and Publish deploy.
+
+---
+
 ## 2026-12-19 (thirty-first release) — "Find meals in my photos" is paused
 
 Web changes reach every phone the next time the app opens. The same push also carries the twenty-ninth release (the page error reporter for the owner's alerts) and the thirtieth (Top loggers), both already written below. The iPhone app 1.0.2 (build 3) is a separate upload to the App Store, done in Xcode by the owner. (Status 2026-12-19: built and tested; waiting for the push.)
