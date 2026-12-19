@@ -392,7 +392,7 @@ Verified against the seeded demo harness: toggles flip instantly with no console
 
 *Two sources feed this list. The first group came out of a 2026-09-08 VC-style evaluation of 8w/me's path to scale — two things from that conversation are deliberately **not** here, since "target one obsessed group of families first" and "get 10 real families using it for 3 months" are go-to-market moves, not product features, and no code fixes either one. The second group (2026-09-09) was reverse-engineered from two design artefacts that now exist ahead of the product: the pitch deck and the landing-page mockup (`bitebook_site_014.html`, in `~/Downloads/BiteBook`) — neither is deployed; nothing in either one is in the codebase. See "Where the story runs ahead of the product" below.*
 
-- ⏸️ **Physical printed yearbook** — auto-compile a year's entries into a print-ready book. The layout/compilation half would be a normal feature.
+- ⏸️ **Physical printed yearbook** — auto-compile a year's entries into a print-ready book. The layout/compilation half would be a normal feature. If this ever returns it would be as a free export (e.g. a PDF).
 - 💡 **Deeper "irreplaceable" mechanics** — the "Year in Review" half of this shipped in v2.5. What remains is the harder half the phrase was really pointing at: an archive that is worth more the longer it runs. That is not one feature, and it will not be built in a batch.
 - ~~**"Want to Try" nudges — the trip half only.**~~ **Built locally 2026-09-16** — see "In progress" above. `trips` can now carry a future date range and a city, and a matching wishlist item gets nudged accordingly.
 - 💡 **Icon/graphic overhaul — remainder.** The targeted pass shipped in v2.4 (header, main buttons, empty states). Still open, and now an actual choice rather than a scope question: whether the ~40 emoji still used inside meal cards, story sections, wizard steps and chip labels should also become drawn icons. The argument for leaving them is in v2.4's note.
@@ -467,4 +467,3 @@ What will apply, in rough order of seriousness:
 4. **App store gates.** Apple and Google both require a privacy-policy URL; Apple has required an in-app account-deletion path since 2022. These block publication outright.
 5. **AI disclosure.** The Gemini proxy must be disclosed, and Google's API terms checked against this use.
 6. **Two roadmap items are legal design problems, not paperwork:** restaurant-menu/recipe scraping republishes copyrighted text (dish names and prices are facts and far safer than prose), and cross-user recommendations need a lawful basis designed in from the start rather than retrofitted.
-
