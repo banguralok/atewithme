@@ -12,7 +12,11 @@ document.addEventListener('atewithme:ready', async () => {
 
   function show(id) { steps.forEach((s) => { $(s).hidden = s !== id; }); }
 
-  if (!FP.isSupported()) { show('pf-unsupported'); return; }
+  if (!FP.isSupported()) {
+    if (FP.isPaused()) { $('pf-unsupported-text').hidden = true; $('pf-paused-text').hidden = false; }
+    show('pf-unsupported');
+    return;
+  }
 
   const userId = await AteWithMeStorage.getCurrentUserId();
   if (!userId) { window.location.href = 'login.html'; return; }

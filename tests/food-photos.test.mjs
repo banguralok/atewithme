@@ -14,7 +14,7 @@ const MANIFEST = read('android/app/src/main/AndroidManifest.xml');
 const SWIFT = read('ios/App/App/FoodPhotosPlugin.swift');
 const MAIN = read('android/app/src/main/java/com/alokbangur/atewithme/MainActivity.java');
 
-function load({ storage = {}, window = {} } = {}) {
+function load({ storage = {}, window = {}, paused = false } = {}) {
   const ctx = vm.createContext({
     window, localStorage: {
       getItem: (k) => (k in storage ? storage[k] : null),
@@ -22,7 +22,10 @@ function load({ storage = {}, window = {} } = {}) {
     },
     Date, Math, Number, JSON, Array, Uint8Array, atob: (s) => Buffer.from(s, 'base64').toString('binary'),
   });
-  vm.runInContext(`${FOOD_JS}\nthis.FP = AteWithMeFoodPhotos;`, ctx);
+  // The shipped file is paused (PAUSED = true). Every test but the pause test runs the feature as it behaves when switched on.
+  const source = paused ? FOOD_JS : FOOD_JS.replace('const PAUSED = true;', 'const PAUSED = false;');
+  assert.ok(paused || source !== FOOD_JS, 'the PAUSED switch must exist so the tests can run the feature switched on');
+  vm.runInContext(`${source}\nthis.FP = AteWithMeFoodPhotos;`, ctx);
   return { FP: ctx.FP, storage };
 }
 
@@ -236,4 +239,17 @@ test('photos picked by hand group like the scan: one meal is one draft, differen
   assert.equal(FP.groupPicked([pick('p', 0), pick('q', 5)])[0].place, null, 'no place known, none invented');
   assert.deepEqual(plain(FP.groupPicked([])), []);
   assert.deepEqual(plain(FP.groupPicked(undefined)), []);
+});
+
+test('paused: the shipped file offers nothing, even on a phone with the plugin, and the page says so', () => {
+  assert.match(FOOD_JS, /const PAUSED = true;/, 'the feature is paused in the shipped code');
+  const phone = { Capacitor: { isNativePlatform: () => true, getPlatform: () => 'ios', Plugins: { FoodPhotos: {} } } };
+  const { FP } = load({ paused: true, window: phone });
+  assert.equal(FP.isPaused(), true);
+  assert.equal(FP.isSupported(), false, 'the card on the journal page is not shown and the page does not start');
+  assert.equal(load({ window: phone }).FP.isSupported(), true, 'switched on, the same phone is supported (the switch is the only difference)');
+  assert.match(PAGE_JS, /FP\.isPaused\(\)[^\n]*pf-paused-text|pf-paused-text[\s\S]{0,80}hidden = false/);
+  const page = read('photo-finds.html');
+  assert.match(page, /id="pf-paused-text" hidden>[^<]*paused for now/);
+  assert.match(page, /id="pf-unsupported-text"/);
 });

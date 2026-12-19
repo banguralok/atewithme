@@ -4,6 +4,35 @@ Newest first. One entry for every deploy to https://atewithme.com (the older ate
 
 ---
 
+## 2026-12-19 (thirty-first release) — "Find meals in my photos" is paused
+
+Web changes reach every phone the next time the app opens. The same push also carries the twenty-ninth release (the page error reporter for the owner's alerts) and the thirtieth (Top loggers), both already written below. The iPhone app 1.0.2 (build 3) is a separate upload to the App Store, done in Xcode by the owner. (Status 2026-12-19: built and tested; waiting for the push.)
+
+### What changed for you
+- **Find meals in my photos is switched off for everyone.** It did not spot every meal (photos with people in them were skipped, and a meal it missed could not be added by hand from that screen). The "From your photos" card no longer shows on the journal page, and the page itself says it is paused. Adding photos to an entry yourself works exactly as before; nothing already saved is touched, and nobody's photos were ever sent anywhere by this feature until they picked them.
+- The homepage's privacy tile now reads "Pause or delete any time" (it no longer says anything about plans or payment).
+
+### Under the hood
+- One switch, `PAUSED` at the top of `js/food-photos.js`, set to `true`. `isSupported()` is false while it is on, so the card, the page and the scan all stay off, on the web and in both phone apps. To bring the feature back, set it to `false` and deploy the web files; the phone apps load them from the website, so no store review is needed.
+- `photo-finds.html` shows a short "paused" message in place of the intro when someone opens it directly (an old bookmark, an old link).
+- The date-and-place read from a photo you add yourself (`PHOTO_META_ON`) is a different feature and stays on.
+
+### iPhone app 1.0.2 (build 3), uploaded separately
+- New name `Ate With Me: Food Journal`, subtitle `Meal diary & want-to-try list` and keywords so the app can be found in App Store search, plus a sturdier contacts picker for "Share with" (single and multiple choice are separate, a stale picker is cleared).
+
+### Known gaps, not changed in this release
+- Until a replacement is chosen, meals in the photo library are found only by the person adding photos to an entry by hand.
+- Installed phone apps keep the old card until they next open the app online (the web files are fetched first), so for a few hours some phones may still show it.
+
+### How it was checked
+- In Node: a new test runs the shipped file (paused: nothing offered even on a phone with the plugin, and the page text is the paused one) and the same phone with the switch off (offered); switching `PAUSED` to `false` makes 14 of the file's 20 tests fail on purpose, so the test cannot pass by accident.
+- In the offline demo browser: `photo-finds.html` shows only the paused message.
+
+### If something looks wrong
+- Set `PAUSED` back to `false` in `js/food-photos.js` and deploy, or on Netlify pick the earlier deploy and Publish deploy.
+
+---
+
 ## 2026-12-16 (thirtieth release) — the owner can see who logged the most entries between two dates
 
 Admin only. Nobody else sees a difference. Web only; no new iPhone build is needed. (Status 2026-12-16: built and proven on the beta stage; the database change is not on production yet.)

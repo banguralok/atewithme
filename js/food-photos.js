@@ -43,7 +43,14 @@ const AteWithMeFoodPhotos = (() => {
     return plugin;
   }
 
-  function isSupported() { return !!native(); }
+  // PAUSED (2026-12-19): "Find meals in my photos" is switched off for everyone until the way it spots food is replaced
+  // (it skipped photos with people in them and could not be corrected by hand). While it is true the journal card is not
+  // shown and photo-finds.html says it is paused. Nothing else changes: photos are still added to entries by hand.
+  // To bring it back, set this to false (a web deploy is enough; the phone apps load these files from the website).
+  const PAUSED = true;
+
+  function isPaused() { return PAUSED === true; }
+  function isSupported() { return !PAUSED && !!native(); }
 
   // Where the person changes the photo access later, in the words of their phone.
   function settingsHint() {
@@ -218,7 +225,7 @@ const AteWithMeFoodPhotos = (() => {
   }
 
   return {
-    isSupported, settingsHint, getStatus, requestAccess, cancel, scan, photoFile, scanOptions, loadState, saveState,
+    isSupported, isPaused, settingsHint, getStatus, requestAccess, cancel, scan, photoFile, scanOptions, loadState, saveState,
     groupIntoMeals, groupPicked, mealTypeFor, timeOfDayFor, placeOf, dataUrlToFile,
     limits: { MAX_PER_MEAL, MIN_SCORE },
   };
