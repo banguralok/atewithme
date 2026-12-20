@@ -1,37 +1,49 @@
+<!--
+  profile.html
+  "Your Profile": name and avatar, privacy toggles (sharing, contacts access, AI photo
+  analysis), special dates (month and day only), setting a password, and account
+  controls to pause or request deletion. Logic in profile.js and the page's own script.
+-->
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Your Profile — Bite Book</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍜</text></svg>">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
+<title>Your Profile — 8w/me</title>
+<link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#ff8a4c">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=2">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css?v=24">
 </head>
 <body>
 
 <header class="nav" id="site-header"></header>
 
 <main class="entries-page">
-  <a href="entries.html" class="wizard-link-start" style="margin-bottom: 20px; display: inline-flex;">‹ Back to My Entries</a>
+  <a href="entries.html" class="back-link"><span data-icon="chev-right" style="rotate:180deg"></span> My entries</a>
 
   <div class="entries-header">
     <p class="eyebrow">just for you</p>
-    <h1>Your Profile</h1>
-    <p class="section-sub" style="margin: 12px 0 0;">
-      This stays right here on your device — never sent anywhere, never shared.
+    <h1 id="profile-heading">Your Profile</h1>
+    <p class="section-sub" style="margin: 12px 0 0;" id="profile-subhead">
+      Synced to your account — visible only to you unless you explicitly share something.
     </p>
+    <p class="section-sub" id="profile-email-line" style="margin: 6px 0 0; font-size: 0.85rem;"></p>
   </div>
+
 
   <div class="wizard-card">
     <div class="field-group">
       <label class="field-label">What should we call you?</label>
-      <input type="text" id="profile-name" class="text-input" placeholder="Your name" autocomplete="off">
+      <input aria-label="Your name" type="text" id="profile-name" class="text-input" maxlength="100" placeholder="Your name" autocomplete="off">
     </div>
 
     <div class="field-group">
@@ -50,93 +62,116 @@
       </div>
     </div>
 
-    <div class="field-group">
-      <label class="field-label">Special dates</label>
-      <span class="field-sublabel">Optional — we'll quietly notice when a meal falls on one of these.</span>
-      <div class="date-pair-row">
-        <div>
-          <span class="field-sublabel" style="margin-top:0;">🎂 Your birthday</span>
-          <input type="date" id="profile-birthday" class="text-input">
-        </div>
-        <div>
-          <span class="field-sublabel" style="margin-top:0;">💍 Your anniversary</span>
-          <input type="date" id="profile-anniversary" class="text-input">
-        </div>
-      </div>
-    </div>
-
-    <div class="field-group">
-      <label class="field-label">Family</label>
+    <div class="field-group" id="password-settings">
+      <label class="field-label">🔒 Password</label>
       <span class="field-sublabel">
-        Add family members so "Who You Ate With" can offer them as quick taps instead of typing names every time.
-      </span>
-
-      <div id="family-list" class="family-list"></div>
-
-      <button type="button" class="file-upload-btn" id="add-family-btn" style="margin-top: 10px;">➕ Add a Family Member</button>
-
-      <div id="family-form" class="family-form" style="display: none;">
-        <label class="field-label" style="font-size: 0.95rem;">Relationship</label>
-        <div class="chip-grid" id="relationship-chips">
-          <button type="button" class="chip" aria-pressed="false" data-value="mom">👩 Mom</button>
-          <button type="button" class="chip" aria-pressed="false" data-value="dad">👨 Dad</button>
-          <button type="button" class="chip" aria-pressed="false" data-value="spouse">💑 Spouse / Partner</button>
-          <button type="button" class="chip" aria-pressed="false" data-value="brother">👦 Brother</button>
-          <button type="button" class="chip" aria-pressed="false" data-value="sister">👧 Sister</button>
-          <button type="button" class="chip" aria-pressed="false" data-value="son">👶 Son</button>
-          <button type="button" class="chip" aria-pressed="false" data-value="daughter">👶 Daughter</button>
-          <button type="button" class="chip" aria-pressed="false" data-value="grandparent">👴 Grandparent</button>
-          <button type="button" class="chip" aria-pressed="false" data-value="other">✏️ Other</button>
-        </div>
-        <div class="field-group" id="relationship-other-wrap" style="margin-top: 12px; display: none;">
-          <input type="text" id="relationship-other" class="text-input" placeholder="e.g. Uncle, Cousin..." autocomplete="off">
-        </div>
-        <div class="field-group" style="margin-top: 14px;">
-          <span class="field-sublabel" style="margin-top:0;">Name (optional)</span>
-          <input type="text" id="family-name" class="text-input" placeholder="e.g. Priya" autocomplete="off">
-        </div>
-        <div class="date-pair-row">
-          <div>
-            <span class="field-sublabel" style="margin-top:0;">🎂 Birthday</span>
-            <input type="date" id="family-birthday" class="text-input">
-          </div>
-          <div>
-            <span class="field-sublabel" style="margin-top:0;">💍 Anniversary</span>
-            <input type="date" id="family-anniversary" class="text-input">
-          </div>
-        </div>
-        <div class="wizard-actions-right" style="margin-top: 14px; justify-content: flex-end; display: flex;">
-          <button type="button" class="btn btn-back" id="cancel-family-btn">Cancel</button>
-          <button type="button" class="btn btn-primary" id="save-family-btn">Add</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="field-group">
-      <label class="field-label">Where's home?</label>
-      <span class="field-sublabel">
-        This helps Bite Book quietly tell "eating at home" apart from "eating out" — used only for Quick Log's smart guesses.
-      </span>
-      <input type="text" id="profile-home-address" class="text-input" placeholder="e.g. 12 Maple Street, Edison, NJ" autocomplete="off">
-      <div class="geo-row">
-        <button type="button" class="btn-geo" id="use-home-geo-btn">📍 Set From My Current Location</button>
-        <span class="geo-status" id="home-geo-status"></span>
-      </div>
-    </div>
-
-    <div class="field-group" id="ai-settings">
-      <label class="field-label">✨ AI Assistant (optional)</label>
-      <span class="field-sublabel">
-        Powers Smart Entry — describe a meal in a sentence and we'll fill in the form for you.
-        Uses Google's free Gemini API. Your key stays on this device and is never included in exports.
-        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Get a free key →</a>
+        Set a password so you can sign in directly next time — no need to wait for an email link.
       </span>
       <div style="display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap;">
-        <input type="password" id="gemini-api-key" class="text-input" style="flex: 1; min-width: 220px;" placeholder="Paste your Gemini API key" autocomplete="off">
-        <button type="button" class="btn btn-back" id="save-key-btn">Save Key</button>
+        <input aria-label="New password" type="password" id="new-password" class="text-input" style="flex: 1; min-width: 180px;" placeholder="New password (10+ characters)" autocomplete="new-password">
       </div>
-      <p class="upload-status" id="key-status"></p>
-      <button type="button" class="toggle-link" id="remove-key-btn" style="display: none; margin-top: 6px;">🗑️ Remove saved key</button>
+      <p class="field-sublabel" id="new-password-strength-hint"></p>
+      <div style="display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap;">
+        <input aria-label="Confirm new password" type="password" id="new-password-confirm" class="text-input" style="flex: 1; min-width: 180px;" placeholder="Confirm password" autocomplete="new-password">
+        <button type="button" class="btn btn-back" id="set-password-btn">Set Password</button>
+      </div>
+      <p class="upload-status" id="password-status"></p>
+    </div>
+
+    <div class="field-group" id="privacy-settings">
+      <label class="field-label">🔐 Privacy &amp; Permissions</label>
+      <span class="field-sublabel">Each of these takes effect the moment you change it — no need to hit Save Profile.</span>
+
+      <label class="settings-toggle-row">
+        <input type="checkbox" id="toggle-sharing" checked>
+        <span>
+          <strong>Sharing</strong>
+          <span class="field-sublabel" style="margin-top: 2px;">Let people share entries with you, and let you share entries with them. Turning this off only stops new shares — anything already shared stays exactly as it is.</span>
+        </span>
+      </label>
+
+      <label class="settings-toggle-row">
+        <input type="checkbox" id="toggle-contacts" checked>
+        <span>
+          <strong>Contacts access</strong>
+          <span class="field-sublabel" style="margin-top: 2px;">Show the "Pick from Contacts" button when tagging who you were with or sending an invite. 8w/me only ever sees a contact at the moment you pick one — nothing is stored from your phone's address book.</span>
+        </span>
+      </label>
+
+      <label class="settings-toggle-row">
+        <input type="checkbox" id="toggle-ai-photos" checked>
+        <span>
+          <strong>AI photo analysis</strong>
+          <span class="field-sublabel" style="margin-top: 2px;">Let 8w/me's AI look at a photo you attach to identify the dish. Turning this off still lets you attach and save photos as normal — they just won't be sent to the AI for analysis. Your description text is still processed either way.</span>
+        </span>
+      </label>
+
+      <p class="upload-status" id="privacy-status"></p>
+    </div>
+
+    <div class="field-group" id="notification-settings" hidden>
+      <label class="field-label">🔔 Notifications</label>
+      <span class="field-sublabel" id="notif-note"></span>
+      <div style="margin-top: 10px;">
+        <button type="button" class="btn btn-primary" id="notif-enable" hidden>Turn on notifications on this device</button>
+        <button type="button" class="btn-ghost" id="notif-disable" hidden style="padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">Turn off on this device</button>
+      </div>
+      <div id="notif-choices" hidden style="margin-top: 12px;">
+        <label class="settings-toggle-row">
+          <input type="checkbox" id="notif-activity" checked>
+          <span><strong>Activity</strong><span class="field-sublabel" style="margin-top: 2px;">When someone shares an entry with you or reacts to one, a reminder you set on your Want to Try list, and other things that need a look.</span></span>
+        </label>
+        <label class="settings-toggle-row">
+          <input type="checkbox" id="notif-nudges" checked>
+          <span><strong>Gentle reminders</strong><span class="field-sublabel" style="margin-top: 2px;">A nudge to write a meal down, at most once every six days, in the early evening.</span></span>
+        </label>
+        <label class="settings-toggle-row">
+          <input type="checkbox" id="notif-memories" checked>
+          <span><strong>On this day</strong><span class="field-sublabel" style="margin-top: 2px;">A memory of a meal you wrote down on this date in an earlier year, at 9 in the morning.</span></span>
+        </label>
+        <span class="field-sublabel" style="margin-top: 10px;">Quiet hours: nothing is sent between</span>
+        <div style="display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap;">
+          <select id="notif-quiet-start" class="text-input" aria-label="Quiet hours start" style="max-width: 130px;"></select>
+          <span>and</span>
+          <select id="notif-quiet-end" class="text-input" aria-label="Quiet hours end" style="max-width: 130px;"></select>
+        </div>
+      </div>
+      <p class="upload-status" id="notif-saved" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="field-group" id="trusted-settings">
+      <label class="field-label">✅ People you always accept shares from</label>
+      <span class="field-sublabel">A share from anyone else arrives as an offer you accept or decline first, and you see nothing of theirs until you accept. Switch someone back to "ask me each time" here; blocking or muting a person also ends this.</span>
+      <div id="trusted-list" style="margin-top: 8px;"></div>
+      <p class="upload-status" id="trusted-status" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="field-group" id="blocked-settings">
+      <label class="field-label">🚫 Blocked &amp; muted people</label>
+      <span class="field-sublabel">People you have muted or blocked. They are never told. Unblocking a person does not bring back what was removed; they would have to share it with you again.</span>
+      <div id="blocked-list" style="margin-top: 8px;"></div>
+      <p class="upload-status" id="blocked-status" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="field-group">
+      <label class="field-label">Special dates</label>
+      <span class="field-sublabel">Optional. Only the month and the day, never the year. We'll quietly notice when a meal falls on one of these. 8w/me does not ask for your address or for the names of your family: to put a spouse, a child or anyone else in a meal, add them on that meal, like any other person.</span>
+      <div class="date-pair-row">
+        <div>
+          <span class="field-sublabel" style="margin-top:0;" id="birthday-label">🎂 Your birthday</span>
+          <div class="month-day-row" role="group" aria-labelledby="birthday-label">
+            <select id="profile-birthday-month" class="text-input" aria-label="Birthday month"></select>
+            <select id="profile-birthday-day" class="text-input" aria-label="Birthday day"></select>
+          </div>
+        </div>
+        <div>
+          <span class="field-sublabel" style="margin-top:0;" id="anniversary-label">💍 Your anniversary</span>
+          <div class="month-day-row" role="group" aria-labelledby="anniversary-label">
+            <select id="profile-anniversary-month" class="text-input" aria-label="Anniversary month"></select>
+            <select id="profile-anniversary-day" class="text-input" aria-label="Anniversary day"></select>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="wizard-actions" style="border-top: none; padding-top: 0;">
@@ -147,17 +182,73 @@
     </div>
 
     <p class="saved-toast" id="saved-toast">🎉 Profile saved!</p>
+
+    <div class="field-group" id="sign-out-section" style="margin-top: 20px; padding-top: 24px; border-top: 2px solid var(--cream-2);">
+      <label class="field-label" for="profile-sign-out-btn">Sign out</label>
+      <span class="field-sublabel" style="margin-top: 0;">Sign out of 8w/me on this device. Your journal stays safe; you can sign back in any time.</span>
+      <button type="button" class="btn-ghost" id="profile-sign-out-btn" style="margin-top: 10px; padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">↪️ Sign out</button>
+    </div>
+
+    <div class="field-group" id="account-danger-zone" style="margin-top: 20px; padding-top: 24px; border-top: 2px solid var(--cream-2);">
+      <label class="field-label">⚠️ Account Controls</label>
+
+      <div style="margin-top: 10px;">
+        <span class="field-sublabel" style="margin-top: 0;">
+          Taking a break? Pausing hides you from everyone — nobody can find you to share with. Entries you've already shared stay with the people you shared them with. Nothing is deleted, and you can undo this any time.
+        </span>
+        <button type="button" class="btn-ghost" id="pause-account-btn" style="margin-top: 10px; padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">⏸️ Pause My Account</button>
+      </div>
+
+      <div style="margin-top: 24px;">
+        <span class="field-sublabel" style="margin-top: 0;">
+          Deleting starts a 30-day countdown, not an instant erasure — signing back in before then cancels it completely. After that: entries nobody else ever saw are permanently erased, and any entry you'd shared transfers in full — its text, its photos, any companion names in it, everything — to the first person you shared that entry with, so what you shared with them never disappears.
+        </span>
+        <button type="button" class="btn-ghost" id="show-delete-btn" style="margin-top: 10px; padding: 10px 20px; border-radius: 999px; font-weight: 700; cursor: pointer;">🗑️ Delete My Account</button>
+
+        <div id="delete-confirm-wrap" style="display: none; margin-top: 16px;">
+          <p class="field-sublabel" style="margin-top: 0;">
+            Type <strong>DELETE</strong> below to confirm. Your account will be deactivated immediately and permanently erased in 30 days unless you sign back in and choose Cancel Deletion &amp; Resume before then.
+          </p>
+          <input aria-label="Type DELETE to confirm" type="text" id="delete-confirm-input" class="text-input" placeholder="Type DELETE" autocomplete="off" style="max-width: 220px;">
+          <div class="wizard-actions-right" style="margin-top: 14px; justify-content: flex-start; display: flex; gap: 10px;">
+            <button type="button" class="btn-ghost" id="cancel-delete-btn" style="padding: 12px 24px; border-radius: 999px; font-weight: 700; cursor: pointer;">Cancel</button>
+            <button type="button" class="btn btn-large" id="confirm-delete-btn" style="background: #c0392b; color: #fff;" disabled>🗑️ Request Deletion</button>
+          </div>
+          <p class="upload-status" id="delete-status"></p>
+        </div>
+      </div>
+
+      <p class="upload-status" id="pause-status"></p>
+    </div>
   </div>
 </main>
 
 <footer class="footer" id="site-footer"></footer>
 
-<script src="js/partials.js?v=2"></script>
-<script src="js/storage.js?v=2"></script>
-<script src="js/labels.js?v=2"></script>
-<script src="js/profile.js?v=2"></script>
-<script src="js/settings.js?v=2"></script>
-<script src="js/geo.js?v=2"></script>
-<script src="js/profile-page.js"></script>
+<script src="js/vendor/supabase-js-2.118.0.js" integrity="sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp"></script>
+<script src="js/escape.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/error-report.js"></script>
+<script src="js/write-retry.js?v=1"></script>
+<script src="js/vendor/capacitor-splash-screen.js"></script>
+<script src="js/splash.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/idle-timeout.js"></script>
+<script src="js/engagement.js"></script>
+<script src="js/icons.js?v=3"></script>
+<script src="js/partials.js?v=7"></script>
+<script src="js/platform.js"></script>
+<script src="js/track.js?v=1"></script>
+<script src="js/storage.js?v=16"></script>
+<script src="js/labels.js?v=5"></script>
+<script src="js/profile.js?v=5"></script>
+<script src="js/geo.js?v=6"></script>
+<script src="js/search.js?v=2"></script>
+<script src="js/pw-policy.js"></script>
+<script src="js/pw-toggle.js"></script>
+<script src="js/push-config.js"></script>
+<script src="js/push.js"></script>
+<script src="js/profile-page.js?v=5"></script>
+<script src="js/notification-settings.js"></script>
 </body>
 </html>

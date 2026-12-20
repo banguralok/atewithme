@@ -1,111 +1,112 @@
+<!--
+  entry.html
+  The single-screen entry editor (new or ?id= edit): one box to type, speak or
+  photograph the meal, optional smart fill, tiles for
+  dish/when/where/who/why/made/photos/verdict, a live preview, autosave and Save/draft.
+  Logic in capture.js.
+-->
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>New Entry — Bite Book</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍜</text></svg>">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
+<title>New entry — 8w/me</title>
+<link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#ff8a4c">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=2">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css?v=24">
 </head>
-<body>
+<body class="is-capture">
 
 <header class="nav" id="site-header"></header>
 
-<main class="wizard">
+<main class="cap" id="cap">
+  <div class="cap-grid">
 
-  <div class="wizard-progress">
-    <div class="wizard-progress-track">
-      <div class="wizard-progress-fill" style="width: 11%;"></div>
-    </div>
-    <span class="wizard-progress-label">Step 1 of 9</span>
-    <span class="autosave-badge" id="autosave-hint">💾 Saved</span>
+    <section class="cap-main" aria-label="Entry">
+      <header class="cap-head">
+        <div>
+          <p class="eyebrow" id="cap-kicker">New entry</p>
+          <h1 class="cap-title" id="cap-title">What are we remembering?</h1>
+        </div>
+        <span class="autosave-badge" id="autosave-hint" role="status" aria-live="polite"></span>
+      </header>
+
+      <!-- One box does what three screens used to: type it, say it, or show it. -->
+      <div class="cap-box edge" id="cap-box">
+        <label class="sr-only" for="cap-text">What did you eat? Or tell the whole story</label>
+        <textarea id="cap-text" class="cap-text" rows="2" maxlength="500" placeholder="What did you eat? Or tell the whole story…" autocomplete="off" enterkeyhint="done"></textarea>
+        <label class="sr-only" for="cap-feel">What made it so good?</label>
+        <textarea id="cap-feel" class="cap-feel" rows="2" maxlength="5000" placeholder="What made it so good? How did it feel? (optional)" autocomplete="off"></textarea>
+        <div class="cap-photos" id="cap-photos"></div>
+        <div class="cap-photo-hint" id="cap-photo-hint" hidden></div>
+        <div class="cap-box-bar">
+          <div class="cap-tools">
+            <button type="button" class="tool-btn" id="cap-photo-btn"><span data-icon="camera"></span> Photo</button>
+            <button type="button" class="tool-btn" id="cap-mic-btn" hidden><span data-icon="mic"></span> <span id="cap-mic-label">Voice</span></button>
+          </div>
+          <span class="cap-hint" id="cap-hint">Just a dish name is enough.</span>
+          <button type="button" class="btn btn-sm cap-fill" id="cap-fill-btn" hidden><span data-icon="sparkle"></span> <span id="cap-fill-label">Smart fill</span></button>
+        </div>
+        <input type="file" id="cap-photo-input" accept="image/*" multiple hidden>
+      </div>
+      <p class="cap-status" id="cap-status" role="status" aria-live="polite"></p>
+
+      <div class="cap-section-head">
+        <h2>Add what you remember</h2>
+        <span class="cap-count" id="cap-count"></span>
+      </div>
+      <div class="cap-tiles" id="cap-tiles"></div>
+    </section>
+
+    <aside class="cap-aside" aria-label="Preview of this entry">
+      <p class="cap-aside-label">Preview</p>
+      <div class="cap-preview" id="cap-preview"></div>
+    </aside>
+
   </div>
 
-  <div class="wizard-card">
-    <p class="wizard-kicker">first things first</p>
-    <h1>So, what did you have? 😋</h1>
-    <p class="wizard-help">Just one item for now — you can add another entry for the next thing.</p>
-
-    <div class="field-group">
-      <input
-        type="text"
-        id="food-name"
-        class="text-input"
-        placeholder="e.g. Butter chicken"
-        autocomplete="off"
-      >
-    </div>
-
-    <div class="wizard-section" id="section-meal-type">
-      <label class="field-label">When during the day was this?</label>
-      <span class="field-sublabel" id="meal-type-hint"></span>
-      <div class="chip-grid" id="meal-type-chips">
-        <button type="button" class="chip" aria-pressed="false" data-value="breakfast">🍳 Breakfast</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="lunch">🍲 Lunch</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="high-tea">☕ High Tea</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="dinner">🍽️ Dinner</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="supper">🌙 Supper</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="snack">🍪 Snack</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="light-munching">🍿 Just Munching</button>
-      </div>
-    </div>
-
-    <div class="wizard-section" id="section-cuisine">
-      <label class="field-label">What kind of cuisine was it?</label>
-      <span class="field-sublabel">Pick the one that fits best.</span>
-      <div class="chip-grid" id="cuisine-chips">
-        <button type="button" class="chip" aria-pressed="false" data-value="indian-home">🏠 Indian, Homemade</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="indian-restaurant">🍛 Indian, Restaurant</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="italian">🍝 Italian</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="chinese">🥡 Chinese</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="thai">🌶️ Thai</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="mexican">🌮 Mexican</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="japanese">🍣 Japanese</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="mediterranean">🥙 Mediterranean</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="american">🍔 American</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="continental">🍞 Continental</button>
-        <button type="button" class="chip" aria-pressed="false" data-value="other">✏️ Something Else</button>
-      </div>
-      <div class="field-group" id="cuisine-other-wrap" style="margin-top: 14px; display: none;">
-        <input
-          type="text"
-          id="cuisine-other"
-          class="text-input"
-          placeholder="Tell us what kind..."
-          autocomplete="off"
-        >
-      </div>
-    </div>
-
-    <div class="wizard-actions">
-      <div class="wizard-actions-left">
-        <a href="index.html" class="wizard-link-start">🏠 Back to Start</a>
-        <button type="button" class="wizard-link-start" id="finish-later-btn" style="background:none;border:none;cursor:pointer;padding:0;font-family:inherit;">🏁 Finish Later</button>
-      </div>
-      <div class="wizard-actions-right">
-        <a href="index.html" class="btn btn-back">‹ Back</a>
-        <button type="button" class="btn btn-primary" id="continue-btn" disabled>Save &amp; Continue →</button>
-      </div>
-    </div>
-
-    <p class="saved-toast" id="saved-toast">🎉 Saved! Taking you to the next part...</p>
+  <div class="cap-bar" id="cap-bar">
+    <p class="cap-bar-msg" id="cap-bar-msg">Autosaves as you go.</p>
+    <button type="button" class="btn btn-ghost" id="cap-draft-btn">Save as draft</button>
+    <button type="button" class="btn btn-primary" id="cap-save-btn">Save entry</button>
   </div>
-
 </main>
 
-<footer class="footer" id="site-footer"></footer>
-
-<script src="js/partials.js?v=2"></script>
-<script src="js/profile.js?v=2"></script>
-<script src="js/geo.js?v=2"></script>
-<script src="js/storage.js?v=2"></script>
-<script src="js/labels.js?v=2"></script>
-<script src="js/entry.js?v=2"></script>
+<script src="js/vendor/supabase-js-2.118.0.js" integrity="sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp"></script>
+<script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js" integrity="sha384-OTofQ0MEeiSgh62havBcemCIK0gqj809wX6UA0uPISNMRnR6NZyCdGzX3SbLrgwL" crossorigin="anonymous"></script>
+<script src="js/escape.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/error-report.js"></script>
+<script src="js/write-retry.js?v=1"></script>
+<script src="js/vendor/capacitor-splash-screen.js"></script>
+<script src="js/splash.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/idle-timeout.js"></script>
+<script src="js/engagement.js"></script>
+<script src="js/icons.js?v=3"></script>
+<script src="js/partials.js?v=7"></script>
+<script src="js/platform.js"></script>
+<script src="js/track.js?v=1"></script>
+<script src="js/profile.js?v=5"></script>
+<script src="js/geo.js?v=6"></script>
+<script src="js/storage.js?v=16"></script>
+<script src="js/labels.js?v=6"></script>
+<script src="js/contacts.js"></script>
+<script src="js/invite.js"></script>
+<script src="js/search.js?v=3"></script>
+<script src="js/ai.js?v=6"></script>
+<script src="js/menu-lookup.js?v=1"></script>
+<script src="js/photo-order.js"></script>
+<script src="js/photo-meta.js"></script>
+<script src="js/capture.js?v=7"></script>
 </body>
 </html>

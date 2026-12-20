@@ -1,0 +1,36 @@
+<!--
+  not-available.html
+  What a visitor sees from a country 8w/me is not offered in (netlify/edge-functions/country-gate.js). A plain page: no scripts of its own
+  beyond the theme line every page has, no links into the app. Terms, Privacy and Contact stay reachable.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<title>Not Available Yet — 8w/me</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css?v=24">
+</head>
+<body>
+
+<main class="wizard login">
+  <div class="login-brand">
+    <img class="logo-light" src="icons/logo-sm.png" alt="8w/me" width="110" height="64">
+    <img class="logo-dark" src="icons/logo-dark-sm.png" alt="" aria-hidden="true" width="110" height="64">
+  </div>
+  <div class="wizard-card edge">
+    <p class="wizard-kicker">not yet</p>
+    <h1>8w/me isn’t available in your country yet</h1>
+    <p class="wizard-help">We are opening country by country. If you are in a country we serve and you see this by mistake, for example because of a VPN, try again without it, or write to us.</p>
+    <p class="field-sublabel">Already have an account and want a copy of your data, or want it deleted? That does not depend on where you are: write to us at <a href="mailto:hello@atewithme.com">hello@atewithme.com</a>.</p>
+    <p class="field-sublabel"><a href="terms.html">Terms</a> · <a href="privacy.html">Privacy Policy</a> · <a href="contact.html">Contact us</a></p>
+  </div>
+</main>
+
+</body>
+</html>

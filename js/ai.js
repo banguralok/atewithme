@@ -1,12 +1,10 @@
-const BiteBookAI = (() => {
-  const GEMINI_MODEL = 'gemini-3.6-flash';
-
+const AteWithMeAI = (() => {
   const ENTRY_EXTRACTION_SCHEMA = {
     type: 'OBJECT',
     properties: {
       food: { type: 'STRING', nullable: true },
       mealType: { type: 'STRING', nullable: true, enum: ['breakfast', 'lunch', 'high-tea', 'dinner', 'supper', 'snack', 'light-munching'] },
-      cuisine: { type: 'STRING', nullable: true, enum: ['indian-home', 'indian-restaurant', 'italian', 'chinese', 'thai', 'mexican', 'japanese', 'mediterranean', 'american', 'continental', 'other'] },
+      cuisine: { type: 'STRING', nullable: true, enum: ['indian-home', 'indian-restaurant', 'street-food', 'italian', 'chinese', 'thai', 'mexican', 'japanese', 'mediterranean', 'american', 'continental', 'other'] },
       cuisineOther: { type: 'STRING', nullable: true },
       ateOn: { type: 'STRING', nullable: true, description: 'YYYY-MM-DD' },
       timeOfDay: { type: 'STRING', nullable: true, enum: ['early-morning', 'morning', 'midday', 'afternoon', 'evening', 'night', 'late-night'] },
@@ -15,13 +13,13 @@ const BiteBookAI = (() => {
       placeTypeOther: { type: 'STRING', nullable: true },
       companionTypes: { type: 'ARRAY', nullable: true, items: { type: 'STRING', enum: ['solo', 'family', 'friends', 'someone-special', 'classmates-coworkers', 'big-group', 'other'] } },
       companionNames: { type: 'STRING', nullable: true },
-      mentionedFamily: { type: 'ARRAY', nullable: true, items: { type: 'STRING' }, description: 'Names/relationships from the known family list who were present' },
       madeBy: { type: 'STRING', nullable: true, enum: ['me', 'mom', 'dad', 'grandparent', 'other-family', 'chef-restaurant', 'store-bought', 'other'] },
       madeByOther: { type: 'STRING', nullable: true },
       madeByName: { type: 'STRING', nullable: true },
       reason: { type: 'STRING', nullable: true, enum: ['birthday', 'anniversary', 'celebration', 'comfort', 'craving', 'requested', 'everyday', 'other'] },
       reasonOther: { type: 'STRING', nullable: true },
       ingredientsText: { type: 'STRING', nullable: true },
+      drinks: { type: 'STRING', nullable: true, description: 'Anything they drank, comma separated. Only if actually mentioned.' },
       likedQualities: { type: 'ARRAY', nullable: true, items: { type: 'STRING', enum: ['delicious', 'spice-level', 'healthy', 'indulgent', 'comforting', 'refreshing', 'texture', 'sweet', 'nostalgic', 'new', 'love', 'other'] } },
       likedOther: { type: 'STRING', nullable: true },
       rating: { type: 'INTEGER', nullable: true },
@@ -32,10 +30,6 @@ const BiteBookAI = (() => {
   };
 
   function buildPrompt(text, context) {
-    const familyLines = (context.familyMembers || [])
-      .map((m) => `- ${familyMemberDisplayName(m)} (${m.relationship})`)
-      .join('\n') || '(none saved)';
-
     const trimmedText = (text || '').trim();
     const descriptionLine = trimmedText
       ? `Description: "${trimmedText}"`
@@ -45,14 +39,12 @@ const BiteBookAI = (() => {
       'You extract structured data from a short, casual description and/or photo of a meal, for a personal food journal app.',
       `Today's date is ${context.today} (${context.weekday}). The current time is ${context.time}.`,
       '',
-      'Known family members who might be mentioned:',
-      familyLines,
-      '',
       'Rules:',
       '- Only fill in fields that are clearly stated or strongly implied. Leave anything uncertain as null — never invent details.',
+      '- "food" is only the dish itself, in one to five words — like "Shakarpara" or "Butter chicken with naan". Never a sentence: leave out who made it, where, when, and how it tasted, because those have their own fields.',
+      '- "reflection" is what the person said about how it tasted or felt, or why it was special, kept close to their own words. Leave it null if they only named the food.',
       '- Resolve relative dates ("yesterday", "last night", "this morning") into an exact YYYY-MM-DD date using today\'s date above.',
       '- If a field has an "Other" variant (e.g. cuisineOther), only use it when the value doesn\'t fit the fixed options, describing it in a couple of words.',
-      '- For mentionedFamily, list any of the known family members above who were said to be present, using their exact name/relationship as listed.',
       '- For rating, only infer 1-5 when sentiment is clearly expressed (e.g. "loved it" -> 5, "it was okay" -> 3, "hated it" -> 1); otherwise leave null.',
       '- If a photo is attached, use it to identify the food, and its cuisine/plating if visually clear — but don\'t guess fields a photo can\'t show (who was there, why, etc.) unless the text also supports them.',
       '',
@@ -60,47 +52,77 @@ const BiteBookAI = (() => {
     ].join('\n');
   }
 
-  async function callGemini(body) {
-    const settings = (typeof BiteBookSettings !== 'undefined') ? BiteBookSettings.get() : {};
-    const apiKey = settings && settings.geminiApiKey;
-    if (!apiKey) {
-      const err = new Error('No Gemini API key saved.');
-      err.code = 'NO_KEY';
-      throw err;
-    }
+  // Routed through a Supabase Edge Function (supabase/functions/gemini-proxy)
+  // so the real Gemini key stays server-side — the whole invited group
+  // shares it instead of everyone needing their own. The function always
+  // responds 200 with an {ok, ...} envelope, so `error` here only ever
+  // means "couldn't reach the proxy at all" — a Gemini-side failure (bad
+  // key, rate limit, model error) shows up as `data.ok === false` instead.
+  // The most recent raw Gemini response. Search grounding returns its
+  // source URLs in groundingMetadata, which sits alongside the text rather
+  // than inside it, so menu lookup needs the whole candidate — not the one
+  // text part callGemini returns.
+  let lastRawResponse = null;
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  function rawResponse() {
+    return lastRawResponse;
+  }
 
-    let res;
-    try {
-      res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-    } catch (e) {
-      const err = new Error('Network error reaching Gemini.');
+  // The proxy answers 429 for two different reasons: Gemini itself is busy (worth one
+  // more try after a short pause) or this person has used today's allowance (a retry
+  // can only fail again, so it says so at once). `reason` tells them apart.
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  async function callGemini(body, attempt = 0) {
+    const { data, error } = await supabaseClient.functions.invoke('gemini-proxy', { body });
+
+    if (error) {
+      let detail = error.message || 'unknown error';
+      if (error.context && typeof error.context.text === 'function') {
+        try {
+          const bodyText = await error.context.text();
+          if (bodyText) detail = bodyText;
+        } catch (e) {
+          // ignore — fall back to error.message
+        }
+      }
+      console.error('gemini-proxy invoke failed:', error, detail);
+      const err = new Error(`Could not reach the AI proxy — ${detail}`);
       err.code = 'NETWORK';
       throw err;
     }
 
-    if (!res.ok) {
-      const err = new Error(`Gemini API error ${res.status}`);
-      if (res.status === 400 || res.status === 403) err.code = 'BAD_KEY';
-      else if (res.status === 404) err.code = 'MODEL_ERROR';
-      else if (res.status === 429) err.code = 'RATE_LIMIT';
+    if (!data || !data.ok) {
+      const status = data && data.status;
+      const reason = data && data.reason;
+      if (status === 429 && !reason && attempt === 0) {
+        await sleep(1200 + Math.random() * 1500);
+        return callGemini(body, 1);
+      }
+      const err = new Error((data && data.error) || `Proxy error ${status}`);
+      if (reason === 'daily_cap') {
+        err.code = 'DAILY_CAP';
+        err.limit = Number(data.limit) || null;
+        err.used = Number(data.used) || null;
+      }
+      else if (reason === 'paused') err.code = 'AI_PAUSED';
+      else if (reason === 'too_large') err.code = 'TOO_LARGE';
+      else if (status === 429) err.code = 'RATE_LIMIT';
+      else if (status === 404) err.code = 'MODEL_ERROR';
+      else if (status >= 500) err.code = 'NETWORK';
       else err.code = 'API_ERROR';
       throw err;
     }
 
-    const data = await res.json();
-    const textPart = data
-      && data.candidates
-      && data.candidates[0]
-      && data.candidates[0].content
-      && data.candidates[0].content.parts
-      && data.candidates[0].content.parts[0]
-      && data.candidates[0].content.parts[0].text;
+    const geminiData = data.body;
+    lastRawResponse = geminiData;
+    const textPart = geminiData
+      && geminiData.candidates
+      && geminiData.candidates[0]
+      && geminiData.candidates[0].content
+      && geminiData.candidates[0].content.parts
+      && geminiData.candidates[0].content.parts[0]
+      && geminiData.candidates[0].content.parts[0].text;
 
     if (!textPart) {
       const err = new Error('Empty response from Gemini.');
@@ -110,11 +132,21 @@ const BiteBookAI = (() => {
     return textPart;
   }
 
+  // Profile setting, default on — js/profile.js's `aiPhotoAnalysisEnabled`.
+  // Only gates sending a PHOTO to Gemini; the text description still gets
+  // analyzed either way, since that's a different, lower-sensitivity data
+  // flow and not what this switch is for.
+  function photoAnalysisAllowed() {
+    if (typeof AteWithMeProfile === 'undefined') return true;
+    const profile = AteWithMeProfile.get();
+    return !profile || profile.aiPhotoAnalysisEnabled !== false;
+  }
+
   async function extractEntryFromText(text, context) {
     const prompt = buildPrompt(text, context);
     const parts = [{ text: prompt }];
 
-    const photoDataUrl = context.photo && context.photo.dataUrl;
+    const photoDataUrl = photoAnalysisAllowed() && context.photo && context.photo.dataUrl;
     if (photoDataUrl) {
       const match = /^data:([^;]+);base64,(.+)$/.exec(photoDataUrl);
       if (match) {
@@ -141,10 +173,11 @@ const BiteBookAI = (() => {
 
   function buildJournalSystemPrompt(context) {
     return [
-      "You are a friendly assistant answering questions about someone's personal food journal app called Bite Book.",
+      "You are a friendly assistant answering questions about someone's personal food journal app called 8w/me. You're talking to the signed-in user — refer to them as \"you.\"",
       `Today's date is ${context.today}.`,
-      'Below is their journal data as JSON — each object is one meal they logged.',
-      '"status" is "draft" or "complete" (drafts may be missing fields). "rating" is 1-5 stars, their own opinion.',
+      'Below is the journal data visible to this user, as JSON — one object per meal.',
+      '"status" is "draft" or "complete" (drafts may be missing fields). "rating" is 1-5 stars — that entry\'s owner\'s own opinion, not necessarily the current user\'s.',
+      '"owner" is "me" for an entry the current user logged themselves, or another person\'s name if it\'s an entry someone shared with the current user. For a shared entry, the current user may or may not have actually been there — don\'t assume "I" in a question refers to the shared entry\'s owner. Attribute shared entries to the right person (e.g. "That one was [Name]\'s — they had...") rather than presenting it as the current user\'s own meal, unless the entry\'s own details (like who they ate with) show the current user was actually part of it.',
       '',
       JSON.stringify(context.entries),
       '',
@@ -305,21 +338,252 @@ const BiteBookAI = (() => {
     }
   }
 
+  function buildPersonDedupePrompt(names) {
+    return [
+      "Here is a list of people's names from someone's personal food journal, typed in by hand over time under \"who was with you.\"",
+      'Some might refer to the exact same real person, just written differently — a nickname, a typo, a shortened or full form (e.g. "Dave"/"David", "Liz"/"Elizabeth").',
+      '',
+      JSON.stringify(names),
+      '',
+      'Rules:',
+      '- Group together only names you are fairly confident refer to the same real person. When in doubt, leave them separate.',
+      '- Only include groups of 2 or more names — skip any name with no likely duplicate.',
+      '- Common first names shared by clearly different people (e.g. two different "Priya"s) should NOT be grouped just because they match exactly — only group spelling/nickname variants of what looks like one person.',
+      '- For each group, suggest the fuller, more complete form as the canonical name.',
+    ].join('\n');
+  }
+
+  async function findDuplicateCompanionNames(names) {
+    const textPart = await callGemini({
+      contents: [{ parts: [{ text: buildPersonDedupePrompt(names) }] }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: DEDUPE_SCHEMA,
+      },
+    });
+    try {
+      return JSON.parse(textPart).groups || [];
+    } catch (e) {
+      const err = new Error('Could not parse cleanup response.');
+      err.code = 'PARSE_ERROR';
+      throw err;
+    }
+  }
+
+  // ---------- menu lookup ----------
+
+  // Asks Gemini, with Google Search switched on, to find the restaurant's
+  // OWN menu and match what the person actually ate against it.
+  //
+  // Grounding is the whole point. Without it a model asked "what's on the
+  // menu at Saffron" will invent plausible dishes, and an invented dish name
+  // saved into a food memory is worse than the paraphrase it replaced. With
+  // it, every candidate can be traced back to the page it came from, and the
+  // page is shown to the person before they pick.
+  //
+  // Deliberately NOT using responseSchema here: structured output and the
+  // search tool don't reliably coexist, so the prompt asks for JSON and the
+  // parser below is lenient about fences and stray prose.
+  function buildMenuPrompt(place, description) {
+    return [
+      'You are helping someone name a dish correctly in their food journal.',
+      '',
+      `RESTAURANT: ${place.name || 'unknown'}`,
+      place.address ? `ADDRESS: ${place.address}` : '',
+      place.city ? `CITY: ${place.city}` : '',
+      '',
+      'WHAT THEY SAID THEY ATE:',
+      description || '(nothing written — go on the photo alone)',
+      '',
+      'TASK:',
+      "1. Use Google Search to find THIS restaurant's own website and its menu page. Prefer the restaurant's own domain over aggregators, review sites or delivery apps.",
+      '2. Read the dish names exactly as that menu writes them — do not translate, tidy, expand or invent them.',
+      '3. Compare the description above (and the photo, if one is attached) against those dishes.',
+      '4. Return the closest matches, best first, at most 5.',
+      '',
+      'RULES:',
+      '- Never invent a dish. If you cannot find a real menu for this restaurant, return an empty list and say so in "note".',
+      '- Every dish you return must appear on a page you actually found.',
+      '- "confidence" is how well it matches what they described, not how sure you are the menu is real.',
+      '- If the menu exists but nothing on it resembles the description, return the empty list rather than a poor guess.',
+      '',
+      'Reply with ONLY this JSON, no other text:',
+      '{"menuUrl": "<the menu page you used, or null>",',
+      ' "note": "<one short sentence: what you found, or why you found nothing>",',
+      ' "dishes": [{"name": "<exact name from the menu>",',
+      '             "description": "<the menu\'s own description, or null>",',
+      '             "confidence": "high|medium|low"}]}',
+    ].filter(Boolean).join('\n');
+  }
+
+  // Tolerates a fenced code block or a sentence of preamble, because a
+  // grounded reply isn't constrained by a response schema.
+  function parseLooseJson(text) {
+    const fenced = /```(?:json)?\s*([\s\S]*?)```/.exec(text);
+    const candidate = fenced ? fenced[1] : text;
+    const start = candidate.indexOf('{');
+    const end = candidate.lastIndexOf('}');
+    if (start === -1 || end === -1 || end <= start) return null;
+    try {
+      return JSON.parse(candidate.slice(start, end + 1));
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function groundingSources() {
+    const raw = rawResponse();
+    const meta = raw && raw.candidates && raw.candidates[0] && raw.candidates[0].groundingMetadata;
+    const chunks = (meta && meta.groundingChunks) || [];
+    const seen = new Set();
+    const out = [];
+    chunks.forEach((chunk) => {
+      const web = chunk && chunk.web;
+      if (!web || !web.uri || seen.has(web.uri)) return;
+      seen.add(web.uri);
+      out.push({ uri: web.uri, title: web.title || web.uri });
+    });
+    return out;
+  }
+
+  async function findMenuMatches(place, description, photoDataUrl) {
+    const parts = [{ text: buildMenuPrompt(place, description) }];
+    if (photoAnalysisAllowed() && photoDataUrl) {
+      const match = /^data:([^;]+);base64,(.+)$/.exec(photoDataUrl);
+      if (match) parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
+    }
+
+    const textPart = await callGemini({
+      contents: [{ parts }],
+      tools: [{ google_search: {} }],
+    });
+
+    const parsed = parseLooseJson(textPart);
+    if (!parsed) {
+      const err = new Error('Could not read the menu results.');
+      err.code = 'PARSE_ERROR';
+      throw err;
+    }
+
+    const sources = groundingSources();
+    const dishes = Array.isArray(parsed.dishes) ? parsed.dishes : [];
+
+    return {
+      menuUrl: parsed.menuUrl && isSafeUrl(parsed.menuUrl) ? parsed.menuUrl : null,
+      note: parsed.note || '',
+      sources,
+      // A dish with no name is noise; drop it rather than render a blank chip.
+      dishes: dishes
+        .filter((d) => d && typeof d.name === 'string' && d.name.trim())
+        .slice(0, 5)
+        .map((d) => ({
+          name: d.name.trim(),
+          description: (typeof d.description === 'string' && d.description.trim()) || null,
+          confidence: ['high', 'medium', 'low'].includes(d.confidence) ? d.confidence : 'low',
+        })),
+    };
+  }
+
+  // ---------- the web tier of recommendations ----------
+  // Same grounded-search machinery as menu lookup, and the same reason for it:
+  // an ungrounded model asked "good Thai in Edison" will confidently name
+  // restaurants that closed in 2019 or never existed. Grounded, every
+  // suggestion carries the page it came from and the person can check it.
+  function buildPlacesPrompt(city, want) {
+    return [
+      'Someone is deciding where to eat and wants suggestions from the open web.',
+      '',
+      `TOWN OR CITY: ${city || 'unspecified'}`,
+      want ? `WHAT THEY FEEL LIKE: ${want}` : '',
+      '',
+      'TASK: use Google Search to find real, currently-open places that fit.',
+      '',
+      'RULES:',
+      '- Only places you actually found on a page. Never invent one.',
+      '- If you cannot confirm a place is still open, leave it out.',
+      '- At most 5. Fewer is fine.',
+      '- "why" is one short sentence about the food, not marketing copy.',
+      '',
+      'Reply with ONLY this JSON, no other text:',
+      '{"note": "<one sentence on what you searched>",',
+      ' "places": [{"name": "<name>", "why": "<one sentence>", "cuisine": "<short label or null>"}]}',
+    ].filter(Boolean).join('\n');
+  }
+
+  async function findPlacesOnTheWeb(city, want) {
+    const textPart = await callGemini({
+      contents: [{ parts: [{ text: buildPlacesPrompt(city, want) }] }],
+      tools: [{ google_search: {} }],
+    });
+
+    const parsed = parseLooseJson(textPart);
+    if (!parsed) {
+      const err = new Error('Could not read the suggestions.');
+      err.code = 'PARSE_ERROR';
+      throw err;
+    }
+
+    const places = Array.isArray(parsed.places) ? parsed.places : [];
+    return {
+      note: parsed.note || '',
+      sources: groundingSources(),
+      places: places
+        .filter((p) => p && typeof p.name === 'string' && p.name.trim())
+        .slice(0, 5)
+        .map((p) => ({
+          name: p.name.trim(),
+          why: (typeof p.why === 'string' && p.why.trim()) || null,
+          cuisine: (typeof p.cuisine === 'string' && p.cuisine.trim()) || null,
+        })),
+    };
+  }
+
+  // When today's allowance comes back, in the person's own clock. The count is kept per UTC day, so it
+  // renews at the next 00:00 UTC; saying "midnight UTC" tells most people nothing, so this turns that
+  // moment into their local time: "5:00 PM today" or "5:30 AM tomorrow".
+  function dailyCapResetPhrase(now = new Date()) {
+    try {
+      const reset = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+      const time = reset.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+      const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      const days = Math.round((day(reset) - day(now)) / 86400000);
+      if (days <= 0) return `${time} today`;
+      if (days === 1) return `${time} tomorrow`;
+      return `${time} on ${reset.toLocaleDateString(undefined, { weekday: 'long' })}`;
+    } catch (e) {
+      return 'tomorrow';
+    }
+  }
+
   function friendlyErrorMessage(err) {
-    if (err && err.code === 'NO_KEY') {
-      return "You'll need a free Gemini API key first — add one in your Profile.";
-    }
-    if (err && err.code === 'BAD_KEY') {
-      return "That API key doesn't seem to work — double check it in your Profile.";
-    }
     if (err && err.code === 'MODEL_ERROR') {
       return "The AI model isn't available right now — this app may need a small update.";
     }
     if (err && err.code === 'RATE_LIMIT') {
       return 'Hit the free rate limit — wait a minute and try again.';
     }
+    if (err && err.code === 'DAILY_CAP') {
+      const used = err.limit > 1 ? `You've used all ${err.limit} of today's AI requests.`
+        : err.limit === 1 ? "You've used today's AI request."
+        : "You've used today's AI requests.";
+      return `${used} They come back at ${dailyCapResetPhrase()}. Until then, everything else keeps working: you can still log and edit meals yourself, browse and search your journal, and share.`;
+    }
+    if (err && err.code === 'AI_PAUSED') {
+      return 'The AI features are paused for a short while. Everything else in the app keeps working — try again later.';
+    }
+    if (err && err.code === 'TOO_LARGE') {
+      return 'That is too much to send to the AI in one go. Try a smaller question or fewer photos.';
+    }
+    // The person is never told which AI provider is behind this (owner's decision, 2026-11-28).
+    const plain = (t) => String(t || '').replace(/Gemini/gi, 'The AI').replace(/\bThe AI proxy\b/g, 'The AI').replace(/the AI the AI/gi, 'the AI');
     if (err && err.code === 'NETWORK') {
-      return "Couldn't reach the AI — check your connection and try again.";
+      if (/took too long/i.test(err.message || '')) {
+        return 'The AI is taking longer than usual to read this. Please try again in a moment — or type what you ate and carry on, nothing is lost.';
+      }
+      return `Couldn't reach the AI. ${plain((err.message || '').replace('Could not reach the AI proxy — ', '')) || 'Check your connection and try again.'}`;
+    }
+    if (err && err.code === 'API_ERROR') {
+      return `The AI hit an error: ${plain(err.message) || 'unknown'}.`;
     }
     return "Something went wrong — try rephrasing, or try again in a moment.";
   }
@@ -330,6 +594,11 @@ const BiteBookAI = (() => {
     generateInsights,
     semanticSearchEntries,
     findDuplicatePlaces,
+    findDuplicateCompanionNames,
     friendlyErrorMessage,
+    dailyCapResetPhrase,
+    findMenuMatches,
+    findPlacesOnTheWeb,
+    rawResponse,
   };
 })();

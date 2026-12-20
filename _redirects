@@ -1,0 +1,60 @@
+# Netlify publishes the repo root ("publish = ." in netlify.toml), which means
+# every file in the project is reachable over HTTP — including the database
+# schema and migrations. RLS is enforced server-side so this grants nobody
+# access, but there is no reason to hand out the table shapes and security
+# policies to anyone who guesses the path. robots.txt only asks crawlers not
+# to look; this actually refuses.
+# The trailing "!" is load-bearing. Netlify only consults these rules when
+# NO file exists at the requested path, so an unforced rule never fires for
+# a real file like supabase/analytics.sql -- which is exactly the case we
+# are trying to block. "404!" forces the rule to win over the static file.
+/supabase/*    /index.html   404!
+
+# The demo harness (dev/seed.js, dev/fake-supabase.js) exists so features that
+# need years of history can be built before the beta has any. It must never be
+# reachable on the live site: it replaces the Supabase client wholesale, so a
+# page that loaded it would show invented meals as if they were real. Blocked
+# here as well as never being referenced by any page.
+/dev/*         /index.html   404!
+
+# The Capacitor native-app projects (android/, and later ios/) are Gradle/
+# Xcode project files for the mobile shell — irrelevant to the website and,
+# same as /supabase/* above, no reason to hand out publicly just because
+# Netlify publishes the whole repo root.
+/android/*     /index.html   404!
+/ios/*         /index.html   404!
+
+# Project plumbing that is in the repo but is not part of the website: the
+# release scripts, git/Claude hooks, and the repo's working instructions.
+/scripts/*     /index.html   404!
+/netlify/*     /index.html   404!
+/.githooks/*   /index.html   404!
+/.claude/*     /index.html   404!
+/CLAUDE.md     /index.html   404!
+/.github/*     /index.html   404!
+/tests/*       /index.html   404!
+
+# Internal working documents (the roadmap, feature notes, the App Store launch
+# guide, the project vision and the technical README) and build-only files
+# (npm's lock files, the Capacitor native-app config) -- none of these is read
+# by the deployed web app or the Android build at runtime, they just happen to
+# sit in the repo root that Netlify publishes whole. RELEASE_NOTES.md is
+# deliberately NOT here: it is written for, and meant to be read by, the
+# people who use 8w/me (see its own first line).
+/ROADMAP.md                  /index.html   404!
+/FIELD_TEST_2026-11-28.md    /index.html   404!
+/ADMIN_INSIGHTS_DESIGN.md    /index.html   404!
+/FEATURES.md                 /index.html   404!
+/VISION.md                   /index.html   404!
+/README.md                   /index.html   404!
+/APP_STORE_LAUNCH_GUIDE.md   /index.html   404!
+/IPHONE_APP_STORE_STEPS.md   /index.html   404!
+/package.json                /index.html   404!
+/package-lock.json           /index.html   404!
+/capacitor.config.json       /index.html   404!
+
+# This one is more sensitive than the rest of this block, not less: a live record of
+# security and privacy findings, several still open. Added in the same change that added
+# the file itself -- never a separate step, and never remove this rule while the file
+# exists.
+/LAUNCH_READINESS_AUDIT.md   /index.html   404!

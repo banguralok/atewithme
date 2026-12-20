@@ -1,0 +1,113 @@
+<!--
+  photo-finds.html
+  "Find meals in my photos" (Android and iPhone apps only): explains what will happen, asks Android for access to the photo library, looks for
+  photos of food ON THE PHONE (no AI service, nothing uploaded), groups them into meals and, for the meals the person picks, starts a
+  draft with the photos, the date and the place. Logic in photo-finds.js and food-photos.js; the native side is
+  android/app/src/main/java/com/alokbangur/atewithme/FoodPhotosPlugin.java.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
+<title>Find meals in my photos — 8w/me</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css?v=24">
+</head>
+<body>
+
+<header class="nav" id="site-header"></header>
+
+<main class="wizard">
+  <div class="wizard-card" style="margin-top: 40px;">
+    <p class="wizard-kicker">from your photos</p>
+    <h1>📸 Find meals in my photos</h1>
+
+    <div id="pf-unsupported" hidden>
+      <p class="wizard-help" id="pf-unsupported-text">This works in the 8w/me app on Android and iPhone, where it can look through the photos on your phone. On the website you can add photos to any entry yourself.</p>
+      <p class="wizard-help" id="pf-paused-text" hidden>Finding meals in your photos is paused for now while we improve how it recognises food. You can still add photos to any entry yourself.</p>
+      <div class="pf-actions"><a class="btn btn-back" href="entries.html">Back to my journal</a></div>
+    </div>
+
+    <div id="pf-intro" hidden>
+      <p class="wizard-help">8w/me can look through the photos on this phone for pictures of food and start a draft for each meal, so you only add the details.</p>
+      <ol class="pf-steps">
+        <li>Your phone will ask whether 8w/me may see your photos. You can say no, or share only some photos.</li>
+        <li>The looking happens <strong>on your phone</strong>. Nothing is sent anywhere while it looks, and no AI service is used.</li>
+        <li>You see what it found and tick the meals you want. Only those photos are added, and only to your own journal.</li>
+        <li>If your photos have a date and a place, the draft uses them. You can turn the permission off in your phone's settings at any time.</li>
+      </ol>
+      <p class="upload-status" id="pf-intro-note" role="status"></p>
+      <div class="pf-actions">
+        <button type="button" class="btn" id="pf-start">Allow and look</button>
+        <a class="btn btn-back" href="entries.html">Not now</a>
+      </div>
+    </div>
+
+    <div id="pf-scan" hidden>
+      <p class="wizard-help" id="pf-scan-text">Looking through your photos on this phone…</p>
+      <div class="pf-bar" aria-hidden="true"><span id="pf-bar-fill"></span></div>
+      <div class="pf-actions"><button type="button" class="btn btn-back" id="pf-stop">Stop</button></div>
+    </div>
+
+    <div id="pf-results" hidden>
+      <p class="wizard-help" id="pf-results-text"></p>
+      <p class="upload-status" id="pf-results-note" role="status"></p>
+      <div id="pf-meals"></div>
+      <div class="pf-actions">
+        <button type="button" class="btn" id="pf-create">Start drafts</button>
+        <a class="btn btn-back" href="entries.html">Cancel</a>
+      </div>
+      <p class="field-sublabel">Is one missing? <button type="button" class="toggle-link" id="pf-manual-results" style="margin:0">Choose photos myself</button></p>
+    </div>
+
+    <div id="pf-done" hidden>
+      <p class="wizard-help" id="pf-done-text"></p>
+      <div class="pf-actions">
+        <a class="btn" href="entries.html">Open my journal</a>
+        <button type="button" class="btn btn-back" id="pf-again" hidden>Look for more</button>
+      </div>
+      <p class="field-sublabel">Missed a photo of a meal? Pick it yourself from your photo library, or have 8w/me look again through everything, including photos you left out before.</p>
+      <div class="pf-actions">
+        <button type="button" class="btn btn-back" id="pf-manual">Choose photos myself</button>
+        <button type="button" class="btn btn-back" id="pf-everything">Look again at all my photos</button>
+      </div>
+    </div>
+    <input type="file" id="pf-manual-input" accept="image/*" multiple hidden aria-label="Choose photos from your photo library">
+  </div>
+</main>
+
+<footer class="footer" id="site-footer"></footer>
+
+<script src="js/vendor/supabase-js-2.118.0.js" integrity="sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp"></script>
+<script src="js/escape.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/error-report.js"></script>
+<script src="js/write-retry.js?v=1"></script>
+<script src="js/vendor/capacitor-splash-screen.js"></script>
+<script src="js/splash.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/idle-timeout.js"></script>
+<script src="js/engagement.js"></script>
+<script src="js/icons.js?v=3"></script>
+<script src="js/partials.js?v=7"></script>
+<script src="js/platform.js"></script>
+<script src="js/track.js?v=1"></script>
+<script src="js/storage.js?v=16"></script>
+<script src="js/labels.js?v=5"></script>
+<script src="js/profile.js?v=5"></script>
+<script src="js/photo-meta.js"></script>
+<script src="js/food-photos.js"></script>
+<script src="js/photo-finds.js"></script>
+</body>
+</html>

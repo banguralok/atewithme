@@ -1,0 +1,82 @@
+<!--
+  accessibility.html
+  Public. What has been done for accessibility, what is known to fall short, and how to report a problem (audit 10.21).
+  tests/help-and-deletion-pages.test.mjs pins its claims to the code and the tests.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
+<title>Accessibility — 8w/me</title>
+<meta name="description" content="What we have done for accessibility in 8w/me, what we know still falls short, and how to tell us.">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css?v=24">
+</head>
+<body>
+
+<header class="nav" id="site-header"></header>
+
+<main class="legal-page">
+  <p class="eyebrow">for everyone</p>
+  <h1>Accessibility</h1>
+  <p class="legal-meta">Last updated: October 22, 2026</p>
+
+  <p>We want 8w/me to be usable by as many people as possible, including people who use a screen reader, a keyboard, a magnifier or large
+  text, or who find small targets hard to tap. We aim for the Web Content Accessibility Guidelines (WCAG) 2.2, level AA. We have not had
+  an outside audit yet, so this page says what we have done and checked ourselves, and where we know the app falls short.</p>
+
+  <h2 id="done">What we have done and check</h2>
+  <ul>
+    <li><strong>Every form field has a name</strong> a screen reader can announce, not only a hint inside the box. A test fails if a page adds a field without one.</li>
+    <li><strong>Images say what they are</strong> or are marked as decoration. Buttons and links that show only an icon have a name.</li>
+    <li><strong>Pages have a language, a title and one main heading</strong>, and headings follow the outline.</li>
+    <li><strong>You can zoom.</strong> We never switch off pinch-zoom or text scaling, and the pages work from a phone’s width up to a wide desktop screen without sideways scrolling.</li>
+    <li><strong>Small links and quiet buttons have a touch area of at least 44 pixels</strong> without changing how they look.</li>
+    <li><strong>Colours:</strong> the text on every page we checked meets the AA contrast ratio, in the dark and the light theme. The app follows your device’s light or dark setting, and you can switch it on any page.</li>
+    <li><strong>Motion:</strong> we follow your device’s “reduce motion” setting.</li>
+    <li><strong>Keyboard:</strong> links and buttons can be reached and used with the keyboard, and nothing forces a tab order of its own.</li>
+  </ul>
+  <p>These are checked by automated tests and by a script that opens every page at phone, tablet and desktop width and looks for the faults a
+  machine can see. A machine cannot see everything, so this is a floor, not a guarantee.</p>
+
+  <h2 id="gaps">What we know falls short</h2>
+  <ul>
+    <li><strong>The food graph and the calendar of days</strong> (on the Stats and Patterns pages) are pictures built from many small parts. People who cannot see them get a text list of the same information below the graph, but the calendar’s small squares are closer together than we would like for a finger.</li>
+    <li><strong>Voice entry</strong> depends on your phone’s or browser’s speech feature, which we do not control.</li>
+    <li><strong>Photos you add</strong> have a caption box but no required description, so pictures other people share with you may not be described.</li>
+    <li><strong>We have not tested with every screen reader and phone.</strong> We expect problems we have not found.</li>
+    <li>The app is in English only.</li>
+  </ul>
+
+  <h2 id="tell-us">Tell us</h2>
+  <p>If something does not work for you, <a href="contact.html">write to us</a> and say what you were trying to do, what happened and which phone or
+  browser you use. We aim to reply within 3 days, and we will tell you what we can do and when.</p>
+</main>
+</main>
+</main>
+
+<footer class="footer" id="site-footer"></footer>
+
+<script src="js/vendor/supabase-js-2.118.0.js" integrity="sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp"></script>
+<script src="js/escape.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/error-report.js"></script>
+<script src="js/write-retry.js?v=1"></script>
+<script src="js/vendor/capacitor-splash-screen.js"></script>
+<script src="js/splash.js"></script>
+<script src="js/icons.js?v=3"></script>
+<script src="js/partials.js?v=7"></script>
+<script src="js/profile.js?v=5"></script>
+</body>
+</html>

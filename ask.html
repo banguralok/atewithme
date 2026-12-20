@@ -1,17 +1,27 @@
+<!--
+  ask.html
+  "Ask Your Journal": AI chat over the user's own entries (favourites, patterns, who
+  cooked what), which can also draft a new entry from a "Log..." message. Logic in
+  ask.js and ai.js.
+-->
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Ask Your Journal — Bite Book</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍜</text></svg>">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
+<title>Ask Your Journal — 8w/me</title>
+<link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#ff8a4c">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=2">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css?v=24">
 </head>
 <body>
 
@@ -21,19 +31,20 @@
   <div class="wizard-card" style="margin-top: 40px;">
     <p class="wizard-kicker">just ask</p>
     <h1>🗣️ Ask Your Journal</h1>
-    <p class="wizard-help">Ask anything about what you've logged — favorites, patterns, who cooked what, when.</p>
+    <p class="wizard-help">Ask anything about what you've logged — favorites, patterns, who cooked what, when. Or start with "Log..." to draft a new entry right here.</p>
 
     <div class="chat-examples" id="chat-examples">
       <button type="button" class="chat-example-chip" data-q="What's my highest-rated dish?">What's my highest-rated dish?</button>
       <button type="button" class="chat-example-chip" data-q="How often does mom cook for me?">How often does mom cook for me?</button>
       <button type="button" class="chat-example-chip" data-q="What have I eaten this month?">What have I eaten this month?</button>
       <button type="button" class="chat-example-chip" data-q="What's my most common cuisine?">What's my most common cuisine?</button>
+      <button type="button" class="chat-example-chip" data-q="Log that I had pasta with Priya tonight">Log that I had pasta with Priya tonight</button>
     </div>
 
     <div class="chat-log" id="chat-log"></div>
 
     <div class="chat-input-row">
-      <input type="text" id="chat-input" class="text-input" placeholder="Ask something about your food journal..." autocomplete="off">
+      <input aria-label="Ask a question about your food journal" type="text" id="chat-input" class="text-input" placeholder="Ask something about your food journal..." autocomplete="off">
       <button type="button" class="btn btn-primary" id="chat-send-btn" disabled>Ask</button>
     </div>
   </div>
@@ -41,12 +52,25 @@
 
 <footer class="footer" id="site-footer"></footer>
 
-<script src="js/partials.js?v=2"></script>
-<script src="js/storage.js?v=2"></script>
-<script src="js/labels.js?v=2"></script>
-<script src="js/profile.js?v=2"></script>
-<script src="js/settings.js?v=2"></script>
-<script src="js/ai.js?v=2"></script>
-<script src="js/ask.js"></script>
+<script src="js/vendor/supabase-js-2.118.0.js" integrity="sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp"></script>
+<script src="js/escape.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/error-report.js"></script>
+<script src="js/write-retry.js?v=1"></script>
+<script src="js/vendor/capacitor-splash-screen.js"></script>
+<script src="js/splash.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/idle-timeout.js"></script>
+<script src="js/engagement.js"></script>
+<script src="js/icons.js?v=3"></script>
+<script src="js/partials.js?v=7"></script>
+<script src="js/platform.js"></script>
+<script src="js/track.js?v=1"></script>
+<script src="js/storage.js?v=16"></script>
+<script src="js/labels.js?v=5"></script>
+<script src="js/profile.js?v=5"></script>
+<script src="js/ai.js?v=6"></script>
+<script src="js/search.js?v=2"></script>
+<script src="js/ask.js?v=1"></script>
 </body>
 </html>

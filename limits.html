@@ -1,0 +1,100 @@
+<!--
+  limits.html
+  Admin-only: how fast one person may go, and how long things wait. Every kind of write that could be flooded
+  (entries, reactions, shares to one person, new people reached, reports, want-to-try items, trips, place notes,
+  usage events, AI requests) has a per-hour and/or per-day number here that the admin can change, switch off or
+  reset; two more settings say how many days an invitation and an unanswered share stay usable. The numbers are
+  enforced in the database (migrations 035 and 037), so this page only edits them. Logic in limits.js.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
+<title>Rate limits — 8w/me</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css?v=24">
+</head>
+<body>
+
+<header class="nav" id="site-header"></header>
+
+<main class="entries-page">
+  <a href="insights.html" class="back-link"><span data-icon="chev-right" style="rotate:180deg"></span> Insights</a>
+
+  <div class="entries-header">
+    <p class="eyebrow">how fast one person may go</p>
+    <h1>Rate limits</h1>
+    <p class="section-sub" style="margin: 12px 0 0;">The most one person can do in an hour or a day, per kind of action, and how long an unopened invitation or an unanswered share stays usable. Nobody sees these numbers but you; a person who goes over is asked to wait.</p>
+  </div>
+
+  <div id="limits-loading" class="empty-state">
+    <div class="empty-state-icon"><span data-icon="hourglass" data-icon-class="icn-lg"></span></div>
+    <h3>Loading…</h3>
+  </div>
+
+  <div id="admin-code-step" class="empty-state" style="display: none;">
+    <div class="empty-state-icon"><span data-icon="lock" data-icon-class="icn-lg"></span></div>
+    <h3>One more step</h3>
+    <p>The admin screens need the code from your authenticator app.</p>
+    <div id="admin-code-host"></div>
+  </div>
+
+  <div id="limits-denied" class="empty-state" style="display: none;">
+    <div class="empty-state-icon"><span data-icon="lock" data-icon-class="icn-lg"></span></div>
+    <h3>Not your page</h3>
+    <p>Rate limits are only visible to an 8w/me admin.</p>
+    <a href="entries.html" class="btn btn-primary">Back to My Entries</a>
+  </div>
+
+  <div id="limits-body" style="display: none;">
+    <p class="section-sub">Change a number and press Save on its row. It takes effect at once for everyone. “Busiest” is the most any one person has done this hour and today, so you can see how close the real use is to a limit. <strong>Reset</strong> puts the original numbers back. Switching a limit off removes it until you switch it on again.</p>
+    <div class="insights-table-wrap" tabindex="0"><table class="insights-table limits-table" id="limits-table"></table></div>
+
+    <h2 class="insights-heading">How long things wait</h2>
+    <p class="section-sub">An invitation that nobody opens, and a shared entry that nobody answers, stop working after this many days (7 to 3,650). A shared entry is then removed from the person's bell without telling the sender, and can be shared again; an expired invitation tells the person who follows it that it has expired. Entries someone has accepted never expire. A change applies at once to everything already waiting, and a clean-up runs every night. Untick <strong>Expires</strong> and nothing expires.</p>
+    <div class="insights-table-wrap" tabindex="0"><table class="insights-table limits-table limits-expiry-table" id="limits-expiry-table"></table></div>
+    <p class="upload-status" id="limits-status" role="status" aria-live="polite"></p>
+
+    <h2 class="insights-heading">Recent changes</h2>
+    <p class="section-sub">Who changed what, newest first.</p>
+    <div class="insights-table-wrap" tabindex="0"><table class="insights-table" id="limits-changes"></table></div>
+
+    <p class="upload-status" id="limits-error"></p>
+  </div>
+</main>
+
+<footer class="footer" id="site-footer"></footer>
+
+<script src="js/vendor/supabase-js-2.118.0.js" integrity="sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp"></script>
+<script src="js/escape.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/error-report.js"></script>
+<script src="js/write-retry.js?v=1"></script>
+<script src="js/vendor/capacitor-splash-screen.js"></script>
+<script src="js/splash.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/idle-timeout.js"></script>
+<script src="js/engagement.js"></script>
+<script src="js/icons.js?v=3"></script>
+<script src="js/partials.js?v=7"></script>
+<script src="js/platform.js"></script>
+<script src="js/track.js?v=1"></script>
+<script src="js/profile.js?v=5"></script>
+<script src="js/storage.js?v=16"></script>
+<script src="js/labels.js?v=5"></script>
+<script src="js/search.js?v=2"></script>
+<script src="js/second-factor.js"></script>
+<script src="js/limits.js?v=1"></script>
+</body>
+</html>

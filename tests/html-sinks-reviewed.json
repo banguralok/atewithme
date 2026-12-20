@@ -1,0 +1,163 @@
+{
+  "capture.js#locate#btn.innerHTML": {
+    "reason": "Puts back the button's own earlier markup (original = btn.innerHTML read just before it was replaced by plain text); no outside text. Re-read 2026-12-12 after the function gained an early return for build 1 of the iPhone app; those lines are unchanged.",
+    "hashes": [
+      "cf0a99ec0d4f",
+      "9cf9317367c3",
+      "8285f1145f90",
+      "ebdee8f27bad",
+      "e89b2c9ac6b8"
+    ]
+  },
+  "dedupe.js#(callback)#counts[n]": {
+    "reason": "A number counted or computed in code (never text a person typed).",
+    "hashes": [
+      "ef9e1f77cb45"
+    ]
+  },
+  "entries-list.js#(callback)#n": {
+    "reason": "A number counted or computed in code (never text a person typed).",
+    "hashes": [
+      "ef98e2549662"
+    ]
+  },
+  "entries-list.js#(callback)#yearsAgo": {
+    "reason": "A number counted or computed in code (never text a person typed).",
+    "hashes": [
+      "a1f00bf96940",
+      "1bca58fdc01f"
+    ]
+  },
+  "entry-view.js#(callback)#shareBtn.innerHTML": {
+    "reason": "Puts back the button's own markup that the same function saved a moment earlier (const x = btn.innerHTML).",
+    "hashes": [
+      "84fffea8f0f3"
+    ]
+  },
+  "graph-view.js#(callback)#ed.w": {
+    "reason": "A number counted or computed in code (never text a person typed).",
+    "hashes": [
+      "25eb0eb34c8c"
+    ]
+  },
+  "graph-view.js#(callback)#n.count": {
+    "reason": "A number counted or computed in code (never text a person typed).",
+    "hashes": [
+      "8f901e692a08"
+    ]
+  },
+  "graph-view.js#(callback)#t.innerHTML": {
+    "reason": "Puts back the button's own markup that the same function saved a moment earlier (const x = btn.innerHTML).",
+    "hashes": [
+      "813899f319ab",
+      "11f1b5cfc851"
+    ]
+  },
+  "graph-view.js#defaultPanel#T.connections": {
+    "reason": "A number counted or computed in code (never text a person typed).",
+    "hashes": [
+      "196f707e1e3c",
+      "7f01ae115c2b"
+    ]
+  },
+  "graph-view.js#defaultPanel#T.entries": {
+    "reason": "A number counted or computed in code (never text a person typed).",
+    "hashes": [
+      "196f707e1e3c",
+      "7f01ae115c2b"
+    ]
+  },
+  "graph-view.js#defaultPanel#T.links": {
+    "reason": "A number counted or computed in code (never text a person typed).",
+    "hashes": [
+      "196f707e1e3c",
+      "7f01ae115c2b"
+    ]
+  },
+  "graph-view.js#matchHtml#m.pct": {
+    "reason": "A number counted or computed in code (never text a person typed).",
+    "hashes": [
+      "461e4641b2d4",
+      "08f10d546bcb"
+    ]
+  },
+  "graph-view.js#renderChrome#L.toNext": {
+    "reason": "A number counted or computed in code (never text a person typed).",
+    "hashes": [
+      "c0f79fc26d6f",
+      "c4da6d4d26bc"
+    ]
+  },
+  "insights.js#(callback)#it.href": {
+    "reason": "href is one of the two constants '#safety' or '#accounts' set by describeAttention in the same file, never text from the database; the count and label next to it go through escapeHtml. Read 2026-12-06.",
+    "hashes": [
+      "b34a31a65d3e"
+    ]
+  },
+  "insights.js#fetchPage#rows.map(rowHtml)": {
+    "reason": "Finished <tr> rows from the three row builders handed to serverPager: personRowHtml (name and every cell through escapeHtml; badges are fixed words), the reports row (ids, date, reason, both names and note through escapeHtml; the two buttons are fixed markup), and the audit row (every cell through escapeHtml). Read 2026-12-06.",
+    "hashes": [
+      "dae66645d309"
+    ]
+  },
+  "menu-lookup.js#(callback)#btn.innerHTML": {
+    "reason": "Puts back the button's own markup that the same function saved a moment earlier (const x = btn.innerHTML).",
+    "hashes": [
+      "5c742cb384e7"
+    ]
+  },
+  "patterns.js#(callback)#c.count": {
+    "reason": "A number counted or computed in code (never text a person typed).",
+    "hashes": [
+      "ed4db3a34788"
+    ]
+  },
+  "patterns.js#(callback)#row.count": {
+    "reason": "A number counted or computed in code (never text a person typed).",
+    "hashes": [
+      "d7ee5395dd37"
+    ]
+  },
+  "ranking.js#(callback)#p.count": {
+    "reason": "A number counted or computed in code (never text a person typed).",
+    "hashes": [
+      "a32ee296a0a9"
+    ]
+  },
+  "reactions.js#(callback)#n": {
+    "reason": "A number counted or computed in code (never text a person typed).",
+    "hashes": [
+      "06a1a4f02a85"
+    ]
+  },
+  "stats.js#(callback)#count": {
+    "reason": "A number counted or computed in code (never text a person typed).",
+    "hashes": [
+      "65c4b27a8d27"
+    ]
+  },
+  "stats.js#(callback)#s": {
+    "reason": "A sentence from buildFoodStoryNarrative (js/stats.js): every piece a person typed is escaped inside it; tests/narrative-escape.test.mjs proves it with hostile input.",
+    "hashes": [
+      "3f73621c5935"
+    ]
+  },
+  "trip-view.js#(callback)#shareTripBtn.innerHTML": {
+    "reason": "Puts back the button's own markup that the same function saved a moment earlier (const x = btn.innerHTML).",
+    "hashes": [
+      "6aabe3c1eb2f"
+    ]
+  },
+  "year-review.js#(callback)#shareBtn.innerHTML": {
+    "reason": "Puts back the button's own markup that the same function saved a moment earlier (const x = btn.innerHTML).",
+    "hashes": [
+      "4321e3eb0c79"
+    ]
+  },
+  "year-review.js#renderBanner#stats.meals": {
+    "reason": "A number counted or computed in code (never text a person typed).",
+    "hashes": [
+      "c346081505e4"
+    ]
+  }
+}

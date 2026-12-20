@@ -1,0 +1,282 @@
+[
+ {
+  "name": "accept_legal_terms",
+  "args": "p_version text, p_age_confirmed boolean, p_terms_agreed boolean",
+  "anon": false
+ },
+ {
+  "name": "accept_share",
+  "args": "p_entry uuid, p_always boolean",
+  "anon": false
+ },
+ {
+  "name": "admin_abuse_signals",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_attention_counts",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_audit_page",
+  "args": "p_after_at timestamptz, p_after_id bigint, p_limit integer",
+  "anon": false
+ },
+ {
+  "name": "admin_block_email_domain",
+  "args": "p_domain text, p_note text",
+  "anon": false
+ },
+ {
+  "name": "admin_funnel",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_last_job_runs",
+  "args": "p_job text",
+  "anon": false
+ },
+ {
+  "name": "admin_list_audit_log",
+  "args": "p_limit integer",
+  "anon": false
+ },
+ {
+  "name": "admin_list_blocked_domains",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_list_rate_limits",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_list_reports",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_list_roles",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_overview",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_pages",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_people",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_people_page",
+  "args": "p_after_created timestamptz, p_after_id uuid, p_q text, p_limit integer",
+  "anon": false
+ },
+ {
+  "name": "admin_rate_limit_changes",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_reports_page",
+  "args": "p_after_open boolean, p_after_at timestamptz, p_after_id uuid, p_limit integer",
+  "anon": false
+ },
+ {
+  "name": "admin_reset_rate_limit",
+  "args": "p_key text",
+  "anon": false
+ },
+ {
+  "name": "admin_resolve_report",
+  "args": "p_id uuid, p_action text, p_note text",
+  "anon": false
+ },
+ {
+  "name": "admin_retention",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_second_factor_state",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_set_expiry",
+  "args": "p_key text, p_days integer, p_enabled boolean",
+  "anon": false
+ },
+ {
+  "name": "admin_set_rate_limit",
+  "args": "p_key text, p_per_hour integer, p_per_day integer, p_new_account_per_day integer, p_enabled boolean",
+  "anon": false
+ },
+ {
+  "name": "admin_set_role",
+  "args": "target_user uuid, new_role text",
+  "anon": false
+ },
+ {
+  "name": "admin_set_second_factor_required",
+  "args": "p_on boolean",
+  "anon": false
+ },
+ {
+  "name": "admin_sharing",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_top_loggers",
+  "args": "p_from date, p_to date, p_limit integer",
+  "anon": false
+ },
+ {
+  "name": "admin_unblock_email_domain",
+  "args": "p_domain text",
+  "anon": false
+ },
+ {
+  "name": "admin_weekly",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "admin_weekly_recent",
+  "args": "p_weeks integer",
+  "anon": false
+ },
+ {
+  "name": "ai_give_back_slot",
+  "args": "p_user uuid, p_day date",
+  "anon": false
+ },
+ {
+  "name": "ai_take_slot",
+  "args": "p_limit integer",
+  "anon": false
+ },
+ {
+  "name": "bb_can_see_person",
+  "args": "p_id uuid",
+  "anon": false
+ },
+ {
+  "name": "bb_coords_ok",
+  "args": "c jsonb",
+  "anon": true
+ },
+ {
+  "name": "bb_is_admin",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "bb_is_blocked_by",
+  "args": "p_blocker uuid",
+  "anon": false
+ },
+ {
+  "name": "bb_json_array_ok",
+  "args": "j jsonb, max_items integer, max_bytes integer",
+  "anon": true
+ },
+ {
+  "name": "bb_my_access",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "bb_norm_place",
+  "args": "p text",
+  "anon": false
+ },
+ {
+  "name": "bb_owns_entry",
+  "args": "p_entry uuid",
+  "anon": false
+ },
+ {
+  "name": "bb_photos_within_cap",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "bb_places_alike",
+  "args": "a text, b text",
+  "anon": false
+ },
+ {
+  "name": "bb_recommend_places",
+  "args": "target_city text",
+  "anon": false
+ },
+ {
+  "name": "bb_text_array_ok",
+  "args": "a text[], max_items integer, max_len integer",
+  "anon": true
+ },
+ {
+  "name": "bb_visible_people",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "block_user",
+  "args": "p_user uuid, p_kind text",
+  "anon": false
+ },
+ {
+  "name": "claim_pending_invites",
+  "args": "p_invite_id uuid",
+  "anon": false
+ },
+ {
+  "name": "current_legal_min_age",
+  "args": "",
+  "anon": true
+ },
+ {
+  "name": "current_legal_version",
+  "args": "",
+  "anon": true
+ },
+ {
+  "name": "decline_share",
+  "args": "p_entry uuid, p_block boolean",
+  "anon": false
+ },
+ {
+  "name": "journal_digest",
+  "args": "",
+  "anon": false
+ },
+ {
+  "name": "report_client_error",
+  "args": "p_page text, p_source text, p_message text, p_kind text, p_platform text",
+  "anon": false
+ },
+ {
+  "name": "report_possible_duplicate",
+  "args": "p_my_entry_id uuid, p_other_owner_id uuid, p_other_entry_id uuid, p_type text, p_message text",
+  "anon": false
+ },
+ {
+  "name": "resolve_duplicate_by_removing_mine",
+  "args": "p_my_entry_id uuid, p_keep_entry_id uuid, p_grant_share boolean",
+  "anon": false
+ }
+]

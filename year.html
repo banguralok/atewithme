@@ -1,0 +1,86 @@
+<!--
+  year.html
+  "Your Year in Food": a year-in-review for a chosen year, with streaks and highlights.
+  Logic in year-review.js and streak.js.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
+<title>Your Year in Food — 8w/me</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css?v=24">
+</head>
+<body>
+
+<header class="nav" id="site-header"></header>
+
+<main class="entries-page">
+  <a href="entries.html" class="back-link"><span data-icon="chev-right" style="rotate:180deg"></span> My entries</a>
+
+  <div class="entries-header">
+    <p class="eyebrow">a year of eating</p>
+    <h1 id="year-heading">Your year in food</h1>
+  </div>
+
+  <div class="chip-grid" id="year-picker" style="justify-content: center; margin-bottom: 18px;"></div>
+
+  <div id="year-empty" class="empty-state" style="display: none;">
+    <div class="empty-state-icon"><span data-icon="calendar" data-icon-class="icn-lg"></span></div>
+    <h3>Nothing logged that year</h3>
+    <p>Pick another year above, or go and eat something memorable.</p>
+    <a href="entry.html" class="btn btn-primary"><span data-icon="plus"></span> Log a meal</a>
+  </div>
+
+  <div id="year-body" style="display: none;">
+    <div id="year-photos" class="year-photo-strip"></div>
+
+    <div id="year-tiles" class="stat-tiles"></div>
+
+    <div id="year-highlights" class="on-this-day" style="display: flex; margin-top: 26px;"></div>
+
+    <div class="entries-actions-row" style="margin-top: 26px;">
+      <button type="button" class="link-pill" id="year-share-btn"><span data-icon="share"></span> Share My Year</button>
+      <a href="stats.html" class="link-pill"><span data-icon="chart"></span> Your Food Story</a>
+      <a href="ranking.html" class="link-pill"><span data-icon="trophy"></span> Rankings</a>
+    </div>
+  </div>
+</main>
+
+<footer class="footer" id="site-footer"></footer>
+
+<script src="js/vendor/supabase-js-2.118.0.js" integrity="sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp"></script>
+<script src="js/escape.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/error-report.js"></script>
+<script src="js/write-retry.js?v=1"></script>
+<script src="js/vendor/capacitor-splash-screen.js"></script>
+<script src="js/splash.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/idle-timeout.js"></script>
+<script src="js/engagement.js"></script>
+<script src="js/icons.js?v=3"></script>
+<script src="js/partials.js?v=7"></script>
+<script src="js/platform.js"></script>
+<script src="js/track.js?v=1"></script>
+<script src="js/profile.js?v=5"></script>
+<script src="js/geo.js?v=6"></script>
+<script src="js/storage.js?v=16"></script>
+<script src="js/labels.js?v=5"></script>
+<script src="js/share-card.js?v=4"></script>
+<script src="js/streak.js?v=2"></script>
+<script src="js/search.js?v=2"></script>
+<script src="js/year-review.js?v=3"></script>
+</body>
+</html>

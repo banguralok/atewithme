@@ -1,0 +1,25 @@
+# Free Supabase projects are paused after a week of low activity (documented).
+# One trivial query a day keeps the beta project awake for the CI database check.
+name: Keep beta awake
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make sure psql is available
+        run: command -v psql >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+      - name: Query the beta project
+        env:
+          BETA_DB_PASSWORD: ${{ secrets.BETA_DB_PASSWORD }}
+          BETA_DB_URL: ${{ secrets.BETA_DB_URL }}   # optional fallback
+        run: bash supabase/ci/beta_check.sh --ping

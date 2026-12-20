@@ -1,0 +1,91 @@
+<!--
+  contact.html
+  Public. Who runs 8w/me and how to reach us: support and feedback, reporting abuse, privacy and data requests,
+  copyright complaints, security problems and complaints to the Grievance Officer. The one email address is
+  repeated on the Privacy Policy and the Terms (tests/legal-pages.test.mjs keeps the three in step); when the
+  address moves to the atewithme.com domain, change it in those three pages, the login-page line and the test.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
+<title>Contact — 8w/me</title>
+<meta name="description" content="Who runs 8w/me and how to reach us: support, reports, privacy requests, copyright and security.">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css?v=24">
+</head>
+<body>
+
+<header class="nav" id="site-header"></header>
+
+<main class="legal-page">
+  <p class="eyebrow">who we are, and how to reach us</p>
+  <h1>Contact</h1>
+  <p class="legal-meta">Last updated: December 6, 2026</p>
+
+  <div class="legal-card">
+    <h2>Who runs 8w/me</h2>
+    <p><strong>ATEWITHME</strong><br>New Jersey, United States</p>
+    <p><strong>Contact person and Grievance Officer:</strong> Alok Bangur<br>Email: <a href="mailto:hello@atewithme.com">hello@atewithme.com</a></p>
+    <p>One person runs 8w/me, so please be patient with us. This address may change as the service grows; this page always shows the current one.</p>
+  </div>
+
+  <h2 id="support">Questions, problems and feedback</h2>
+  <p>Write to the address above. Tell us what you were doing and what you expected; a screenshot helps (please hide anything private). We read everything and aim to reply within 3 days.</p>
+
+  <p>If something in the app is hard to use because of how you see, hear, move or read, tell us the same way; what we have done and where we know we fall short is in the <a href="accessibility.html">accessibility statement</a>.</p>
+
+  <h2 id="abuse">Reporting abuse or something you do not want</h2>
+  <ul>
+    <li><strong>Fastest:</strong> in the app, hide, mute, block or report the person from the entry or the request in your notifications. Blocking is private; the other person is not told.</li>
+    <li><strong>By email:</strong> say who or what, where you saw it (the entry or the person’s display name) and why it is a problem. We review reports usually within 3 days and may remove content or suspend accounts. If someone is in danger, contact your local emergency services first.</li>
+  </ul>
+
+  <h2 id="privacy">Privacy and data requests</h2>
+  <p>To get a copy of your information, correct it, delete it, or ask us anything about how it is used, email us from the address on your account (that helps us confirm it is you). We answer within 30 days. You can also export your journal and delete your account yourself in the app. Details are in the <a href="privacy.html">Privacy Policy</a>.</p>
+
+  <h2 id="grievance">Complaints to the Grievance Officer</h2>
+  <p>If you are unhappy with how we handled a report, a request or your data, write to the Grievance Officer at the address above with “Grievance” in the subject. We acknowledge it within 3 days and aim to resolve it within 15 days.</p>
+
+  <h2 id="copyright">Copyright complaints</h2>
+  <p>Email the contact person above with the details listed in section 8 of the <a href="terms.html#copyright">Terms</a>: the work, where it appears, your contact details, the good-faith and accuracy statements and your signature.</p>
+
+  <h2 id="security">Reporting a security problem</h2>
+  <p>If you think you have found a way to see or change someone else’s data, or to break the service, please email us with “Security” in the subject and the steps to reproduce it. Please do not access other people’s data beyond what is needed to show the problem, and give us a reasonable time to fix it before telling anyone else. We reply within 3 days and will not take action against good-faith research that follows these rules.</p>
+
+  <h2 id="credits">Credits and open-source notices</h2>
+  <p>8w/me stands on other people’s work. What we use, and under what terms:</p>
+  <ul>
+    <li><strong>Places and maps.</strong> Place names, addresses and map positions come from Apple Maps (on Apple devices), Google Maps (on Android and other devices) and OpenStreetMap, through its Nominatim lookup service. Place data from Google is © Google. Map data is © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, available under the Open Database Licence (ODbL).</li>
+    <li><strong>Typefaces.</strong> Sora, Geist and Geist Mono, used under the <a href="https://openfontlicense.org" target="_blank" rel="noopener">SIL Open Font License 1.1</a>. Our note on them is in <a href="fonts/LICENSES.md">fonts/LICENSES.md</a>.</li>
+    <li><strong>Code.</strong> The <a href="https://github.com/supabase/supabase-js" target="_blank" rel="noopener">Supabase JavaScript client</a> and a copy of the <a href="https://github.com/ionic-team/capacitor-plugins" target="_blank" rel="noopener">Capacitor splash-screen helper</a>, both served from this site and used under the MIT licence. Their licence texts are published with the projects.</li>
+    <li><strong>Photo conversion.</strong> <a href="https://github.com/alexcorvi/heic2any" target="_blank" rel="noopener">heic2any</a> (MIT licence), loaded from the jsDelivr network on the new-entry page to turn iPhone HEIC photos into JPEG on your own device. It contains a compiled copy of the <a href="https://github.com/strukturag/libheif" target="_blank" rel="noopener">libheif</a> decoder, which is available under the GNU Lesser General Public Licence; its source is published at that link.</li>
+  </ul>
+  <p>The icons and the logo are our own. If you think we have missed a credit, please write to us at the address above.</p>
+</main>
+
+<footer class="footer" id="site-footer"></footer>
+
+<script src="js/vendor/supabase-js-2.118.0.js" integrity="sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp"></script>
+<script src="js/escape.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/error-report.js"></script>
+<script src="js/write-retry.js?v=1"></script>
+<script src="js/vendor/capacitor-splash-screen.js"></script>
+<script src="js/splash.js"></script>
+<script src="js/icons.js?v=3"></script>
+<script src="js/partials.js?v=7"></script>
+<script src="js/profile.js?v=5"></script>
+</body>
+</html>

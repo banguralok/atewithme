@@ -1,0 +1,85 @@
+<!--
+  notifications.html
+  Notifications list: reactions, meals shared with the user, nudges and possible
+  duplicates, kept 30 days then archived. Logic in notifications.js.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<script>(function(){var d=document.documentElement,m=document.querySelector('meta[name="color-scheme"]'),s=null;try{s=localStorage.getItem('atewithme:theme')}catch(e){}var q=matchMedia('(prefers-color-scheme: dark)');function a(){var p=(s==='light'||s==='dark')?s:null;if(p){d.dataset.pin=p;m.content=p}else{delete d.dataset.pin;m.content='light dark'}d.dataset.theme=p||(q.matches?'dark':'light')}a();if(q.addEventListener)q.addEventListener('change',a)})();</script>
+<style>@media (prefers-reduced-motion: no-preference){@view-transition{navigation:auto}}</style>
+<title>Notifications — 8w/me</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/style.css?v=24">
+</head>
+<body>
+
+<header class="nav" id="site-header"></header>
+
+<main class="entries-page">
+  <a href="entries.html" class="back-link"><span data-icon="chev-right" style="rotate:180deg"></span> My entries</a>
+
+  <div class="entries-header">
+    <p class="eyebrow">heads up</p>
+    <h1>🔔 Notifications</h1>
+    <p class="section-sub" style="margin: 12px 0 0;">Reactions to your meals, meals shared with you, a nudge now and then, and the odd possible duplicate. Kept for 30 days — read or not — so you can come back to them, then moved to the archive.</p>
+  </div>
+
+  <div class="notif-toolbar" id="notif-toolbar" hidden>
+    <div class="seg" role="group" aria-label="Show">
+      <button type="button" data-filter="all" aria-pressed="true">All</button>
+      <button type="button" data-filter="unread" aria-pressed="false">Unread <span class="chip-tag" id="notif-unread-count"></span></button>
+    </div>
+    <button type="button" class="link-pill" id="notif-mark-all" hidden>Mark all as read</button>
+  </div>
+
+  <div id="notifications-list" class="ranking-list"></div>
+  <p class="stat-empty-note" id="notif-filter-empty" hidden>Nothing unread — you're all caught up.</p>
+
+  <div id="notifications-empty" class="empty-state" style="display: none;">
+    <div class="empty-state-icon">🔔</div>
+    <h3>All caught up</h3>
+    <p>Nothing in the last 30 days.</p>
+    <a href="entries.html" class="btn btn-primary">Back to My Entries</a>
+  </div>
+
+  <details class="notif-archive" id="notif-archive" hidden>
+    <summary id="notif-archive-summary"></summary>
+    <div id="notif-archive-list"></div>
+  </details>
+</main>
+
+<footer class="footer" id="site-footer"></footer>
+
+<script src="js/vendor/supabase-js-2.118.0.js" integrity="sha384-UagCvVPT5XXA0Hx+nJYUAGBFseHT9zBgpJMSebsAxl9lciTwbT+39j5VfRjdP5Tp"></script>
+<script src="js/escape.js"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/error-report.js"></script>
+<script src="js/write-retry.js?v=1"></script>
+<script src="js/vendor/capacitor-splash-screen.js"></script>
+<script src="js/splash.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/idle-timeout.js"></script>
+<script src="js/engagement.js"></script>
+<script src="js/icons.js?v=3"></script>
+<script src="js/partials.js?v=7"></script>
+<script src="js/platform.js"></script>
+<script src="js/track.js?v=1"></script>
+<script src="js/profile.js?v=5"></script>
+<script src="js/geo.js?v=6"></script>
+<script src="js/storage.js?v=16"></script>
+<script src="js/labels.js?v=5"></script>
+<script src="js/search.js?v=2"></script>
+<script src="js/notifications.js?v=4"></script>
+</body>
+</html>
