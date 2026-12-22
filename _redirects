@@ -52,6 +52,8 @@
 /package.json                /index.html   404!
 /package-lock.json           /index.html   404!
 /capacitor.config.json       /index.html   404!
+/HACKER_NEWS_LAUNCH_REVIEW.md  /index.html   404!
+/HN_LAUNCH_CHANGES.md        /index.html   404!
 
 # This one is more sensitive than the rest of this block, not less: a live record of
 # security and privacy findings, several still open. Added in the same change that added
