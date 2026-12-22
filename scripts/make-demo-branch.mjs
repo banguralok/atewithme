@@ -15,6 +15,8 @@
 //      no longer allows OpenStreetMap's lookup, so nothing the visitor types is sent to anyone.
 //   4. _redirects: /dev/* stays blocked EXCEPT dev/seed.js and dev/fake-supabase.js (the beta probe and the beta settings file stay blocked).
 //   5. netlify/edge-functions/country-gate.js is deleted: the demo holds no personal data, so it is shown to every country.
+//   6. dev/seed.js and dev/fake-supabase.js: the invented signed-in person is renamed from the owner's real first name to "Sam"
+//      (and alok@example.com to sam@example.com), so a visitor is not greeted with a real person's name.
 import { readFileSync, writeFileSync, readdirSync, realpathSync, existsSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +25,7 @@ import path from 'node:path';
 export const LIVE_REF = 'gbuuolhtsfzsaldsprfl';
 export const DEMO_URL = 'https://demo.invalid';
 export const DEMO_KEY = 'demo-site-no-real-key';
+export const DEMO_NAME = 'Sam';
 export const BANNER_MARK = '// ---- DEMO SITE ONLY (added by scripts/make-demo-branch.mjs; never on the live site) ----';
 export const TAGS_MARK = '<!-- injected by scripts/make-demo-branch.mjs -->';
 export const TAGS = `\n${TAGS_MARK}\n<script src="/dev/seed.js"></script>\n<script src="/dev/fake-supabase.js"></script>`;
@@ -90,6 +93,12 @@ export function makeDemo(rootPath) {
   // 5. the country gate
   const gate = path.join(root, 'netlify', 'edge-functions', 'country-gate.js');
   if (existsSync(gate)) rmSync(gate);
+
+  // 6. the invented person's name
+  for (const f of ['seed.js', 'fake-supabase.js']) {
+    const p = path.join(root, 'dev', f);
+    if (existsSync(p)) writeFileSync(p, readFileSync(p, 'utf8').replace(/\bAlok\b/g, DEMO_NAME).replaceAll('alok@example.com', `${DEMO_NAME.toLowerCase()}@example.com`));
+  }
 
   return { pages, config: cfg, toml: tomlFile, redirects, gate };
 }

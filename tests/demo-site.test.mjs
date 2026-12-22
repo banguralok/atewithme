@@ -15,10 +15,11 @@ const onDemo = branch === 'demo';
 
 function tempCopy() {
   const dir = mkdtempSync(path.join(tmpdir(), 'demo-'));
-  for (const d of ['js', 'scripts', 'netlify/edge-functions']) mkdirSync(path.join(dir, d), { recursive: true });
+  for (const d of ['js', 'scripts', 'dev', 'netlify/edge-functions']) mkdirSync(path.join(dir, d), { recursive: true });
   for (const f of readdirSync(root).filter((x) => x.endsWith('.html') || x === 'netlify.toml' || x === '_redirects')) copyFileSync(path.join(root, f), path.join(dir, f));
   copyFileSync(path.join(root, 'js/supabase-config.js'), path.join(dir, 'js/supabase-config.js'));
   copyFileSync(path.join(root, 'scripts/csp.mjs'), path.join(dir, 'scripts/csp.mjs'));
+  for (const f of ['seed.js', 'fake-supabase.js']) copyFileSync(path.join(root, 'dev', f), path.join(dir, 'dev', f));
   copyFileSync(path.join(root, 'netlify/edge-functions/country-gate.js'), path.join(dir, 'netlify/edge-functions/country-gate.js'));
   return dir;
 }
@@ -77,6 +78,17 @@ test('the invented-data files are reachable on the demo, the rest of the project
   assert.ok(!/\/dev\/(seed|fake-supabase)/.test(rules), 'seed.js and fake-supabase.js are not blocked');
   for (const hidden of ['/supabase/*', '/scripts/*', '/netlify/*', '/tests/*', '/.claude/*', '/LAUNCH_READINESS_AUDIT.md']) assert.ok(rules.includes(hidden), `${hidden} stays blocked`);
   assert.ok(!existsSync(path.join(dir, 'netlify/edge-functions/country-gate.js')), 'every country sees the demo');
+});
+
+test('the invented person is not named after the owner', { skip: onDemo }, () => {
+  const dir = tempCopy();
+  makeDemo(dir);
+  for (const f of ['seed.js', 'fake-supabase.js']) {
+    const src = readFileSync(path.join(dir, 'dev', f), 'utf8');
+    assert.ok(!/alok|bangur/i.test(src), `${f} names no real person`);
+    assert.ok(src.includes('Sam'), `${f} has the neutral name`);
+  }
+  assert.ok(readFileSync(path.join(dir, 'dev/fake-supabase.js'), 'utf8').includes("email: 'sam@example.com'"));
 });
 
 test('the label uses text, not markup, so it cannot carry a script', { skip: onDemo }, () => {
