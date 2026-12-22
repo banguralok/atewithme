@@ -131,4 +131,7 @@ test('the updater rebuilds demo from a source branch, never pushes, and refuses 
   assert.match(sh, /git status --porcelain/);
   assert.match(sh, /git checkout -q -B demo "\$SRC"/);
   assert.ok(!/git push\s/.test(sh.replace(/^#.*$/gm, '').replace(/echo ".*"/g, '')), 'it does not push');
+  // every kind of file the generator writes is staged, and the script fails if anything is left over (this was once missed for dev/)
+  for (const staged of ['./*.html', 'js/supabase-config.js', 'netlify.toml', '_redirects', 'netlify', 'dev']) assert.ok(sh.includes(` ${staged}`), `${staged} is added to the commit`);
+  assert.match(sh, /Refusing to finish: the swap changed files the commit did not include/);
 });
