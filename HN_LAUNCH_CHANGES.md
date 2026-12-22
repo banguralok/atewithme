@@ -1,0 +1,26 @@
+# Hacker News launch: every change, and how to undo each one
+
+Kept so the launch can be taken back completely. Newest entries at the bottom. Nothing here has been pushed or switched on unless its line says so.
+Context and the rules this prepares for: HACKER_NEWS_LAUNCH_REVIEW.md.
+
+## Decision (owner, 2026-12-22)
+Do both: (1) a public demo that needs no sign-up, and (2) the country block lifted for the launch. Both as separate, reversible versions.
+
+## Change 1: the public demo site (built, not published)
+- **What:** a generated git branch `demo` = the live pages running on the invented data in `dev/seed.js` and `dev/fake-supabase.js` (about 1,200 made-up meals, already signed in, nothing real). It has no Supabase project, so it cannot read or write anything real. Shown to every country (its copy of the country gate is deleted). Labelled "DEMO" on every page, noindex.
+- **Files added to the live code branch (do nothing there):** `scripts/make-demo-branch.mjs`, `scripts/update-demo.sh`, `tests/demo-site.test.mjs`, this file. All are blocked from the website by the redirect rules (`/scripts/*`, `/tests/*`).
+- **Where it was built:** local branch `hn-launch-demo` (the generator) and local branch `demo` (the generated site). Rebuild any time: `scripts/update-demo.sh hn-launch-demo`, later `scripts/update-demo.sh` once the generator is on `multiuser-edition`.
+- **Not yet done (needs the owner's go):** pushing `demo` to GitHub, and switching on its branch deploy in Netlify (Site configuration, Build and deploy, Branches and deploy contexts, add `demo`). The address would then be https://demo--atewithme.netlify.app (the same pattern as the beta site, which was never switched on).
+- **To undo:** switch the `demo` branch deploy off in Netlify, then `git push origin --delete demo` and `git branch -D demo`. The live site is untouched by any of this. To remove the generator too, delete branch `hn-launch-demo` (or revert its commit if it was merged).
+
+## Change 2: lifting the country block (prepared, NOT done)
+- **How it works:** the block is a Netlify edge function (`netlify/edge-functions/country-gate.js`). It has a built-in off switch: the Netlify environment variable `COUNTRY_GATE` set to `off`, then a redeploy. No code changes.
+- **To lift it (owner's go needed, affects the live site):** Netlify, Site configuration, Environment variables, add `COUNTRY_GATE` = `off`, then Deploys, Trigger deploy. Log the date and time here when done.
+- **To put it back (undo):** delete that variable (or set it to anything but `off`), trigger a deploy. Everyone outside the nine countries is blocked again from that deploy on. Log it here.
+- **Before lifting, know this:** the Terms and Privacy Policy were written for the nine countries only. The Privacy Policy names regulators for the UK and Switzerland and adds a line for Canada, Australia, Singapore, Malaysia and the UAE. It does not cover the European Union (no EU representative or supervisory authority is named). People who sign up from outside the nine countries during the open period are real accounts with real data. If you later turn the gate back on, those accounts stay and are not removed by the gate. This is a legal call for the owner; I have not checked what the EU needs.
+- **Narrower option (not built):** keep the gate on and let the demo carry the launch. The demo collects no personal data, so it has none of this exposure. The Show HN rule only asks that people can try the thing.
+
+## Log of actions
+| Date | Action | By | Undone? |
+|---|---|---|---|
+| 2026-12-22 | Generator, updater script, tests and this file written on local branch `hn-launch-demo` (not pushed). | Claude | n/a |
