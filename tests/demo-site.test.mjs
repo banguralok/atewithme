@@ -31,7 +31,7 @@ test('building the demo site points the app and the browser policy away from eve
   const config = readFileSync(path.join(dir, 'js/supabase-config.js'), 'utf8');
   assert.ok(config.includes(`const SUPABASE_URL = '${DEMO_URL}';`));
   assert.ok(!config.includes(LIVE_REF), 'the live project is not named in the demo config');
-  assert.ok(config.includes(BANNER_MARK) && config.includes('DEMO'), 'the label is added');
+  assert.ok(config.includes(BANNER_MARK) && config.includes('[DEMO]'), 'the tab-title label is added');
   const toml = readFileSync(path.join(dir, 'netlify.toml'), 'utf8');
   assert.ok(!toml.includes(LIVE_REF), 'the policy refuses the live project');
   assert.ok(!toml.includes('wsalcbjmbhfirczzwvpq'), 'the policy refuses the beta project');
@@ -91,11 +91,11 @@ test('the invented person is not named after the owner', { skip: onDemo }, () =>
   assert.ok(readFileSync(path.join(dir, 'dev/fake-supabase.js'), 'utf8').includes("email: 'sam@example.com'"));
 });
 
-test('the label uses text, not markup, so it cannot carry a script', { skip: onDemo }, () => {
+test('the label only changes the tab title, with no markup, so it cannot carry a script', { skip: onDemo }, () => {
   const dir = tempCopy();
   makeDemo(dir);
   const added = readFileSync(path.join(dir, 'js/supabase-config.js'), 'utf8').split(BANNER_MARK)[1];
-  assert.ok(/textContent/.test(added) && !/innerHTML|insertAdjacentHTML|document\.write/.test(added));
+  assert.ok(/document\.title = '\[DEMO\] '/.test(added) && !/innerHTML|insertAdjacentHTML|document\.write|createElement/.test(added));
 });
 
 test('the build refuses a config or a redirect file it does not recognise', { skip: onDemo }, () => {
