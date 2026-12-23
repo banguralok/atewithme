@@ -15,7 +15,8 @@
 # reachable on the live site: it replaces the Supabase client wholesale, so a
 # page that loaded it would show invented meals as if they were real. Blocked
 # here as well as never being referenced by any page.
-/dev/*         /index.html   404!
+/dev/beta-probe.js   /index.html   404!
+/dev/beta.local.json   /index.html   404!
 
 # The Capacitor native-app projects (android/, and later ios/) are Gradle/
 # Xcode project files for the mobile shell — irrelevant to the website and,
@@ -58,3 +59,6 @@
 # the file itself -- never a separate step, and never remove this rule while the file
 # exists.
 /LAUNCH_READINESS_AUDIT.md   /index.html   404!
+
+# DEMO SITE ONLY: the address opens the journal, not the marketing home page.
+/   /entries.html   302!

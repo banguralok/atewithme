@@ -2,8 +2,8 @@
 // Unlike the Gemini key, the anon key is *meant* to be public — Row
 // Level Security (see supabase/schema.sql) is what actually protects
 // data, not this key's secrecy. Safe to commit once filled in.
-const SUPABASE_URL = 'https://gbuuolhtsfzsaldsprfl.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_8Q3wepYXXRAAsjPaF07i3Q_BuXZ2jjd';
+const SUPABASE_URL = 'https://demo.invalid';
+const SUPABASE_ANON_KEY = 'demo-site-no-real-key';
 
 // Every request the app sends to Supabase goes through this. A READ (GET or HEAD) that Supabase
 // refuses for a moment (429 too many requests/connections, 502/503/504) or that fails on the
@@ -68,3 +68,9 @@ const awmRetryingFetch = (() => {
 })();
 
 const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { global: { fetch: awmRetryingFetch } });
+
+// ---- DEMO SITE ONLY (added by scripts/make-demo-branch.mjs; never on the live site) ----
+// The page itself already draws the "DEMO DATA" bar (dev/fake-supabase.js); this only marks the tab title so a saved link is not mistaken for the real app.
+if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded', () => {
+  document.title = '[DEMO] ' + document.title;
+});

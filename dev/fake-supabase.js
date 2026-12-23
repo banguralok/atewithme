@@ -27,7 +27,7 @@
 
   const TABLES = {
     profiles: [{
-      id: ME, name: 'Alok', avatar: '😋',
+      id: ME, name: 'Sam', avatar: '😋',
       birthday: '2000-09-12', anniversary: '2000-02-14',   // a month and a day only; 2000 is the placeholder year
       home_address: null, home_coords: null, family_members: [],
       ranking_order: [], created_at: '2024-01-01T00:00:00Z', updated_at: new Date().toISOString(),
@@ -107,7 +107,7 @@
     window.location.reload();
   };
 
-  // A few people have reacted to Alok's latest meals, so the owner's side of
+  // A few people have reacted to Sam's latest meals, so the owner's side of
   // reactions (the strip on an entry, the chips on the feed, the notification)
   // has something to show.
   (function seedReactions() {
@@ -398,7 +398,7 @@
     return TABLES.rate_limits;
   }
   function logLimitChange(row, before, after) {
-    TABLES.rate_limit_changes.unshift({ changed_at: new Date().toISOString(), key: row.key, label: row.label, changed_by_name: 'Alok', old_values: before, new_values: after });
+    TABLES.rate_limit_changes.unshift({ changed_at: new Date().toISOString(), key: row.key, label: row.label, changed_by_name: 'Sam', old_values: before, new_values: after });
   }
   const limitValues = (r) => (r.windows === 'days'
     ? { enabled: r.enabled, days: r.days }
@@ -439,7 +439,7 @@
       if (row.key === 'ai_per_day' && a.p_per_day > 1000) throw new Error('at most 1000 AI requests a day');
       if (![a.p_per_hour, a.p_per_day, a.p_new_account_per_day].every(inRange)) throw new Error('numbers must be between 1 and 100000');
       const before = limitValues(row);
-      Object.assign(row, { enabled, per_hour: a.p_per_hour, per_day: a.p_per_day, new_account_per_day: a.p_new_account_per_day, updated_by_name: 'Alok', updated_at: new Date().toISOString() });
+      Object.assign(row, { enabled, per_hour: a.p_per_hour, per_day: a.p_per_day, new_account_per_day: a.p_new_account_per_day, updated_by_name: 'Sam', updated_at: new Date().toISOString() });
       if (JSON.stringify(before) !== JSON.stringify(limitValues(row))) logLimitChange(row, before, limitValues(row));
       persist();
       return null;
@@ -449,7 +449,7 @@
       if (!row || row.windows !== 'days') throw new Error('no such expiry setting');
       if (!Number.isInteger(a.p_days) || a.p_days < 7 || a.p_days > 3650) throw new Error('days must be a whole number from 7 to 3650');
       const before = limitValues(row);
-      Object.assign(row, { enabled: a.p_enabled !== false, days: a.p_days, updated_by_name: 'Alok', updated_at: new Date().toISOString() });
+      Object.assign(row, { enabled: a.p_enabled !== false, days: a.p_days, updated_by_name: 'Sam', updated_at: new Date().toISOString() });
       if (JSON.stringify(before) !== JSON.stringify(limitValues(row))) logLimitChange(row, before, limitValues(row));
       persist();
       return null;
@@ -458,7 +458,7 @@
       const row = limitRows().find((r) => r.key === a.p_key);
       if (!row) throw new Error('no such limit');
       const before = limitValues(row);
-      Object.assign(row, { enabled: true, per_hour: row.default_per_hour, per_day: row.default_per_day, new_account_per_day: row.default_new_account_per_day, days: row.default_days, updated_by_name: 'Alok', updated_at: new Date().toISOString() });
+      Object.assign(row, { enabled: true, per_hour: row.default_per_hour, per_day: row.default_per_day, new_account_per_day: row.default_new_account_per_day, days: row.default_days, updated_by_name: 'Sam', updated_at: new Date().toISOString() });
       if (JSON.stringify(before) !== JSON.stringify(limitValues(row))) logLimitChange(row, before, limitValues(row));
       persist();
       return null;
@@ -519,8 +519,8 @@
       { kind: 'new_account_burst', subject: 'wave-domain.test', detail: '6 new accounts in the last day from this email domain', n: 6, latest: new Date().toISOString() },
     ],
     admin_list_audit_log: () => [
-      { at: new Date().toISOString(), actor: ME, actor_name: 'Alok', action: 'limit.changed', subject: 'reactions', detail: { was: { enabled: true, per_hour: 60, per_day: 300 }, now: { enabled: true, per_hour: 61, per_day: 301 } } },
-      { at: new Date(Date.now() - 3600000).toISOString(), actor: ME, actor_name: 'Alok', action: 'role.insert', subject: '5e6f7a8b', detail: { role: 'power' } },
+      { at: new Date().toISOString(), actor: ME, actor_name: 'Sam', action: 'limit.changed', subject: 'reactions', detail: { was: { enabled: true, per_hour: 60, per_day: 300 }, now: { enabled: true, per_hour: 61, per_day: 301 } } },
+      { at: new Date(Date.now() - 3600000).toISOString(), actor: ME, actor_name: 'Sam', action: 'role.insert', subject: '5e6f7a8b', detail: { role: 'power' } },
       { at: new Date(Date.now() - 86400000).toISOString(), actor: null, actor_name: null, action: 'admin.added', subject: ME, detail: {} },
     ],
     // Migration 045: how many meals the person can see and a fingerprint of all of them. The app downloads the journal only when this
@@ -661,7 +661,7 @@
   }
   function demoAudit() {
     return Array.from({ length: 40 }, (_, i) => ({
-      id: 40 - i, at: new Date(Date.UTC(2026, 11, 5, 9, 0, 0) - Math.floor(i / 2) * 3600000).toISOString().replace('Z', '+00:00'), actor: i % 3 ? ME : null, actor_name: i % 3 ? 'Alok' : null,
+      id: 40 - i, at: new Date(Date.UTC(2026, 11, 5, 9, 0, 0) - Math.floor(i / 2) * 3600000).toISOString().replace('Z', '+00:00'), actor: i % 3 ? ME : null, actor_name: i % 3 ? 'Sam' : null,
       action: ['limit.changed', 'role.insert', 'report.dismissed', 'admin.added'][i % 4], subject: `item-${i}`, detail: { role: 'power' },
     }));
   }
@@ -766,7 +766,7 @@
   // user.last_sign_in_at): the demo starts out "signed in two days ago".
   let signInAt = new Date(Date.now() - 2 * 86400000).toISOString();
   try { signInAt = sessionStorage.getItem('__atewithme_demo_signin') || signInAt; sessionStorage.setItem('__atewithme_demo_signin', signInAt); } catch (err) { /* */ }
-  const makeSession = () => ({ user: { id: ME, email: 'alok@example.com', last_sign_in_at: signInAt }, access_token: 'demo' });
+  const makeSession = () => ({ user: { id: ME, email: 'sam@example.com', last_sign_in_at: signInAt }, access_token: 'demo' });
   let session = signedOut ? null : makeSession();
 
   // The sign-in page asks the project which providers are switched on (its public settings). The demo has no network: it answers that

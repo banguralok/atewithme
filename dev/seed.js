@@ -23,7 +23,7 @@
   const chance = (p) => rnd() < p;
 
   const HOUSEHOLDS = [
-    { id: ME, name: 'Alok' },
+    { id: ME, name: 'Sam' },
     { id: '22222222-2222-2222-2222-222222222222', name: 'Priya' },
     { id: '33333333-3333-3333-3333-333333333333', name: 'Ayaan' },
     { id: '44444444-4444-4444-4444-444444444444', name: 'The Mehtas' },
@@ -213,7 +213,7 @@
   // ---- the other households ----
   // Their job is to make the aggregate recommendation tier real: several of
   // them eat at the same places, so those places clear the "three different
-  // households" bar while the ones only Alok visits deliberately do not.
+  // households" bar while the ones only Sam visits deliberately do not.
   const SHARED = PLACES.filter((p) => ['Saffron', 'Ippudo', 'Thai Basil', 'Dosa Corner', 'Via Carota'].includes(p.name));
   const SOLO = PLACES.filter((p) => ['Flurys', 'Bukhara'].includes(p.name));
   HOUSEHOLDS.slice(1).forEach((house, i) => {
@@ -226,15 +226,15 @@
       }
     });
   });
-  // One place only Alok has ever been, to prove the k-anonymity cut works.
+  // One place only Sam has ever been, to prove the k-anonymity cut works.
   SOLO.forEach((p) => entries.push(makeEntry(ME, '2025-12-26', p, { tripId: 't-kol-2025' })));
 
   // ---- the circle: who shares with whom ----
   // The food graph is built from "your own entries plus the ones shared with you",
   // so the demo needs real shares. Priya, Ayaan and the Mehtas share most of what
-  // they log with Alok; the Rays are on 8w/me but not connected to him, so their
-  // meals must never show up for him. Alok shares his occasions and family meals back.
-  // Two places only the circle goes to (never Alok) are what "someone you know
+  // they log with Sam; the Rays are on 8w/me but not connected to him, so their
+  // meals must never show up for him. Sam shares his occasions and family meals back.
+  // Two places only the circle goes to (never Sam) are what "someone you know
   // loved this and you haven't been" is made from.
   const CIRCLE_ONLY = [
     { name: 'Taverna Greca', city: 'Edison', country: 'United States', cuisine: 'mediterranean', type: 'restaurant' },
