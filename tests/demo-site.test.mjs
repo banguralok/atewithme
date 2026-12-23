@@ -6,7 +6,8 @@ import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, copyFileSync, read
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { makeDemo, DEMO_URL, LIVE_REF, BANNER_MARK, TAGS_MARK, ROBOTS, CDN_TAG_RE, DEV_RULE } from '../scripts/make-demo-branch.mjs';
+import vm from 'node:vm';
+import { makeDemo, DEMO_URL, LIVE_REF, BANNER_MARK, TAGS_MARK, ROBOTS, CDN_TAG_RE, DEV_RULE, HOME_RULE } from '../scripts/make-demo-branch.mjs';
 
 const root = path.resolve(new URL('..', import.meta.url).pathname);
 const read = (p) => readFileSync(path.join(root, p), 'utf8');
@@ -19,6 +20,7 @@ function tempCopy() {
   for (const f of readdirSync(root).filter((x) => x.endsWith('.html') || x === 'netlify.toml' || x === '_redirects')) copyFileSync(path.join(root, f), path.join(dir, f));
   copyFileSync(path.join(root, 'js/supabase-config.js'), path.join(dir, 'js/supabase-config.js'));
   copyFileSync(path.join(root, 'scripts/csp.mjs'), path.join(dir, 'scripts/csp.mjs'));
+  copyFileSync(path.join(root, 'scripts/demo-site.js'), path.join(dir, 'scripts/demo-site.js'));
   for (const f of ['seed.js', 'fake-supabase.js']) copyFileSync(path.join(root, 'dev', f), path.join(dir, 'dev', f));
   copyFileSync(path.join(root, 'netlify/edge-functions/country-gate.js'), path.join(dir, 'netlify/edge-functions/country-gate.js'));
   return dir;
@@ -54,7 +56,7 @@ test('every page that loads the Supabase client loads the invented data right af
     withClient += 1;
     assert.equal(html.split(TAGS_MARK).length - 1, 1, `${f}: injected once`);
     const after = html.slice(m.index + m[0].length);
-    assert.ok(after.startsWith(`\n${TAGS_MARK}\n<script src="/dev/seed.js"></script>\n<script src="/dev/fake-supabase.js"></script>`), `${f}: the data comes right after the client, seed first`);
+    assert.ok(after.startsWith(`\n${TAGS_MARK}\n<script src="/dev/seed.js"></script>\n<script src="/dev/fake-supabase.js"></script>\n<script src="/dev/demo-site.js"></script>`), `${f}: the data comes right after the client, seed first, the stand-ins last`);
   }
   assert.ok(withClient >= 25, 'the pages of the app are covered');
 });
@@ -78,6 +80,71 @@ test('the invented-data files are reachable on the demo, the rest of the project
   assert.ok(!/\/dev\/(seed|fake-supabase)/.test(rules), 'seed.js and fake-supabase.js are not blocked');
   for (const hidden of ['/supabase/*', '/scripts/*', '/netlify/*', '/tests/*', '/.claude/*', '/LAUNCH_READINESS_AUDIT.md']) assert.ok(rules.includes(hidden), `${hidden} stays blocked`);
   assert.ok(!existsSync(path.join(dir, 'netlify/edge-functions/country-gate.js')), 'every country sees the demo');
+  assert.ok(!/\/dev\/demo-site/.test(rules), 'the stand-in script is reachable');
+});
+
+test('the demo address opens the journal, once, and the stand-in script is copied into dev/', { skip: onDemo }, () => {
+  const dir = tempCopy();
+  makeDemo(dir);
+  makeDemo(dir);
+  const rules = readFileSync(path.join(dir, '_redirects'), 'utf8');
+  assert.equal(rules.split(HOME_RULE).length - 1, 1, 'one home rule, even after two builds');
+  assert.match(HOME_RULE, /^\/\s+\/entries\.html\s+302!$/, 'a forced redirect: Netlify would otherwise serve index.html because the file exists');
+  assert.equal(readFileSync(path.join(dir, 'dev/demo-site.js'), 'utf8'), read('scripts/demo-site.js'), 'dev/demo-site.js is a copy of scripts/demo-site.js');
+  assert.ok(!existsSync(path.join(root, 'dev/demo-site.js')) || onDemo, 'the source branch never carries the copy');
+});
+
+// Runs scripts/demo-site.js against a stand-in page, the way a browser would after dev/fake-supabase.js.
+function loadStandIns() {
+  let bar = null;
+  const listeners = [];
+  const window = { supabase: { createClient: () => ({ functions: { invoke: () => Promise.resolve({ passedThrough: true }) } }) } };
+  const document = {
+    addEventListener: (_e, fn) => listeners.push(fn),
+    body: { children: [{ textContent: 'DEMO DATA — not your real journal · reset the demo', appendChild(n) { bar = n; } }] },
+    createElement: () => ({ set innerHTML(v) { this.html = v; }, get innerHTML() { return this.html; } }),
+  };
+  vm.runInNewContext(read('scripts/demo-site.js'), { window, document });
+  listeners.forEach((fn) => fn());
+  return { client: window.supabase.createClient(), bar };
+}
+const askBody = (question, entries) => ({
+  contents: [{ role: 'user', parts: [{ text: question }] }],
+  systemInstruction: { parts: [{ text: `You are a friendly assistant answering questions about someone's personal food journal app called 8w/me.\nBelow is the journal data\n\n${JSON.stringify(entries)}\n\nRules:` }] },
+});
+const meals = [
+  { owner: 'me', food: 'Chicken Biryani', placeName: 'Paradise', ateOn: '2026-03-02', rating: 4 },
+  { owner: 'me', food: 'Hyderabadi Biryani', placeName: 'Bawarchi', ateOn: '2026-05-09', rating: 5 },
+  { owner: 'Priya', food: 'Veg Biryani', placeName: 'Home', ateOn: '2026-06-01', rating: 5 },
+  { owner: 'me', food: 'Tonkotsu Ramen', placeName: 'Ippudo', ateOn: '2026-04-11', rating: 3 },
+];
+const textOf = (r) => r.data.body.candidates[0].content.parts[0].text;
+
+test('the demo stand-in answers "best X" and "how many" from the invented meals and says it is a stand-in', { skip: onDemo }, async () => {
+  const { client } = loadStandIns();
+  const best = textOf(await client.functions.invoke('gemini-proxy', { body: askBody('What was my best biryani?', meals) }));
+  assert.match(best, /^Demo answer:/);
+  assert.match(best, /Hyderabadi Biryani at Bawarchi on 2026-05-09, rated 5 of 5/, 'the top-rated entry of mine, not Priya\'s');
+  assert.match(best, /You have 2 biryani entries/, 'only my own entries are counted');
+  const none = textOf(await client.functions.invoke('gemini-proxy', { body: askBody('favourite sushi', meals) }));
+  assert.match(none, /couldn't find any "sushi"/);
+  const count = textOf(await client.functions.invoke('gemini-proxy', { body: askBody('How many meals did I log?', meals) }));
+  assert.match(count, /3 meals logged by you, and 1 shared/);
+  const other = textOf(await client.functions.invoke('gemini-proxy', { body: askBody('Why do I eat so late?', meals) }));
+  assert.match(other, /cannot run the AI model/);
+  assert.ok(![best, none, count, other].some((t) => t.trim() === '{}'), 'never the bare {} again');
+});
+
+test('the demo stand-in leaves every other call alone and labels the bar', { skip: onDemo }, async () => {
+  const { client, bar } = loadStandIns();
+  const smartFill = await client.functions.invoke('gemini-proxy', { body: { contents: [{ parts: [{ text: 'You extract structured data. Description: "x"' }] }] } });
+  assert.deepEqual(smartFill, { passedThrough: true }, 'Smart fill still goes to the harness');
+  const grounded = await client.functions.invoke('gemini-proxy', { body: { tools: [{ google_search: {} }], systemInstruction: askBody('x', []).systemInstruction } });
+  assert.deepEqual(grounded, { passedThrough: true }, 'a web-grounded call is not taken over');
+  const place = await client.functions.invoke('place-lookup', { body: {} });
+  assert.deepEqual(place, { passedThrough: true });
+  assert.match(bar.innerHTML, /AI features here are simple stand-ins/);
+  assert.match(bar.innerHTML, /https:\/\/atewithme\.com/);
 });
 
 test('the invented person is not named after the owner', { skip: onDemo }, () => {

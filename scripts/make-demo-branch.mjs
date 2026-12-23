@@ -17,6 +17,10 @@
 //   5. netlify/edge-functions/country-gate.js is deleted: the demo holds no personal data, so it is shown to every country.
 //   6. dev/seed.js and dev/fake-supabase.js: the invented signed-in person is renamed from the owner's real first name to "Sam"
 //      (and alok@example.com to sam@example.com), so a visitor is not greeted with a real person's name.
+//   7. the address itself opens the journal (a forced redirect from / to /entries.html), not the marketing home page: a visitor should be
+//      able to try the product at once. The home page is still reachable at /index.html.
+//   8. scripts/demo-site.js is copied to dev/demo-site.js and loaded after the harness: "Ask your journal" answers a few kinds of
+//      question from the invented meals (it used to answer a bare "{}"), and the bottom bar says the AI features here are stand-ins.
 import { readFileSync, writeFileSync, readdirSync, realpathSync, existsSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -28,11 +32,12 @@ export const DEMO_KEY = 'demo-site-no-real-key';
 export const DEMO_NAME = 'Sam';
 export const BANNER_MARK = '// ---- DEMO SITE ONLY (added by scripts/make-demo-branch.mjs; never on the live site) ----';
 export const TAGS_MARK = '<!-- injected by scripts/make-demo-branch.mjs -->';
-export const TAGS = `\n${TAGS_MARK}\n<script src="/dev/seed.js"></script>\n<script src="/dev/fake-supabase.js"></script>`;
+export const TAGS = `\n${TAGS_MARK}\n<script src="/dev/seed.js"></script>\n<script src="/dev/fake-supabase.js"></script>\n<script src="/dev/demo-site.js"></script>`;
 export const ROBOTS = '<meta name="robots" content="noindex, nofollow">';
 export const CDN_TAG_RE = /<script src="js\/vendor\/supabase-js-[0-9.]+\.js"[^>]*><\/script>/;
 export const DEV_RULE = '/dev/*         /index.html   404!';
 export const DEV_RULES_DEMO = ['/dev/beta-probe.js   /index.html   404!', '/dev/beta.local.json   /index.html   404!'].join('\n');
+export const HOME_RULE = '/   /entries.html   302!';
 
 export const BANNER = `
 ${BANNER_MARK}
@@ -83,6 +88,7 @@ export function makeDemo(rootPath) {
   let rules = readFileSync(redirects, 'utf8');
   if (rules.includes(DEV_RULE)) rules = rules.replace(DEV_RULE, DEV_RULES_DEMO);
   else if (!rules.includes(DEV_RULES_DEMO)) throw new Error('_redirects no longer has the /dev/* rule this script narrows.');
+  if (!rules.includes(HOME_RULE)) rules = rules.replace(/\s*$/, '\n') + `\n# DEMO SITE ONLY: the address opens the journal, not the marketing home page.\n${HOME_RULE}\n`;
   writeFileSync(redirects, rules);
 
   // 5. the country gate
@@ -94,6 +100,11 @@ export function makeDemo(rootPath) {
     const p = path.join(root, 'dev', f);
     if (existsSync(p)) writeFileSync(p, readFileSync(p, 'utf8').replace(/\bAlok\b/g, DEMO_NAME).replaceAll('alok@example.com', `${DEMO_NAME.toLowerCase()}@example.com`));
   }
+
+  // 7. the demo-only stand-ins (the page loads them from dev/)
+  const standIns = path.join(root, 'scripts', 'demo-site.js');
+  if (!existsSync(standIns)) throw new Error('scripts/demo-site.js is missing; the demo would answer "Ask your journal" with {}.');
+  writeFileSync(path.join(root, 'dev', 'demo-site.js'), readFileSync(standIns, 'utf8'));
 
   return { pages, config: cfg, toml: tomlFile, redirects, gate };
 }
